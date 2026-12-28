@@ -323,6 +323,26 @@ still cover every character.
   can set the letters on both sides of such a place closer, so the line measures narrower than its parts, by more than
   the tolerance, and the paragraph can still wrap once more at its own width. It has nothing to do with spaces.
 
+### A soft hyphen shows where a line breaks at it
+
+ICU has always let a line break at a soft hyphen (U+00AD), but the shaper gives the character no width and no ink, so
+"inter|national" came out as two words. A line that breaks at one is now drawn with a hyphen (2026-12-28).
+
+- **The hyphen stands in the soft hyphen's place in the drawn line**, one character for one. So a line's offsets are
+  still the text's: carets, selections, spans, links and a reader's ranges need to know nothing of it. The text itself is
+  not changed, and a copy has the soft hyphen in it.
+- **It takes room.** A line ends at a soft hyphen only where the hyphen fits, else at the break before it. The
+  min-content width counts it too.
+- **Where the line has no break before it, it ends at the soft hyphen without one.** The letters fit and the hyphen
+  does not: drawn, it would run out of the box, and the other way out is to cut the syllable. A word cut between
+  characters has no hyphen either.
+- **U+2010 where the word's face has it, else "-"**, in the style of the soft hyphen, as CSS's `hyphenate-character: auto`.
+- **A `TextArea` does not break at soft hyphens**: its rows break at white space alone, so there is nothing to draw.
+- **Rejected: hyphenation dictionaries.** One a language, and none of the apps asks for it. A text that wants its words
+  broken can carry soft hyphens.
+- **Known limit:** after a Hebrew letter, the ICU this was tested with breaks no line at a soft hyphen (UAX #14, rule
+  LB21a), so there is no hyphen there either.
+
 ---
 
 ## Rendering
@@ -334,6 +354,7 @@ still cover every character.
 | IRenderContext abstraction | Backend-swappable. Core doesn't depend on SkiaSharp |
 | SKPaint pooling | Avoid per-draw-call allocation. Reuse paint objects |
 | **No damage rects** (2026-08-16) | Measured, not assumed — see below |
+| **An animating page or video redraws the window; it gets no surface of its own** (2026-12-28) | Measured and declined — see "Animating pages and video" below |
 | **A frame keeps its extra GPU submits** (2026-10-10) | Measured and declined — see "One submit per frame" below |
 | **Text blobs are native handles: the renderer calls SkiaSharp's C API directly** (2026-10-11) | A run's text blob was an `SKTextBlob`, a managed wrapper SkiaSharp also registers in its handle table: 80 B per new blob, all a new blob still cost, and a scrolled list makes one for each row it shows for the first time. `NativeTextBlob` calls the four functions of libSkiaSharp's C API the wrapper calls — `sk_textblob_builder_make` (Build), `sk_canvas_draw_text_blob` (DrawText), `sk_textblob_get_bounds` (Bounds), `sk_textblob_unref` (Dispose) — and the render context keeps the handles. The same native calls, so the same pixels (headless frames, the goldens, and GL and Vulkan readbacks in a real window, byte for byte) and the same lifetimes: a blob is made with one reference, the context's, released once, when its map lets it go (since 2026-10-26 a full map keeps what the last two frames drew; see below), when the context is disposed, or by the context's finalizer if nobody disposed it (as the wrappers' finalizers did); a draw takes what it needs before the context lets go (a raster canvas draws before it returns, a recording canvas refs the blob, Skia's GPU text keeps glyphs of its own and is told when the blob dies). This ties HultUI.Rendering.Skia to SkiaSharp's C API at the pinned 3.119.2 (3.119.4 since 2026-11-16: its `SkiaApi.generated.cs`, the bindings the four signatures come from, is byte-identical to 3.119.2's; 4.156.1 since 2026-11-17, whose bindings declare the four with the same signatures; 4.158.1 since 2026-12-12, the same signatures, but its bindings now name the convention, cdecl, with `[UnmanagedCallConv]`, so the function pointers are `delegate* unmanaged[Cdecl]` too: the only convention on x64 and arm64, so the same code there), as SkiaSharp's own bindings are; the user approved it on 2026-10-11 on condition that headless still works (it does: Headless, Rendering.Skia and the goldens on Windows, the Linux suite in WSL Fedora). The exports are looked up in the library SkiaSharp itself loaded when the first render context is made, which fails there naming any that is missing; `NativeTextBlobTests` fails if an export goes, if SkiaSharp's own binding of one changes signature, if its convention stops being cdecl, or on any SkiaSharp but the pinned one — check the four against the new headers before moving the pin. `scroll/jump 5,000-row list` 6.3 → 2.4 KB a step (−62 %, JIT and NativeAOT), the other scroll rows −33…−45 %, the selectable viewer wheel −33 %, the rich text wheel −67 %; time unchanged |
 | **Pooled paths are drawn through SkiaSharp's C API too** (2026-11-17) | SkiaSharp 4 builds paths with `SKPathBuilder`: `SKPath` sits on an immutable native path, and its `MoveTo`/`LineTo`/`Rewind` are obsolete shims that make a new `SKPathBuilder` (80 B, with a finalizer) whenever a path that was drawn is changed again, and `SKPathBuilder.Detach` makes a new `SKPath` wrapper instead. The render context's pooled path, redrawn every frame for polygons, polylines, Bezier connectors and a rounded per-side border's corner clips, cost 80 B a shape (20 shapes 1,600 B a frame; ticked tasks 1,440 B). It is now one `SKPathBuilder`, and `NativePath` draws or clips its path through four functions of libSkiaSharp's C API, the ones the wrappers call: `sk_pathbuilder_detach_path` (Detach, which also empties the builder), `sk_canvas_draw_path`, `sk_canvas_clip_path_with_operation` and `sk_path_delete`. The same calls, so the same pixels (`NativePathTests` compares a fill, a stroke and a clip with SkiaSharp's own); 0 B a frame again (`PolygonTests`, `TextDrawAllocationTests`, `FrameAllocationTests`). Pinned with the text blobs, under the same condition: the exports are looked up in the library SkiaSharp loaded, the render context fails at once, by name, when one is missing, and a SkiaSharp other than the pinned one is checked again |
@@ -353,7 +374,7 @@ still cover every character.
 | **A maximized custom frame takes off its frame at the window's own DPI** (2026-10-27) | Windows hangs a maximized window over each edge of the work area by the window's frame (`SM_CXFRAME` + `SM_CXPADDEDBORDER`) at the window's DPI, and `WindowsCustomFrame` took off the frame `GetSystemMetrics` gives, which is at the system DPI (the primary monitor's scale at sign-in). With a 4K monitor at 150 % as primary (144 DPI, 11 px) and a 1440p monitor at 100 % (96 DPI, 8 px), a `WindowStyle.Borderless` window maximized on the 1440p one had a client 2,554 px wide, not 2,560: a 3 px strip of frame at every edge, so the screen's edge and corner missed the close button; on a monitor scaled above the primary, 3 px of content went off the screen. Now the client inset, the DWM caption margin that keeps the Snap Layouts flyout on the maximize button, and the Alt+Space menu position all use `GetSystemMetricsForDpi(…, GetDpiForWindow)` (plan 17 round 6 step 4). Pinned by `MaximizedFrameInsetTests` against `AdjustWindowRectExForDpi` at 96–192 DPI, and by a work-area check of the maximized client on every monitor in `WindowPlacementTests` |
 | **NVIDIA's one-time GL thread walk is set off once the window has settled and rests** (2026-10-27) | NVIDIA's GL driver on Windows walks every thread on the system once a process (a Toolhelp snapshot, ~12,000 `Thread32Next`, 400–930 `OpenThread`, counted on its imports), on its own thread, right after the first present that follows a thread starting in the process; the UI thread's next GL call waits it out. A thread made before the first frame does not set it off, nor a `glFlush` or `glFinish`: the next swap does. Left alone it was the second frame of the first thing that starts a thread: Meridian's first send, 61.1–62.6 ms where a repeat send takes 4.8–5.7 (NativeAOT, idle-gated, alternated). Set off right after the first frame (plan 17 round 6 step 4), the frame ~45 ms after the first waited it out (56–99 ms), which in Junction was the first frame of the repository view (+94–97 → +115–153 ms). Now (step 4c), on NVIDIA's driver only (`GL_VENDOR`), the Application waits until 200 ms after the first frame of the first GL window and then for it to rest (no window with anything to draw, no tween, no work posted; one deadline of its own, the one wake), and `SDL3Window.StartDriverThreadWalk` starts and joins a no-op thread and the window is drawn once more (0.5–0.9 ms). The walk comes at +240–250 ms and is over by +283–315, with no frame waiting in Junction, Meridian or Vesper: Junction's repository frame +94–96 ms; Meridian's first send at ~1.07 s 2.4–2.7 ms, at ~0.34 s 2.3–2.8 ms; time to the first presented frame unchanged (227–245 ms); no pass at all once settled, as before. Waiting 500 ms kept Junction (+92–96) but a send at 0.34 s came first and waited the walk out (60–64 ms). Left: a request within ~0.3 s of the window showing, or in an app that never rests before it (a tween that runs for good), still meets the walk; skipping the thread and frame when the process has walked already was not done (the thread pool's count misses native threads; the frame costs under a millisecond). Vulkan has no walk; other GL drivers were not seen to make one, so they get neither the thread nor the frame. Pinned by `GLDriverThreadWalkTests`: a pool of eight started 1 s after start-up costs no frame (0.2 / 0.2 ms; 0.2 / 56.6 with no walk set off), the walk's frame comes 202 ms after the first (2 ms with no settle delay), and a window kept drawing for 0.8 s gets it 4 ms into its rest (during the work when the rest is not looked for) |
 | **A long document scrolls through a standalone `long`-range scrollbar, not a wider ScrollView offset** (2026-11-21) | A document too big to hold — a 50 GB log read page by page — is drawn a screen at a time and positioned in the app's own unit, a byte offset or a row index, past what `ScrollViewElement`'s `float` offset can address (exact to about 16.7 M px). Widening that offset to `double` or `long` was rejected: layout coordinates are `float` (`Rect`), so children could not be placed past 2^24 px anyway, and the change would cross the layout hot path, every scroll consumer and the accessibility scroll accumulation. Making the internal `Scrollbar` painter public for owner-painted bars was rejected too: only an element subclass can paint it, an app's subclass cannot patch its own state, and it would need the `IScrollbarDraggable` routing. `ScrollbarElement` composes beside a `CanvasElement` that draws with `DrawTextLine`, and shares the painter through `Scrollbar.PaintAt`. A drag past one pixel is coarse on a huge range, as in every toolkit: the wheel, the keys and the app's Go to position finely |
-| **A PDF is drawn twice, and its fonts are cut by HarfBuzz through function pointers** (2026-12-28) | `Window.SavePdf` hands the window's own renderer a canvas of Skia's PDF document, so the page needs no second renderer. Skia cuts the fonts it embeds only when it is built with HarfBuzz, and SkiaSharp's is not: one line of DejaVu Sans (760 KB on disk) made a 390 KB file, and a Chinese or Japanese face is 5 to 15 MB. HarfBuzzSharp's library exports `hb_subset_or_fail` but does not bind it, so `FontSubset` calls it as `GlyphOutlines` calls the draw API. The first drawing goes to a canvas that draws nothing and tells which glyphs of each face are used; the faces are cut with their glyph numbers kept, so shaped text is drawn with the copy as it is; the second drawing makes the page. A face goes in whole when its flags forbid cutting, when the exports are missing, or when the copy does not measure the same (a weight or slant the system makes up is not in the file). Variable, colour and CFF faces Skia writes glyph by glyph itself. The text of each run goes along with its glyphs, so ligatures, Arabic and emoji are copied as they were written, and a line in several colours draws each glyph once instead of under a clip per colour, which put it in the file once per colour. **Declined: pages.** Splitting content over sheets needs rules in layout for where a box may break; one page was what was asked for. **Declined: a source on the graphics card** (a video, a web page): the first surface that asks decides for good whether it hands out textures or pixels, so a PDF would take the window's video off the card. |
+| **A PDF is drawn twice, and its fonts are cut by HarfBuzz through function pointers** (2026-12-28) | `Window.SavePdf` hands the window's own renderer a canvas of Skia's PDF document, so the page needs no second renderer. Skia cuts the fonts it embeds only when it is built with HarfBuzz, and SkiaSharp's is not: one line of DejaVu Sans (760 KB on disk) made a 390 KB file, and a Chinese or Japanese face is 5 to 15 MB. HarfBuzzSharp's library exports `hb_subset_or_fail` but does not bind it, so `FontSubset` calls it as `GlyphOutlines` calls the draw API. The first drawing goes to a canvas that draws nothing and tells which glyphs of each face are used; the faces are cut with their glyph numbers kept, so shaped text is drawn with the copy as it is; the second drawing makes the page. A face goes in whole when its flags forbid cutting, when the exports are missing, or when the copy does not measure the same (a weight or slant the system makes up is not in the file). Variable, colour and CFF faces Skia writes glyph by glyph itself. The text of each run goes along with its glyphs, so ligatures, Arabic and emoji are copied as they were written, and a line broken at a soft hyphen has the soft hyphen in its text where the page shows a hyphen, so a reader can join the word. A line in several colours draws each glyph once instead of under a clip per colour, which put it in the file once per colour. **Declined: pages.** Splitting content over sheets needs rules in layout for where a box may break; one page was what was asked for. **Declined: a source on the graphics card** (a video, a web page): the first surface that asks decides for good whether it hands out textures or pixels, so a PDF would take the window's video off the card. |
 
 ### Damage rects: measured and declined
 
@@ -394,6 +415,62 @@ Three reasons partial repaints don't pay here:
 
 Revisit only if a workload appears where frames are frequent, small-change, and
 expensive — the probe stays in the tree to make that check cheap.
+
+### Animating pages and video: a surface of their own, measured and declined
+
+A web page that animates, or a playing video, brings a frame up to 60 times a second, and each
+one redraws the whole window. The alternative is to hand the page or the video to the
+compositor as a surface of its own (a DirectComposition visual on Windows, a `wl_subsurface` on
+Wayland), so that HultUI draws nothing while only the page changes.
+
+**What one frame repaints** (`DamageProbe`, real CEF pages at 60 frames a second, and the fake
+media backend; real windows on OpenGL):
+
+| Window | Damage union, every steady frame | Drawing everything but the page or picture |
+|---|---:|---:|
+| WebView sample, 1100×760 (19 elements) | 89% | 0.10–0.12 ms |
+| Meridian, an HTML response in the web preview, 1440×900 (471 elements) | 33% | 0.74–0.84 ms |
+| `VideoPlayer` filling 1280×720, its bar up or gone | 100% | 0.11 ms with the bar up |
+
+The last column is the UI thread's time in the render pass outside the page's element, from a
+trace (median a frame, Release JIT, a 4-core cloud container). It is work a GPU does not take
+over, so it holds as a size, not to the digit, on other machines. The container has no GPU: its
+flush and present times were a software driver's and are not recorded here. The split of those
+two on a real GPU, and the GPU's own time and power, are **not measured**.
+
+**What there is to win**, from the real-GPU figures already recorded:
+
+- An animating 1650×1072 page costs this process 62–106 ms of CPU a second on GL and 19–94 on
+  Vulkan on Windows, and the same page in a child window of the browser's own about 5
+  (design/WEBVIEW.md). So the most a surface of its own could save there is about a tenth of one
+  core, and only while a page animates. Linux with zero-copy is much the same, 95–119.
+- A 4K HDR film costs 43–51 ms a second in all (design/HDR.md).
+- Drawing the rest of the window, before the flush, comes to 6–7 ms a second in the sample and
+  44–50 in Meridian, at 60 frames a second.
+
+Declined, for four reasons:
+
+1. **No app here has the workload.** Meridian's preview runs no scripts, so only a response with
+   a CSS animation or an animated `data:` image moves. Aperture's and Reel's video fills the
+   window, where there is next to nothing else to draw.
+2. **The fix is a second way to present a window, not a flag on an element.** Menus, tooltips and
+   dialogs are drawn in the window's surface and must stay over the page, so that surface would
+   have to be see-through where the page is and lie above it, on GL and on Vulkan. X11 would keep
+   today's path, so both would have to be kept. HDR video turned DirectComposition down for the
+   same kind of reason (design/HDR.md).
+3. **It gives back what "composited" was chosen for** (design/WEBVIEW.md): a page that clips,
+   scrolls and fades like any element, and is in `Window.SaveFrame`.
+4. **Damage rects do not help instead.** The union is the page's whole element even when the page
+   changes less: for a 24 px spinner on a still page CEF reported 0.1–0.2% of the page as changed
+   and the probe still read 89%. The engines' own dirty rects would have to be carried through to
+   use that.
+
+Revisit when an app keeps a page or a video moving beside a dense window for minutes at a time,
+and a trace on a real GPU shows more than 1 ms a frame outside the page. Try the smaller step
+first: keep the rest of the window from the last frame when only the page is dirty and nothing
+lies over it, which needs no second surface. The sample measures a machine without any code:
+set `HULTUI_FRAME_TIMES` and `HULTUI_TRACE` to file paths and run it with `--bench`; the trace
+has each frame's damage and each element's time, the CSV the flush and the present.
 
 ### One submit per frame: measured and declined
 
