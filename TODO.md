@@ -32,8 +32,8 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for
   SCREEN as for WINDOW. Wayland tells a client no more than that; on X11 the window's place could be added.
-- **Graphite**, Skia's newer GPU backend, which SkiaSharp 4 binds — a new render backend for HultUI, so
-  a plan of its own (docs/plans/18-major-dependency-upgrades.md).
+- **Graphite**, Skia's newer GPU backend — measured and declined on SkiaSharp 4.156 (2026-11-18,
+  docs/design/GRAPHITE-SPIKE.md). Look again when SkiaSharp binds what the report lists as missing.
 - **Checks that wait for a machine** — KDE on Wayland with HDR since SDL 3.5 (plan 18), and Orca by ear on a real
   desktop: so far its speech is checked as text, from its log (docs/plans/24-reader-vm.md, §10).
 

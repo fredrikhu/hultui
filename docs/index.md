@@ -38,6 +38,8 @@ applications built on it, and nothing about its API is stable yet.
 - **[Headless testing](HEADLESS.md)** — drive an app with a virtual clock and
   injected input, and assert on what it rendered.
 - **[DevTools](DEVTOOLS.md)** — the in-app inspector and frame HUD.
+- **[Hot reload](HOT-RELOAD.md)** — see a change in the running app with `dotnet watch`, and what
+  needs a restart.
 - **[Threading model](THREADING.md)** — what the UI thread owns and how to get
   back onto it.
 - **[Environment variables](ENVIRONMENT.md)** — every `HULTUI_*` switch and

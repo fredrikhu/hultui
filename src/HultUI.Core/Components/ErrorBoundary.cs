@@ -168,6 +168,9 @@ public sealed class ErrorBoundary : Element
         Refill();
     }
 
+    /// <summary>The fallback's retry, for <c>Application.RebuildAll</c>.</summary>
+    internal void TryAgain() => Retry();
+
     private void Retry()
     {
         UIThread.VerifyAccess("ErrorBoundary's retry");
