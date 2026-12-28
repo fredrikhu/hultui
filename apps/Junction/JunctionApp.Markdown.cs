@@ -483,14 +483,14 @@ public partial class JunctionApp
     }
 
     // Tokenizing is the one costly step in drawing a body, and a thread card rebuilds on
-    // every keystroke in its reply field. Keyed on the syntax theme too: a theme switch
+    // every keystroke in its reply field. Keyed on the scheme too: a theme switch
     // recolours code, and spans already handed out keep the colours they were made with.
     private static readonly Dictionary<(string Theme, string Language, string Code), IReadOnlyList<TextSpan>> MdCodeSpanCache = [];
 
     private static IReadOnlyList<TextSpan> MdCodeSpans(MdCode c)
     {
         if (c.Language is not { Length: > 0 } language || c.Code.Length == 0) return [];
-        var key = (Nocturne.Theme.SyntaxTheme, language, c.Code);
+        var key = (Nocturne.Theme.Id, language, c.Code);
         if (MdCodeSpanCache.TryGetValue(key, out var spans)) return spans;
         if (MdCodeSpanCache.Count >= 256) MdCodeSpanCache.Clear();
         return MdCodeSpanCache[key] = SyntaxHighlighter.SpansForLanguage(language, c.Code);

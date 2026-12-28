@@ -398,5 +398,15 @@ public class HorizontalPanTests
         // No measure context in a unit test, so this returns zero — what is being pinned is
         // that it picks by length and tolerates nulls rather than throwing.
         Assert.Equal(0, HorizontalPan.MeasureWidest(["a", null, "abc", "ab"], 12f, "monospace"));
+        Assert.Equal("abc", HorizontalPan.Widest(["a", null, "abc", "ab"]));
+    }
+
+    /// <summary>A tab is drawn as four spaces: counted as one character, a line indented with tabs lost
+    /// to a longer one that is narrower, and the view could not be panned to its end.</summary>
+    [Fact]
+    public void ATabCountsAsTheSpacesItIsDrawnAs()
+    {
+        Assert.Equal("\t\t\tx", HorizontalPan.Widest(["twelve chars", "\t\t\tx", "eight ch"]));
+        Assert.Equal("thirteen chars", HorizontalPan.Widest(["\t\t\tx", "x\t", "thirteen chars"]));
     }
 }

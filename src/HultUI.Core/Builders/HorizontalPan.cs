@@ -401,19 +401,32 @@ public sealed class HorizontalPan : ISidewaysScroller
     /// <see cref="ContentWidth"/>.
     ///
     /// <para>Monospace is what makes this cheap and is a real precondition: the line with the
-    /// most characters is the widest one, so a single measurement settles it where measuring
-    /// every line of a large file would not. In a proportional font the answer is an estimate,
-    /// and the cost of being wrong is panning slightly too far or not quite far enough.</para>
+    /// most characters is the widest one (a tab counting as the <see cref="TextMeasure.TabSpaces"/>
+    /// it is drawn as), so a single measurement settles it where measuring every line of a large
+    /// file would not. In a proportional font the answer is an estimate, and the cost of being
+    /// wrong is panning slightly too far or not quite far enough.</para>
     ///
     /// <para>Call from <c>Build</c>, where <see cref="TextMeasure"/> is available. Returns
     /// zero before a measure context exists, which reads as "nothing to pan".</para>
     /// </summary>
     public static float MeasureWidest(IEnumerable<string?> lines, float fontSize, string fontFamily)
     {
-        var longest = "";
+        return TextMeasure.MeasureWidth(Widest(lines), fontSize, fontFamily);
+    }
+
+    /// <summary>The line with the most characters, a tab counting as the spaces it is drawn as.</summary>
+    internal static string Widest(IEnumerable<string?> lines)
+    {
+        var widest = "";
+        int most = 0;
         foreach (var line in lines)
-            if (line != null && line.Length > longest.Length) longest = line;
-        return TextMeasure.MeasureWidth(longest, fontSize, fontFamily);
+        {
+            // A line too short to be the widest even if it were all tabs is not looked through.
+            if (line is null || line.Length * TextMeasure.TabSpaces <= most) continue;
+            int spaces = line.Length + line.AsSpan().Count('\t') * (TextMeasure.TabSpaces - 1);
+            if (spaces > most) (widest, most) = (line, spaces);
+        }
+        return widest;
     }
 
     /// <summary>Track geometry, for pointer work only — a drag happens long after the frame

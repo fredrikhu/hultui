@@ -34,6 +34,13 @@ public static class TextMeasure
             ? Size.Zero
             : Context.MeasureText(text, style, float.PositiveInfinity, 1);
 
+    /// <summary>
+    /// How many spaces wide a tab in a text is. It is drawn as that much blank wherever it stands, not
+    /// up to the next multiple of it: a line's tabs in front indent it, and a tab after other text
+    /// leaves a gap but lines nothing up with the line above.
+    /// </summary>
+    public const int TabSpaces = 4;
+
     /// <summary>Width of a single line of <paramref name="text"/> in <paramref name="style"/>.</summary>
     public static float MeasureWidth(string text, ResolvedInheritedStyle style) =>
         Measure(text, style).Width;

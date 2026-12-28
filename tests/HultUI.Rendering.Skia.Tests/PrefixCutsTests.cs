@@ -34,6 +34,7 @@ public class PrefixCutsTests
         "Donaudampfschifffahrtsgesellschaftskapitän",
         "officeefficientfiflffiffl",
         "https://example.com/a/very/long/path?query=value",
+        "id\tname\t\tcreated\tlast-modified\towner",
     ];
 
     [Fact]

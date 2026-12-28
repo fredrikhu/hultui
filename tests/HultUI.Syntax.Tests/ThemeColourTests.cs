@@ -1,5 +1,6 @@
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using HultUI.Core.Styling;
 using HultUI.Syntax;
 using TextMateSharp.Grammars;
 using TextMateSharp.Internal.Grammars;
@@ -136,6 +137,62 @@ public class OtherThemeColourTests
             Assert.Equal(Color.FromHex("#0451A5"), ThemeColourTests.ColourOf("a.json", "{ \"name\": 1 }", "\"name\""));
             Assert.Equal(Color.FromHex("#0000FF"), ThemeColourTests.ColourOf("a.ts", "const n = this.items.size;", "this"));
             Assert.Equal(Color.FromHex("#001080"), ThemeColourTests.ColourOf("a.ts", "const n = this.items.size;", "items"));
+        }
+        finally { SyntaxHighlighter.SetTheme("DarkPlus"); }
+    }
+
+    /// <summary>On a ground given with the theme, a comment that is too faint there is moved until it
+    /// reads, whichever registry colours the text; everything else keeps the theme's colour.</summary>
+    [Theory]
+    [InlineData("OneDark", "#2e3440")]          // Nord's ground: 2.1 to 1 as published
+    [InlineData("SolarizedLight", "#fdf6e3")]   // 2.5 to 1
+    [InlineData("Dracula", "#282a36")]          // 3.0 to 1
+    public void ACommentReadsOnTheGroundItIsGiven(string theme, string ground)
+    {
+        var background = Color.FromHex(ground);
+        (string Path, string Text, string Token)[] comments =
+        [
+            ("a.cs", "int x = 1; // note", "// note"),
+            ("a.ps1", "$x.Count # note", "# note"),               // a registry of its own: a rule names its root
+            ("a.md", "```csharp\nint x = 1; // note", "// note"),   // the registry of what the text reaches
+        ];
+        const string code = "class C { string F(int x) => $\"{x}\" + 0x1F; }";
+        try
+        {
+            SyntaxHighlighter.SetTheme(theme);
+            var published = comments.Select(c => ThemeColourTests.ColourOf(c.Path, c.Text, c.Token)!.Value).ToArray();
+            var plain = Colours(code);
+
+            Assert.True(SyntaxHighlighter.SetTheme(theme, background));
+            for (int i = 0; i < comments.Length; i++)
+            {
+                var read = ThemeColourTests.ColourOf(comments[i].Path, comments[i].Text, comments[i].Token)!.Value;
+                Assert.True(ColorContrast.Ratio(published[i], background) < 4.5);
+                Assert.True(ColorContrast.Ratio(read, background) >= 4.5,
+                    $"{theme}, {comments[i].Path}: a comment is {ColorContrast.Ratio(read, background):0.00} to 1");
+            }
+            Assert.Equal(plain, Colours(code));
+
+            // Without a ground again, the theme's own.
+            SyntaxHighlighter.SetTheme(theme);
+            Assert.Equal(published[0], ThemeColourTests.ColourOf(comments[0].Path, comments[0].Text, comments[0].Token));
+        }
+        finally { SyntaxHighlighter.SetTheme("DarkPlus"); }
+
+        static (int, int, Color)[] Colours(string line) => SyntaxHighlighter.TokenizeLines("a.cs", line)![0]
+            .Select(s => (s.Start, s.Length, s.Color)).ToArray();
+    }
+
+    /// <summary>A comment that reads stays the theme's: Dark+'s green on Nocturne's ground.</summary>
+    [Fact]
+    public void ACommentThatReadsKeepsItsColour()
+    {
+        try
+        {
+            Assert.True(SyntaxHighlighter.SetTheme("DarkPlus", Color.FromHex("#161826")));
+            Assert.Equal(Color.FromHex("#6A9955"), ThemeColourTests.ColourOf("a.cs", "int x; // note", "// note"));
+            Assert.False(SyntaxHighlighter.SetTheme("no such theme", Color.White));
+            Assert.Equal(Color.FromHex("#6A9955"), ThemeColourTests.ColourOf("a.cs", "int x; // note", "// note"));
         }
         finally { SyntaxHighlighter.SetTheme("DarkPlus"); }
     }

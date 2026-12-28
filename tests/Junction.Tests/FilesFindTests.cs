@@ -2,7 +2,9 @@ using System.Reflection;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using HultUI.Core.Styling;
 using HultUI.Headless;
 using Xunit;
 
@@ -292,6 +294,37 @@ public class FilesFindTests
             $"every line above the match wraps, so the match sits far further down than its line "
             + $"number suggests — the body stopped at {wrapped:F0}px, no further than the "
             + $"{flat:F0}px an unwrapped file of the same length needs");
+    }
+
+    /// <summary>
+    /// Another scheme colours the open file again. The spans come with the file's text and were kept
+    /// with it, so an open file had the old scheme's colours, and its comments could be hard to read
+    /// on the new one's ground. Dracula and Rosé Pine share a code theme: their grounds differ.
+    /// </summary>
+    [Fact]
+    public void AnotherSchemeColoursTheOpenFileAgain()
+    {
+        try
+        {
+            Hosted((session, app) =>
+            {
+                Color Comment() => Assert.Single(BodySpans(app),
+                    s => s.Start <= BodyText(app).IndexOf("needle one", StringComparison.Ordinal)
+                        && s.End > BodyText(app).IndexOf("needle one", StringComparison.Ordinal)).Color;
+                void Pick(string id)
+                {
+                    var before = Comment();
+                    typeof(JunctionApp).GetMethod("UseTheme", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(app, [id]);
+                    session.PumpUntil(() => Comment() != before, TimeSpan.FromSeconds(15));
+                    Assert.True(ColorContrast.Ratio(Comment(), Theme.Nocturne.Bg) >= 4.5, id);
+                }
+
+                Pick("solarized-light");
+                Pick("dracula");
+                Pick("rose-pine");
+            });
+        }
+        finally { Theme.Nocturne.Use("nocturne"); }
     }
 
     private static float ScrollAfterFindingTheMarker(bool wrapping)

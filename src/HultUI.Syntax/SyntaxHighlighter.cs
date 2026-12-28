@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using ColorContrast = HultUI.Core.Styling.ColorContrast;
 using TextMateSharp.Grammars;
 using TextMateSharp.Internal.Grammars;
 using TextMateSharp.Internal.Types;
@@ -608,6 +609,7 @@ public static class SyntaxHighlighter
     // ── Registry / grammar resolution (all under Gate) ───────────────────
 
     private static ThemeName _themeName = ThemeName.DarkPlus;
+    private static Color? _background;
 
     /// <summary>
     /// Which of TextMateSharp's bundled themes colours code from here on. Named rather than
@@ -618,15 +620,30 @@ public static class SyntaxHighlighter
     /// palette changes — a warm chrome around VS Code Dark+ code reads as two apps stacked
     /// on each other — and then rebuilds, since spans already handed out keep their old
     /// colours.</para>
+    ///
+    /// <para>Every colour is the theme's own. An app that draws code on another ground than the
+    /// theme's gives that ground too (<see cref="SetTheme(string, Color)"/>).</para>
     /// </summary>
-    public static bool SetTheme(string name)
+    public static bool SetTheme(string name) => SetTheme(name, (Color?)null);
+
+    /// <summary>
+    /// As <see cref="SetTheme(string)"/>, for code drawn on <paramref name="background"/>: a comment
+    /// fainter than <see cref="ColorContrast.Text"/> (4.5 to 1) there is moved toward black or white until
+    /// it reads. The themes set comments back from the code, some to 2 or 3 to 1, and a scheme's own
+    /// ground can take the rest: One Dark's comments are 2.1 to 1 on Nord's. Every other colour, and a
+    /// comment that reads, stays the theme's.
+    /// </summary>
+    public static bool SetTheme(string name, Color background) => SetTheme(name, (Color?)background);
+
+    private static bool SetTheme(string name, Color? background)
     {
         if (!Enum.TryParse<ThemeName>(name, ignoreCase: true, out var parsed)) return false;
 
         lock (Gate)
         {
-            if (parsed == _themeName && _registry != null) return true;
+            if (parsed == _themeName && background == _background && _registry != null) return true;
             _themeName = parsed;
+            _background = background;
             // Drop the registry rather than re-theming it in place: the colour ids a rule
             // carries are indices into the theme's own colour table, so a palette and every
             // grammar's cached tokenization belong to the theme that produced them.
@@ -652,7 +669,7 @@ public static class SyntaxHighlighter
         _options = new RegistryOptions(_themeName);
         _themed = new MergedOptions(_options);
         _registry = new Registry(_themed);
-        _palette = new Palette(_registry.GetTheme());
+        _palette = new Palette(_registry.GetTheme(), _background);
         _rootParents = RootedOptions.ParentsNamed(_themed.GetDefaultTheme());
     }
 
@@ -751,7 +768,7 @@ public static class SyntaxHighlighter
         var reach = new ReachOptions(options, root, reached, parsed);
         var registry = new Registry(reach);
         if (registry.LoadGrammar(root) is not { } grammar) return null;
-        var language = new Language(grammar, new Palette(registry.GetTheme()));
+        var language = new Language(grammar, new Palette(registry.GetTheme(), _background));
         Reachings.RemoveAll(r => r.Root == root && reached.IsSupersetOf(r.Scopes));
         Reachings.Insert(0, new Reaching(root, reached, language, reach.HandedOut));
         if (Reachings.Count > MaxReachings) Reachings.RemoveAt(MaxReachings);
@@ -892,7 +909,7 @@ public static class SyntaxHighlighter
         if (LanguageByRoot.TryGetValue(scope, out var known)) return known;
         var registry = new Registry(new RootedOptions(_themed!, scope));
         if (registry.LoadGrammar(scope) is not { } rooted) return null;
-        return LanguageByRoot[scope] = new Language(rooted, new Palette(registry.GetTheme()));
+        return LanguageByRoot[scope] = new Language(rooted, new Palette(registry.GetTheme(), _background));
     }
 
     /// <summary>
@@ -1151,9 +1168,18 @@ public static class SyntaxHighlighter
     // a quoted object key in TypeScript is a string now, `new` a keyword, a C member a variable.
     // Only the colour is taken, as before; a theme's bold and italic stay unused, since they would
     // change how wide a line is.
-    /// <summary>A theme's colours by the ids one registry's tokens carry.</summary>
-    private sealed class Palette(TmTheme theme)
+    /// <summary>A theme's colours by the ids one registry's tokens carry, its comments readable on
+    /// <paramref name="background"/> when there is one.</summary>
+    private sealed class Palette(TmTheme theme, Color? background)
     {
+        // What the themes colour comments by. A colour is one id however many rules give it, so what a
+        // theme draws as faint as its comments (Solarized's tag brackets) is moved with them.
+        private static readonly string[] CommentScopes =
+            ["comment", "comment.line", "comment.block", "comment.block.documentation", "punctuation.definition.comment"];
+
+        private readonly HashSet<int> _comments = background is null ? [] :
+            [.. CommentScopes.SelectMany(scope => theme.Match([scope])).Select(rule => rule.foreground)];
+
         private readonly Color? _editorForeground =
             theme.GetGuiColorDictionary().TryGetValue("editor.foreground", out var fg) ? ParseHex(fg) : null;
         private readonly Dictionary<int, Color?> _byId = new();
@@ -1168,6 +1194,8 @@ public static class SyntaxHighlighter
             {
                 color = ParseHex(theme.GetColor(id));
                 if (color == _editorForeground) color = null;
+                if (color is { } comment && background is { } ground && _comments.Contains(id))
+                    color = ColorContrast.Readable(comment, ColorContrast.Text, ground);
                 _byId[id] = color;
             }
             return color;

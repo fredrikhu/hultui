@@ -1,4 +1,6 @@
 using HultUI.Core.Primitives;
+using HultUI.Core.Styling;
+using HultUI.Syntax;
 using HultUI.Themes;
 using Junction.Theme;
 using Xunit;
@@ -112,6 +114,21 @@ public class ThemeTests : IDisposable
             Assert.NotEqual(Nocturne.StatusLetter('A'), Nocturne.StatusLetter('D'));
             Assert.NotEqual(Nocturne.StatusLetter('A'), Nocturne.StatusLetter('M'));
             Assert.NotEqual(Nocturne.StatusLetter('D'), Nocturne.StatusLetter('M'));
+        }
+    }
+
+    [Fact]
+    public void CommentsInCodeReadInEveryScheme()
+    {
+        // The code themes set comments back, and were made for their own grounds: Nord's were
+        // 2.1 to 1 and Solarized Light's 2.5.
+        foreach (var t in ThemeCatalog.All)
+        {
+            Nocturne.Use(t.Id);
+            foreach (var (path, text) in new[] { ("a.cs", "// note"), ("a.py", "# note"), ("a.css", "/* note */"), ("a.xml", "<!-- note -->") })
+                foreach (var span in SyntaxHighlighter.TokenizeLines(path, text)![0])
+                    Assert.True(ColorContrast.Ratio(span.Color, Nocturne.Bg) >= 4.5,
+                        $"{t.Name}: a comment in {path} is {ColorContrast.Ratio(span.Color, Nocturne.Bg):0.00} to 1");
         }
     }
 
