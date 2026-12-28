@@ -16,6 +16,9 @@ public sealed class CountsFile : IDisposable
 {
     public const string UpdateVariable = "HULTUI_UPDATE_COUNTS";
     public const string Name = "counts.json";
+    /// <summary>The processors the counts are recorded with, which <c>counts.runsettings</c> tells the
+    /// test process it has.</summary>
+    public const int Processors = 4;
 
     private static readonly JsonSerializerOptions s_json = new()
     {

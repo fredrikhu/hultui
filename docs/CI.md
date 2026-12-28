@@ -124,7 +124,8 @@ four steps of each do with `counts.json` beside it. It is a framework test proje
 request, on Windows and Linux, and takes about 20 seconds alone, up to
 a minute beside the other suites.
 
-**It compares counts, never times.** A hosted runner is too noisy to time anything, and these are the same on any machine:
+**It compares counts, never times.** A hosted runner is too noisy to time anything, and these are the same on Windows and
+Linux, at a desk and on a runner:
 
 | Count | Must be |
 |---|---|
@@ -151,6 +152,9 @@ fails until it is recorded.
   the .NET the counts were recorded on and the one that ran.
 - **Release only.** A Debug build skips it. The test process runs without tiered compilation, so that the bytes do not depend on
   how far the JIT has got.
+- **Four processors, on any machine.** .NET's concurrent collections allocate for each processor, and SkiaSharp makes one for
+  every canvas, so opening a window took 0.6 % more on a PC of 28. `counts.runsettings` beside the tests tells the process it has
+  the four of GitHub's runners. `dotnet test` on the project reads it; a test fails if a run goes without.
 
 ### Runs on main
 
