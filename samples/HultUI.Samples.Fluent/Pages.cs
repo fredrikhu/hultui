@@ -298,6 +298,18 @@ public static class Pages
             Flex.Row(gap: 12f).FlexWrap(FlexWrap.Wrap).AlignItems(AlignItems.Center).Children(
                 input, combo)));
 
+        // The marker shows the colour while it is being chosen, and the card through it.
+        items.Add(Section(p, "Color",
+            Flex.Row(gap: 16f).FlexWrap(FlexWrap.Wrap).AlignItems(AlignItems.Center).Children(
+                ColorPicker.New(app.Highlight).AllowAlpha()
+                    .Changed(c => app.Highlight = c)
+                    .AccessibleName("Highlight color"),
+                Box.New().FlexShrink(0)
+                    .Padding(new Thickness(4, 8, 4, 8))
+                    .CornerRadius(Fluent.ControlRadius)
+                    .Background(app.Highlight)
+                    .Children(F.Body(p, "Highlighted text")))));
+
         items.Add(Section(p, "Table",
             Flex.Column(gap: 0).Height(250f).Children(
                 app.Downloads.Header(),
