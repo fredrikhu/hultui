@@ -598,14 +598,13 @@ public sealed partial class LayoutEngine
             hypotheticalMain = isRow ? measured.Width : measured.Height;
             hypotheticalCross = isRow ? measured.Height : measured.Width;
 
-            // NOTE: CSS's automatic minimum size for flex items (min-height:auto,
-            // which stops an item being compressed below its content) is not
-            // implemented — see FlexShrinkTests for the case it would fix.
-            // Approximating it with this hypothetical measurement is unsound: for
-            // a container the measurement is its full content extent, not its
+            // NOTE: this hypothetical size is not CSS's automatic minimum size for
+            // flex items (min-width/height: auto, which stops an item being
+            // compressed below its content). That is AutomaticMinMain's, measured
+            // on its own and only for a line that shrinks. This one cannot stand in
+            // for it: for a container it is the full content extent, not the
             // min-content size, so an ancestor row wrapping a scroll view would be
             // pinned to the entire scrollable height and defeat the viewport.
-            // Implementing it properly needs a real min-content measurement pass.
             // Above the content, the cross size is re-measured at the basis (Phase 3.5).
             float measuredMain = hypotheticalMain;
             if (growBasis >= 0f)
