@@ -22,6 +22,8 @@
       href: ACCESSIBILITY.md
     - name: Drag and drop
       href: DRAG-AND-DROP.md
+    - name: Saving a PDF
+      href: PDF.md
     - name: Video playback
       href: MEDIA.md
     - name: Charts

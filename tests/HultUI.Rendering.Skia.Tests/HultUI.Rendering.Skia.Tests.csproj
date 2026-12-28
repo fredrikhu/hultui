@@ -50,6 +50,7 @@
     <Compile Include="..\Shared\Allocations.cs" Link="Shared\Allocations.cs" />
     <Compile Include="..\Shared\Direct3DMessages.cs" Link="Shared\Direct3DMessages.cs" />
     <Compile Include="..\Shared\OpenGLMessages.cs" Link="Shared\OpenGLMessages.cs" />
+    <Compile Include="..\Shared\PdfFile.cs" Link="Shared\PdfFile.cs" />
   </ItemGroup>
 
 </Project>

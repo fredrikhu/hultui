@@ -5,7 +5,17 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-Nothing yet.
+### A window can save a PDF
+
+**New.** `Window.SavePdf(path)` writes one page of PDF: the window's content, one element of it, or content made for the page,
+which can have a width (A4's unless you give one) and a theme of its own. Text can be searched and copied, and only the
+characters the page uses are put in the file. `PdfOptions` has the title, the author and the background.
+`SkiaPdf.Page` in `HultUI.Rendering.Skia` does the same for a program that draws with an `IRenderContext` itself.
+
+**What it does not do.** No page breaks and no print dialog: there is one page, however long. Videos and web pages drawn by the
+graphics card are left out, and the file has no tags for screen readers.
+
+**What to do.** Nothing. To use it, see `docs/PDF.md`.
 
 ## 0.1.0-preview.3 (2026-12-27)
 
