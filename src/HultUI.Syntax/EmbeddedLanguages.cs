@@ -40,13 +40,25 @@ internal static partial class EmbeddedLanguages
     public static bool Scans(string scope) => scope is Markdown or Shell or Ruby or FSharp;
 
     /// <summary>
+    /// The grammars in which one match can take the square of a line's length, C++, CUDA and the shell
+    /// (0.4, 0.4 and 0.02 s for 2,000 characters of <c>a::</c> or <c>&lt;&lt;&lt;</c>, 21, 20 and 2.6 s for
+    /// 20,000), and those that name one of them, for any text. A text that can reach one is coloured on
+    /// fewer characters of a line (<see cref="SyntaxHighlighter.SlowLongLine"/>). A grammar that scans its
+    /// texts (<see cref="Scans"/>) is here only for itself: what each text of it reaches decides.
+    /// </summary>
+    internal static readonly HashSet<string> SlowOnLongLines = new(StringComparer.Ordinal)
+    {
+        "source.cpp", "source.cpp.embedded.macro", "source.cuda-cpp", Shell,
+        "source.cpp.embedded.latex", "source.julia", "source.typst", "source.typst-code", "markdown.typst.codeblock",
+        "text.tex.latex", "text.tex.markdown_latex_combined",
+    };
+
+    /// <summary>
     /// Every grammar <paramref name="text"/> (and <paramref name="other"/>, a diff's second version) can
     /// reach from <paramref name="root"/>, root included. <paramref name="namesOf"/> gives the scopes a
     /// grammar names (<see cref="NamesIn"/>), null for a scope with no grammar, which is left out.
-    /// <paramref name="longLine"/> is how many characters of a line the root's tokenize reads.
     /// </summary>
-    public static HashSet<string> Reach(string root, string text, string? other, int longLine,
-        Func<string, string[]?> namesOf)
+    public static HashSet<string> Reach(string root, string text, string? other, Func<string, string[]?> namesOf)
     {
         var reached = new HashSet<string>(StringComparer.Ordinal);
         if (namesOf(root) is null) return reached;
@@ -55,7 +67,7 @@ internal static partial class EmbeddedLanguages
         queue.Enqueue(root);
         while (queue.TryDequeue(out var scope))
         {
-            var (covers, fired) = Decided(scope, text, other, longLine);
+            var (covers, fired) = Decided(scope, text, other);
             foreach (var name in namesOf(scope)!)
             {
                 if (covers is not null && covers.Contains(name) && !fired!.Contains(name)) continue;
@@ -67,10 +79,10 @@ internal static partial class EmbeddedLanguages
 
     /// <summary>For a grammar with a scan, the grammars it decides and, of those, the ones it found a
     /// way into in these texts; nulls for a grammar with none, which reaches all it names.</summary>
-    private static (HashSet<string>? Covers, HashSet<string>? Fired) Decided(string scope, string text, string? other,
-        int longLine) => scope switch
+    private static (HashSet<string>? Covers, HashSet<string>? Fired) Decided(string scope, string text,
+        string? other) => scope switch
     {
-        Markdown => (MarkdownCovers, MarkdownReaches(text, other, longLine)),
+        Markdown => (MarkdownCovers, MarkdownReaches(text, other)),
         Shell => (ShellCovers, Both(text, other, ShellReaches)),
         Ruby => (RubyCovers, Both(text, other, RubyReaches)),
         FSharp => (FSharpCovers, Both(text, other, FSharpReaches)),
@@ -213,13 +225,13 @@ internal static partial class EmbeddedLanguages
 
     /// <summary>The grammars of the fence rules that could start in <paramref name="text"/>, read as
     /// Markdown's tokenize reads it; true when any might. A test reads it.</summary>
-    internal static bool FencesIn(string text, HashSet<string> found) => Fences(text, SyntaxHighlighter.LongLine, found);
+    internal static bool FencesIn(string text, HashSet<string> found) => Fences(text, found);
 
     /// <summary>Of the grammars Markdown names, those a rule could enter in these texts.</summary>
-    private static HashSet<string> MarkdownReaches(string text, string? other, int longLine)
+    private static HashSet<string> MarkdownReaches(string text, string? other)
     {
         var fired = new HashSet<string>(StringComparer.Ordinal);
-        if (Fences(text, longLine, fired) | (other is not null && Fences(other, longLine, fired)))
+        if (Fences(text, fired) | (other is not null && Fences(other, fired)))
             foreach (var rule in MarkdownFences) fired.UnionWith(rule.Scopes);
         if (MayHoldHtml(text) || other is not null && MayHoldHtml(other)) fired.Add(HtmlDerivative);
         if (MayOpenFrontMatter(text) || other is not null && MayOpenFrontMatter(other)) fired.Add(Yaml);
@@ -237,7 +249,7 @@ internal static partial class EmbeddedLanguages
     /// line's start or wherever a block quote or a list leaves off, so every run anywhere is read. True
     /// when a run is followed by a character the scan cannot read, and any fence rule may start there.
     /// </summary>
-    private static bool Fences(string text, int longLine, HashSet<string> found)
+    private static bool Fences(string text, HashSet<string> found)
     {
         var all = text.AsSpan();
         bool unsure = false;
@@ -252,13 +264,15 @@ internal static partial class EmbeddedLanguages
             from = end;
             if (end - start < 3) continue;
 
-            // The line as the tokenize reads it: no '\r' before its '\n', and a long one cut short.
+            // The line as the tokenize reads it: no '\r' before its '\n', and a long one cut short, at
+            // the one length or the other: which is not known until every grammar the text reaches is.
             int lineEnd = all[end..].IndexOf('\n') is int next and >= 0 ? end + next : all.Length;
             if (lineEnd > end && all[lineEnd - 1] == '\r') lineEnd--;
             var line = all[lineStart..lineEnd];
             unsure |= FencesAt(line, start - lineStart, end - lineStart, found);
-            if (line.Length > longLine)
+            foreach (int longLine in (ReadOnlySpan<int>)[SyntaxHighlighter.SlowLongLine, SyntaxHighlighter.LongLine])
             {
+                if (line.Length <= longLine) continue;
                 var cut = line[..(char.IsHighSurrogate(line[longLine - 1]) ? longLine - 1 : longLine)];
                 int runEnd = Math.Min(end - lineStart, cut.Length);
                 if (runEnd - (start - lineStart) >= 3) unsure |= FencesAt(cut, start - lineStart, runEnd, found);
