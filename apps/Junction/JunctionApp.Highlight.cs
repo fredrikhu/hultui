@@ -127,6 +127,10 @@ public partial class JunctionApp
     /// before it (plan 17 round 15). The app's own cancel ends the wait.</summary>
     internal Task? HighlightHold { get; set; }
 
+    /// <summary>For tests: the clock a tokenize's budgets run on, in place of the app's own. A walk
+    /// reads it before every line, so a test can hold a walk part-way with it, however fast it is.</summary>
+    internal TimeProvider? HighlightClock { get; set; }
+
     private readonly Dictionary<string, FileHighlight> _highlights = new(StringComparer.Ordinal);
 
     // The worker's one tokenize, its cancel, and the ask that takes over when it ends.
@@ -497,7 +501,8 @@ public partial class JunctionApp
         _highlightRunning = ask;
         _highlightCancel = cancel;
         _highlightStarts++;
-        var (clock, rest, hold) = (_app.Time == TimeProvider.System ? TimeProvider.System : NoBudget, HighlightRest, HighlightHold);
+        var clock = HighlightClock ?? (_app.Time == TimeProvider.System ? TimeProvider.System : NoBudget);
+        var (rest, hold) = (HighlightRest, HighlightHold);
         var token = cancel.Token;
         var texts = _highlightTexts.GetValueOrDefault(ask.Key);
         var prior = texts is null ? PriorOf(ask) : null;

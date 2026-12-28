@@ -4,7 +4,7 @@
     The Phosphor set the Junction design calls for, rasterized from SVG path data.
 
     No HultUI.Syntax here: an app that wants only these icons should not ship a
-    TextMate grammar engine and a native regex library. PhosphorTests'
+    TextMate grammar engine, its grammars and a regex library. PhosphorTests'
     PhosphorAloneBringsNoSyntaxHighlighter keeps it that way. The file-type glyphs,
     which ask the highlighter what is code, are HultUI.Icons.Files.
   -->
