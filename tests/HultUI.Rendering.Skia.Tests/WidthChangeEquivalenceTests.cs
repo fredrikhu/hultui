@@ -41,6 +41,7 @@ public class WidthChangeEquivalenceTests
         "   leading spaces then words",
         "trailing spaces   ",
         "\u00ADsoft hyphen first",
+        "The inter\u00ADnation\u00ADal\u00ADiza\u00ADtion of soft\u00ADware",
         "cafe\u0301 re\u0301sume\u0301 nai\u0308ve",
         "12345 67890 1029384756",
         "Ελληνικό κείμενο εδώ",

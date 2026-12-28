@@ -323,6 +323,26 @@ still cover every character.
   can set the letters on both sides of such a place closer, so the line measures narrower than its parts, by more than
   the tolerance, and the paragraph can still wrap once more at its own width. It has nothing to do with spaces.
 
+### A soft hyphen shows where a line breaks at it
+
+ICU has always let a line break at a soft hyphen (U+00AD), but the shaper gives the character no width and no ink, so
+"inter|national" came out as two words. A line that breaks at one is now drawn with a hyphen (2026-12-28).
+
+- **The hyphen stands in the soft hyphen's place in the drawn line**, one character for one. So a line's offsets are
+  still the text's: carets, selections, spans, links and a reader's ranges need to know nothing of it. The text itself is
+  not changed, and a copy has the soft hyphen in it.
+- **It takes room.** A line ends at a soft hyphen only where the hyphen fits, else at the break before it. The
+  min-content width counts it too.
+- **Where the line has no break before it, it ends at the soft hyphen without one.** The letters fit and the hyphen
+  does not: drawn, it would run out of the box, and the other way out is to cut the syllable. A word cut between
+  characters has no hyphen either.
+- **U+2010 where the word's face has it, else "-"**, in the style of the soft hyphen, as CSS's `hyphenate-character: auto`.
+- **A `TextArea` does not break at soft hyphens**: its rows break at white space alone, so there is nothing to draw.
+- **Rejected: hyphenation dictionaries.** One a language, and none of the apps asks for it. A text that wants its words
+  broken can carry soft hyphens.
+- **Known limit:** after a Hebrew letter, the ICU this was tested with breaks no line at a soft hyphen (UAX #14, rule
+  LB21a), so there is no hyphen there either.
+
 ---
 
 ## Rendering

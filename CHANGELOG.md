@@ -5,7 +5,13 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
-Nothing yet.
+### A line broken at a soft hyphen shows its hyphen
+
+**Fixed.** Text already broke at a soft hyphen (U+00AD) but drew nothing there, so `"inter\u00ADnational"` over two lines read
+as two words. The line now ends in a hyphen. The hyphen takes room, so such a line can break one place earlier than before, and
+the narrowest width of a text with soft hyphens (its min-content width) can be a hyphen wider.
+
+**What to do.** Nothing. Text without soft hyphens is laid out as before.
 
 ## 0.1.0-preview.3 (2026-12-27)
 
