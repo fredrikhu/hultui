@@ -282,6 +282,7 @@ public sealed partial class Window
     {
         if (_root is null) return false;
         _focusManager.SetFocus(null);
+        _focusManager.TabFrom = null;   // at the end, not from the last press
         return MoveFocus(forward: first, wrap: true);
     }
 
@@ -366,14 +367,16 @@ public sealed partial class Window
 
     /// <summary>A press's focus move: to <paramref name="focusTarget"/>, or off everything when it is
     /// null (a press on nothing focusable). The mouse's at its press; a finger's at its tap, or as a
-    /// long press or a capture takes it (<see cref="TakeTouchPressFocus"/>).</summary>
-    private void FocusForPress(Element? focusTarget, int button)
+    /// long press or a capture takes it (<see cref="TakeTouchPressFocus"/>). Tab goes on from
+    /// <paramref name="pressed"/>, what the press hit, at <paramref name="at"/> in its tree.</summary>
+    private void FocusForPress(Element? focusTarget, int button, Element pressed, Point at)
     {
         // What a reader hears of the move waits for the click (BeginA11yPressHold).
         bool focusedAlready = focusTarget is not null && ReferenceEquals(focusTarget, _focusManager.FocusedElement);
         if (!focusedAlready && _accessibilityBridge.IsActive)
             BeginA11yPressHold(button);
         _focusManager.SetFocus(focusTarget, FocusReason.Pointer);
+        _focusManager.Pressed(pressed, at);
         if (focusedAlready) TextInputAgain(focusTarget!);
 
         // Provide clipboard to text inputs when focused

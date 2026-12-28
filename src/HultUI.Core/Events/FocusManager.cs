@@ -1,4 +1,5 @@
 using HultUI.Core.Elements;
+using HultUI.Core.Primitives;
 
 namespace HultUI.Core.Events;
 
@@ -45,6 +46,22 @@ public sealed class FocusManager
 
     internal void NotifyEnabledChanged() => EnabledChanged?.Invoke();
 
+    /// <summary>
+    /// Where Tab goes on from while nothing has the focus, or inside what has it: the last press
+    /// (<see cref="Pressed"/>), or the place of a focused element that left the tree
+    /// (<see cref="Element.RemoveChild"/>). Null once Tab has moved the focus: it goes on from there. A focus
+    /// that code moves leaves it, so a menu bar or a dialog that had the focus for a while and gives back
+    /// none leaves Tab where the user pressed. In a tree the window shows: an element that leaves takes the
+    /// place to where it was. docs/FOCUS.md, "Where Tab goes on from". UI thread.
+    /// </summary>
+    internal TabPlace? TabFrom { get; set; }
+
+    /// <summary>A press at <paramref name="at"/> hit <paramref name="element"/>, and has moved the focus if it
+    /// moves it: Tab goes on from there when nothing took the focus, or something round the element did.</summary>
+    internal void Pressed(Element element, Point at) =>
+        TabFrom = FocusedElement is not { } focused || FocusTraversal.Encloses(focused, element)
+            ? FocusTraversal.PlaceOf(element, at) : null;
+
     /// <param name="element">The element to focus; null clears focus.</param>
     /// <param name="reason">Why, carried on the <see cref="FocusEvent"/> the element gets.</param>
     public void SetFocus(Element? element, FocusReason reason = FocusReason.Programmatic)
@@ -52,12 +69,17 @@ public sealed class FocusManager
         if (ReferenceEquals(FocusedElement, element))
         {
             // Tab came round to the only stop there is: at its first link again, or its last.
-            if (reason is FocusReason.Next or FocusReason.Previous) LinkNodes.Of(element)?.Arrive(reason);
+            if (reason is FocusReason.Next or FocusReason.Previous)
+            {
+                TabFrom = null;
+                LinkNodes.Of(element)?.Arrive(reason);
+            }
             return;
         }
 
         var previous = FocusedElement;
         FocusedElement = element;
+        if (reason is FocusReason.Next or FocusReason.Previous) TabFrom = null;
 
         if (previous is not null)
         {
@@ -80,7 +102,8 @@ public sealed class FocusManager
 
     /// <summary>
     /// Move focus to the next focusable element in document order (Tab), or, in a text with links
-    /// (<see cref="TextElement.Links"/>), to its next link. Returns false
+    /// (<see cref="TextElement.Links"/>), to its next link. With nothing focused it goes on from the last
+    /// press, as a browser does. Returns false
     /// when focus did not move: there was nothing focusable, or the end was reached and
     /// <paramref name="wrap"/> is false.
     /// </summary>
@@ -89,26 +112,50 @@ public sealed class FocusManager
     /// nowhere else to go. False for a tree embedded in a host that has its own tab
     /// order after this one — a false return is the host's cue to move on.
     /// </param>
-    public bool MoveFocusNext(Element root, bool wrap = true)
-    {
-        if (LinkNodes.MoveWithin(root, FocusedElement, forward: true)) return true;
-        var next = FocusTraversal.FindNext(root, FocusedElement, wrap);
-        if (next is null) return false;
-        SetFocus(next, FocusReason.Next);
-        return true;
-    }
+    public bool MoveFocusNext(Element root, bool wrap = true) => MoveFocus(root, forward: true, wrap);
 
     /// <summary>
     /// Move focus to the previous focusable element in document order (Shift+Tab), or to the link before
     /// in a text with links.
     /// </summary>
     /// <inheritdoc cref="MoveFocusNext"/>
-    public bool MoveFocusPrevious(Element root, bool wrap = true)
+    public bool MoveFocusPrevious(Element root, bool wrap = true) => MoveFocus(root, forward: false, wrap);
+
+    private bool MoveFocus(Element root, bool forward, bool wrap)
     {
-        if (LinkNodes.MoveWithin(root, FocusedElement, forward: false)) return true;
-        var prev = FocusTraversal.FindPrevious(root, FocusedElement, wrap);
-        if (prev is null) return false;
-        SetFocus(prev, FocusReason.Previous);
+        var current = FocusedElement;
+        Element? next = null;
+        if (TabFrom is { } from && (ReferenceEquals(root, from.At) || FocusTraversal.Encloses(root, from.At))
+            && (current is null || GoesOnInside(current, from.At)))
+        {
+            if (from.Link >= 0 && from.At.IsFocusable && LinkNodes.Of(from.At) is { } links)
+            {
+                if (links.GoFrom(from.Link, forward))
+                {
+                    // Not as Tab arrives, at the first link or the last.
+                    SetFocus(from.At);
+                    TabFrom = null;
+                    return true;
+                }
+                next = forward ? FocusTraversal.FindNext(root, from.At, wrap) : FocusTraversal.FindPrevious(root, from.At, wrap);
+            }
+            else next = FocusTraversal.FindFrom(root, from, forward, wrap);
+            if (next is null) return false;
+            // Back from the first control of a pane to the pane, which has the focus: on from it.
+            if (ReferenceEquals(next, current)) next = null;
+        }
+        if (next is null)
+        {
+            if (LinkNodes.MoveWithin(root, current, forward)) return true;
+            next = forward ? FocusTraversal.FindNext(root, current, wrap) : FocusTraversal.FindPrevious(root, current, wrap);
+            if (next is null) return false;
+        }
+        SetFocus(next, forward ? FocusReason.Next : FocusReason.Previous);
         return true;
+
+        // A press inside what has the focus decides among the stops in it, a pane's or a dialog's. A button
+        // has none: Tab goes on from the button, by its TabIndex, and not from its label.
+        static bool GoesOnInside(Element focused, Element at) =>
+            FocusTraversal.Encloses(focused, at) && (focused.TabIndex < 0 || FocusTraversal.HoldsStop(focused));
     }
 }

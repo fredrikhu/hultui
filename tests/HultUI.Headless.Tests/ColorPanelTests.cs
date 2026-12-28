@@ -553,10 +553,12 @@ public class ColorPanelTests
         session.PumpFrame();
         var at = At(Square(panel), 0.5f, 0.5f);
         session.Window.Click(at.X, at.Y);
-        session.Window.PressKey(KeyCode.Tab);
-        session.Window.PressKey(KeyCode.Tab);
+        session.Window.PressKey(KeyCode.Tab);   // on from the click, past the panel
         session.PumpFrame();
         Assert.Equal("After", session.Window.Find(n => n.IsFocused)?.Node.Name);
+        session.Window.PressKey(KeyCode.Tab, KeyModifiers.Shift);
+        session.PumpFrame();
+        Assert.Equal("Before", session.Window.Find(n => n.IsFocused)?.Node.Name);
         Assert.Empty(told);
     }
 

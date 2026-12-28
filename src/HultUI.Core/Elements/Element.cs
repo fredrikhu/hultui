@@ -2215,11 +2215,13 @@ public abstract partial class Element
 
     public void RemoveChild(Element child)
     {
-        if (_children?.Remove(child) == true)
+        int index = _children?.IndexOf(child) ?? -1;
+        if (index >= 0)
         {
+            _children!.RemoveAt(index);
             _children.ZOrder = null;
             var picture = child._extras is null && !child.PassesMotion ? null : LeavingPicture.Of(child, this);
-            ClearFocusIfRemoved(child);
+            ClearFocusIfRemoved(child, index > 0 ? _children[index - 1] : null);
             child.Unmount();
             child.Parent = null;
             // The style pass copied the window onto every element it resolved; left in
@@ -2254,6 +2256,7 @@ public abstract partial class Element
             bool marked = (long)current.Count * children.Length > SearchBeforeMarking;
             if (marked)
                 foreach (var child in children) child._staying = true;
+            Element? stayed = null;
             try
             {
                 foreach (var old in current)
@@ -2262,10 +2265,11 @@ public abstract partial class Element
                     if (!(marked ? old._staying : Array.IndexOf(children, old) >= 0))
                     {
                         if (old._extras is not null || old.PassesMotion) picture = LeavingPicture.Of(old, this);
-                        ClearFocusIfRemoved(old);
+                        ClearFocusIfRemoved(old, stayed);
                         old.Unmount();
                         old.OverlayHost = null; // see RemoveChild
                     }
+                    else stayed = old;
                     old.Parent = null;
                     if (picture is not null) KeepPicture(picture);
                 }
@@ -2553,11 +2557,20 @@ public abstract partial class Element
         moves.Clear();
     }
 
-    private void ClearFocusIfRemoved(Element removed)
+    /// <summary>The focus leaves <paramref name="removed"/>, a child on its way out, and Tab goes on from where
+    /// it was: past <paramref name="before"/>, the child before it that stays, or at the start of this
+    /// element when there is none. So does the place of a press in it (<see cref="FocusManager.TabFrom"/>).</summary>
+    private void ClearFocusIfRemoved(Element removed, Element? before)
     {
         var fm = FocusManager ?? removed.FocusManager;
-        if (fm?.FocusedElement is { } focused && ContainsElement(removed, focused))
+        if (fm is null) return;
+        bool tabFrom = fm.TabFrom is { } from && ContainsElement(removed, from.At);
+        if (fm.FocusedElement is { } focused && ContainsElement(removed, focused))
+        {
             fm.ClearFocus();
+            tabFrom |= fm.FocusedElement is null;   // or a handler of the blur gave it to another
+        }
+        if (tabFrom) fm.TabFrom = before is null ? new TabPlace(this) : new TabPlace(before, After: true);
     }
 
     private static bool ContainsElement(Element root, Element candidate)

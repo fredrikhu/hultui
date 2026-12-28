@@ -40,6 +40,7 @@ public sealed partial class Window
             IsModal = modal,
             OnDismissed = onDismissed,
             FocusBefore = _focusManager.FocusedElement,
+            TabFromBefore = _focusManager.TabFrom,
         });
 
     OverlayHandle IOverlayHost.ShowTooltip(Element content, Func<Size, Size, Point> place, Action? onDismissed) =>
@@ -52,6 +53,7 @@ public sealed partial class Window
             IsTooltip = true,
             OnDismissed = onDismissed,
             FocusBefore = _focusManager.FocusedElement,
+            TabFromBefore = _focusManager.TabFrom,
             Place = place,
         });
 
@@ -65,6 +67,7 @@ public sealed partial class Window
             IsModal = modal,
             OnDismissed = onDismissed,
             FocusBefore = _focusManager.FocusedElement,
+            TabFromBefore = _focusManager.TabFrom,
             Anchor = anchor,
             Place = place,
         });
@@ -206,8 +209,13 @@ public sealed partial class Window
         // content was never added to a parent, so no unmount gives them back.
         AccessibleOwnerSlots.ReleaseTree(entry.Content);
         var hadFocus = _focusManager.FocusedElement;
-        if (hadFocus is not null && TopOf(hadFocus) == entry.Content)
+        bool held = hadFocus is not null && TopOf(hadFocus) == entry.Content;
+        if (held)
             _focusManager.SetFocus(entry.FocusBefore is { } before && IsInWindow(before) ? before : null);
+        // With none to give back, Tab goes on from where it did before. A place in the overlay would keep its
+        // tree alive, too.
+        if (held || (_focusManager.TabFrom is { } from && TopOf(from.At) == entry.Content))
+            _focusManager.TabFrom = entry.TabFromBefore is { } place && IsInWindow(place.At) ? place : null;
         // A modal overlay gone gives the keys back, and with them what text input is armed for.
         ResolveTextInput();
         EndPicturesNotShown();

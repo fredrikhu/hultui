@@ -2008,6 +2008,23 @@ or not. A panned row (a diff's code cell) now skips the stretches wholly left or
 Two thousand coloured characters cost less than none, because the plain line is one stretch and is handed to Skia whole. Wrapped, a
 line costs what a screen of code does: 6 ms for a frame full of it, at 20,000 characters or 100,000.
 
+### After a click between two controls, Tab goes to the next one (2026-12-28)
+
+With nothing focused, Tab goes on from the last click ([FOCUS.md](FOCUS.md#where-tab-goes-on-from)), HTML's "sequential focus navigation
+starting point". It differs from Chrome, as tried in Chromium, in two places:
+
+- **A click on a box's own ground goes by where it was.** Chrome goes on from the box that was hit, so in the gap between the
+  first and the second button of a column Tab goes to the first. Here the place is after the last child above the click or before it
+  on its line. Children out of the flow are passed over, and with none before the click it is the box, as in Chrome.
+- **A click inside a pane that takes the focus goes on from the click.** Chrome goes on from the pane, to its first control.
+  Dialogs, lists and panes take the focus at a click here more often than in a web page, and each would start over.
+
+Declined:
+
+- **`ClearFocus()` leaving the place of what had the focus**, as a browser's `blur()` does. Apps and hosts call it to start over.
+- **The place kept as a point in the window.** Nothing to do at the click, but a scroll or a rebuild before the Tab would move
+  what is under it.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

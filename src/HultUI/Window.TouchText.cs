@@ -63,23 +63,24 @@ public sealed partial class Window
     /// which came after the mouse's. Null for no such press.</summary>
     private TouchPressFocus? _touchPressFocus;
 
-    private readonly record struct TouchPressFocus(Element? To, Element? Was);
+    private readonly record struct TouchPressFocus(Element? To, Element? Was, Point At);
 
-    /// <summary>A finger's press: its focus move to <paramref name="to"/> (null: off everything) waits.</summary>
-    private void HoldTouchPressFocus(Element? to) =>
-        _touchPressFocus = new TouchPressFocus(to, _focusManager.FocusedElement);
+    /// <summary>A finger's press: its focus move to <paramref name="to"/> (null: off everything) waits.
+    /// <paramref name="at"/> is where the press is, in the tree it hit.</summary>
+    private void HoldTouchPressFocus(Element? to, Point at) =>
+        _touchPressFocus = new TouchPressFocus(to, _focusManager.FocusedElement, at);
 
     /// <summary>Makes the focus move a finger's press held, if the focus is still where the press
     /// found it. <paramref name="releasedOn"/> is what the release went to: the focus goes to its
     /// focusable ancestor when the element the press found was rebuilt away meanwhile.</summary>
-    private void TakeTouchPressFocus(Element? releasedOn)
+    private void TakeTouchPressFocus(Element releasedOn)
     {
         if (_touchPressFocus is not { } held) return;
         _touchPressFocus = null;
         if (!ReferenceEquals(_focusManager.FocusedElement, held.Was)) return;
         var to = held.To;
         if (to is not null && !IsShownInWindow(to) && (to = FindFocusableAncestor(releasedOn, at: null)) is null) return;
-        FocusForPress(to, PointerEvent.LeftButton);
+        FocusForPress(to, PointerEvent.LeftButton, releasedOn, held.At);
     }
 
     /// <summary>A long press, or a press a handler captured: no scroll comes of it, and a move to an

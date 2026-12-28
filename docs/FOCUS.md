@@ -29,7 +29,7 @@ pane.On<BlurEvent>(_ => ...);
 | Member | Meaning |
 |---|---|
 | `IsFocusable` | may hold focus at all (default `false`). False while the element, or one above it, is disabled |
-| `TabIndex` | Tab order. Positive values first, ascending; **`0` sorts after every positive value** (HTML's rule); a negative value is skipped by Tab but can still be focused by click or by `Focus()` |
+| `TabIndex` | Tab order. Positive values first, ascending; **`0` sorts after every positive value** (HTML's rule); a negative value is skipped by Tab but can still be focused by click or by `Focus()`, and Tab goes on from its place |
 | `Focus()` | focus this element; a silent no-op if it is not focusable |
 | `IsFocused` | read-only; true while the element holds focus, focus style or not |
 | `Window.FocusedElement` | the current holder, or `null` |
@@ -58,6 +58,33 @@ mouse press has); a long press, or a press a handler captured, moves it at once;
 pan or a slide moves nothing. A control that focuses itself in its `PointerDown` handler
 calls `FocusOnPress(evt)`, not `Focus()`, so a finger's press leaves the focus to the window
 (docs/design/SOFT-KEYBOARD.md §14).
+
+---
+
+## Where Tab goes on from
+
+From what has the focus. **With nothing focused, from the last click**, as in a browser: a click on a text, a picture
+or an empty spot takes the focus off everything, and the next Tab goes to the first control after it, Shift+Tab to the
+one before it. Until 2026-12-28 that Tab went to the window's first control.
+
+- **On a box's own ground**, between two controls or beside one, it goes by where the click was: to the control
+  that comes next, below or further along the line. Under a box's last control that is the first one after the box.
+- **In a text with links**, to the next link.
+- **Inside something that takes the focus itself**, a pane, a list or a dialog, Tab goes on from the click in it
+  and not from its first control.
+- **On an element with a negative `TabIndex`**, a line of code that can be selected say, from that element, however it
+  took the focus.
+- **A focused element that leaves the tree** leaves its place: after a click on a row's Delete, Tab goes to what came
+  after the button. Text that is replaced after a click on it does the same.
+- **Once Tab has moved the focus, the click is over.** A focus that code moves does not end it: when a dialog or a menu
+  bar gives back none, Tab is where the user clicked.
+
+The order after a click is the document's, whatever the `TabIndex` of what follows. `Window.FocusEdge` starts at an end,
+and so does Tab after a new `SetRoot`, or after a `ClearFocus()` with no click since the last Tab. A press on a scroll bar or on a
+popup's own ground moves no focus, and no place either.
+
+A click looks once at the children of the box it hit, and Tab finds the place on the walk of the tree that it makes
+anyway. Nothing is allocated for it.
 
 ---
 
@@ -125,7 +152,8 @@ ranges of text and not elements:
 
 - **Tab and Shift+Tab** go from link to link inside the element, in reading order, and out past the last
   one that way. A read-only editor is a stop itself first, for the arrow keys to scroll it, and its links
-  come after. After a press in selectable text, Tab goes on from the caret, as in a browser.
+  come after. After a press in selectable text, Tab goes on from the caret, as in a browser, and after
+  one beside the links of any other text, from there.
 - **Enter** follows the link the keyboard is on. The key is then `Handled`.
 - **The ring** goes round the link, a box a line for one that wraps, and by the rule above: not after a click.
 - **A link out of sight is scrolled in**, in the scroll views round the element and in the editor's own.
@@ -402,7 +430,7 @@ app's language (`MediaStrings`), and its group is always `"Player"`.
 
 ### "The first Tab does nothing"
 
-With `FocusedElement` null, the first Tab lands on the *first* focusable in order —
+With `FocusedElement` null and nothing clicked yet, the first Tab lands on the *first* focusable in order —
 often the region that already looks active, so nothing visibly changes. If an app
 derives its active region from focus, give the active region focus programmatically
 when nothing holds it (from `OnAfterBuild`, guarded as below), so the next Tab actually
@@ -467,8 +495,9 @@ focus: call `Focus()` on what comes next.
 ### Overlays
 
 Clicking non-focusable space in the main tree clears focus; inside an overlay (a
-context menu, a dialog) it does not, so a dialog's field keeps focus while you click
-around its own chrome.
+context menu, a popover) it does not, so a popover's field keeps focus while you click
+around its own chrome, and Tab goes on from the field. A dialog takes the focus itself then, and Tab goes on
+from the click.
 
 An overlay's content has the window's focus manager, as the root does, so `Focus()` works
 inside one: call it on a dialog's field after `Dialog.Show` returns, and what is typed goes

@@ -124,6 +124,18 @@ that imports both may no longer compile: write `using ColorPicker = MyApp.ColorP
 
 **Why.** See `docs/ELEMENTS.md` §32.
 
+### Tab goes on from the last click
+
+**Changed.** A click on something that takes no focus, a text or an empty spot, takes the focus off everything as before, but the next
+Tab goes to the control after the click, and Shift+Tab to the one before it, as in a browser. It went to the window's first control.
+Tab also goes on from an element with a negative `TabIndex` that has the focus, from a click inside a pane, a list or a dialog that
+takes the focus itself, and from where a focused element was when it left the tree.
+
+**What to do.** Nothing in most apps. If you focused something after a click only so that Tab would not start over, you can take that
+out. A test that clicks on nothing and then presses Tab to reach the first control uses `Window.FocusEdge(first: true)` instead.
+
+**Why.** See `docs/FOCUS.md`, "Where Tab goes on from".
+
 ## 0.1.0-preview.3 (2026-12-27)
 
 ### Text with no font family no longer ends the app

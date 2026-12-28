@@ -349,8 +349,11 @@ public class FocusTraversalTests
         fm.SetFocus(skip);
         Assert.Equal("skip", fm.FocusedElement?.Name);
 
-        // And Tab from a TabIndex<0 element still advances to the next Tab-eligible one.
+        // And Tab goes on from its place, to the stop after it or the one before.
         fm.MoveFocusNext(root);
+        Assert.Equal("b", fm.FocusedElement?.Name);
+        fm.SetFocus(skip);
+        fm.MoveFocusPrevious(root);
         Assert.Equal("a", fm.FocusedElement?.Name);
     }
 

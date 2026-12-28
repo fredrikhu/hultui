@@ -536,6 +536,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         root.AccessibilityObserver = _a11yObserver;
         _previousA11yTree = null;
         _a11yFocusElement = null;   // of the old tree: the next one's build marks what it marks
+        if (_focusManager.TabFrom is { } from && !IsShownInWindow(from.At)) _focusManager.TabFrom = null;
         // With nothing focused the new root has the keys, and its request.
         ResolveTextInput();
     }

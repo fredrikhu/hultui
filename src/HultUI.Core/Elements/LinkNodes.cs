@@ -208,6 +208,38 @@ internal abstract class LinkNodes(Element owner) : IAccessibleContentSource
         finally { boxes.Clear(); }
     }
 
+    /// <summary>The first link after <paramref name="pointer"/>, where the element's pointer events arrive, in
+    /// reading order: lower down, or further along on its line. <see cref="Count"/> for none.</summary>
+    internal int FirstAfter(Point pointer)
+    {
+        var at = Owner.PointerToLayout(pointer);
+        var content = Owner.Layout.AbsoluteContentBox;
+        at = new Point(at.X - content.X, at.Y - content.Y);
+        var boxes = t_boxes ??= [];
+        try
+        {
+            for (int link = 0; link < Count; link++)
+            {
+                boxes.Clear();
+                AddBoxesOf(link, boxes);
+                // One that is not drawn is past the end of what is.
+                if (boxes.Count == 0 || boxes[0].Y > at.Y || (boxes[0].Bottom > at.Y && boxes[0].X > at.X)) return link;
+            }
+            return Count;
+        }
+        finally { boxes.Clear(); }
+    }
+
+    /// <summary>Tab from before link <paramref name="link"/>, where a press was, the element not having the focus:
+    /// to that link, or back to the one before it. False when there is none that way.</summary>
+    internal bool GoFrom(int link, bool forward)
+    {
+        if (!forward) link--;
+        if ((uint)link >= (uint)Count) return false;
+        GoTo(link);
+        return true;
+    }
+
     /// <summary>The links that may be at <paramref name="at"/>, from the corner of the content box: all of
     /// them, or those of one block in a document that may have thousands.</summary>
     protected virtual (int From, int To) Near(Point at) => (0, Count);
