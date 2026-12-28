@@ -24,8 +24,10 @@ HultUI is AOT-compatible **by design**, not by luck:
   marshaller or `ComWrappers`. This keeps the a11y bridge AOT-friendly (and, as a
   bonus, dodges a UIAutomationCore access-violation with `StrategyBasedComWrappers`
   CCWs on released .NET 10).
-- **Hot reload is compiled out.** The `MetadataUpdateHandler` (the one place that
-  touches `System.Reflection.Metadata`) is behind `#if !NATIVE_AOT`.
+- **Hot reload is left out.** The SDK turns `MetadataUpdater.IsSupported` off for a
+  published AOT app, and the trimmer drops the `MetadataUpdateHandler` (the one place
+  that touches `System.Reflection.Metadata`) with it. `dotnet watch` on the same
+  project still has it ([Hot reload](HOT-RELOAD.md)).
 
 Every project sets `<IsAotCompatible>true</IsAotCompatible>`, so the trim/AOT
 analyzers run on every build. The framework currently compiles with **zero

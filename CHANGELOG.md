@@ -5,6 +5,17 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Hot reload shows more edits
+
+**Fixed.** Under `dotnet watch`, adding a `[Reactive]` property threw a `NullReferenceException` in the components already on
+screen. An edit to what makes the elements in a `KeptElements`, or to the function of a `Computed<T>`, was applied and did not
+show. An `ErrorBoundary` with no component around it kept its fallback after the code was mended.
+
+**Changed.** `Application.RebuildAll` has such a boundary try its content again. In a Debug build the field that the
+`[Reactive]` generator makes is no longer `readonly`.
+
+**What to do.** Nothing. What a save shows, and what needs a restart, is in the new `docs/HOT-RELOAD.md`.
+
 ### A line broken at a soft hyphen shows its hyphen
 
 **Fixed.** Text already broke at a soft hyphen (U+00AD) but drew nothing there, so `"inter\u00ADnational"` over two lines read
