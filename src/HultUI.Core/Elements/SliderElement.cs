@@ -314,7 +314,7 @@ public class SliderElement : Element, IRangeValueElement
     }
 
     /// <summary>The thumb's centre: along the track by the value, which is clamped to the range.</summary>
-    private float ThumbX(in Rect box)
+    private protected float ThumbX(in Rect box)
     {
         double range = _max - _min;
         float t = range > 0 ? (float)((_value - _min) / range) : 0f;

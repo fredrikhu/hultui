@@ -747,6 +747,8 @@ public class HostInputTests
         ["DatePicker"] = () => DatePicker.New(new DateOnly(2026, 5, 5)),
         ["TimePicker"] = () => TimePicker.New(new TimeOnly(10, 10)),
         ["MonthCalendar"] = () => MonthCalendar.New(new DateOnly(2026, 5, 5)),
+        ["ColorPicker"] = () => ColorPicker.New(Color.FromHex("#1E90FF")),
+        ["ColorPanel"] = () => ColorPanel.New(Color.FromHex("#1E90FF")).AllowAlpha(),
         ["RichTextEditor"] = () => RichTextEditor.New(),
         ["Expander"] = () => Expander.New("More", TextB.New("inside")),
         ["Tabs"] = () => Tabs.New().Tab("One", () => TextB.New("1")).Tab("Two", () => TextB.New("2")),
@@ -786,9 +788,14 @@ public class HostInputTests
     {
         var control = Controls[name]();
         using var session = Open(control);
-        // A tab control is its tabs, with a gap between two; a page brings its own background.
-        IReadOnlyList<Element> parts = name == "Tabs" ? control.Children[0].Children : [control];
-        Assert.Equal(name == "Tabs" ? 2 : 1, parts.Count);
+        // A tab control is its tabs, with a gap between two, and a colour panel its parts; a page brings its own background.
+        IReadOnlyList<Element> parts = name switch
+        {
+            "Tabs" => control.Children[0].Children,
+            "ColorPanel" => [.. control.Children.Take(3), .. control.Children[3].Children],
+            _ => [control],
+        };
+        Assert.Equal(name switch { "Tabs" => 2, "ColorPanel" => 5, _ => 1 }, parts.Count);
         foreach (var box in parts.Select(part => part.WindowBorderBox))
             for (float y = box.Y + 1; y < box.Bottom; y += 3)
                 for (float x = box.X + 1; x < Math.Min(box.Right, 400); x += 3)

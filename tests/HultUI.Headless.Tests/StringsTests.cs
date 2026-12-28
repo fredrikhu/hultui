@@ -60,6 +60,8 @@ public sealed partial class StringsTests
             TimePickerElement.New(),
             Noon(9), Noon(15),
             Calendar(),
+            ColorPicker.New(Color.Black),
+            ColorPanel.New(Color.Black).AllowAlpha(),
             Spinner.New(),
             new SplitterHandleElement())),
         ["toasts"] = scene => scene.Show(Flex.Column(gap: 8).Children(

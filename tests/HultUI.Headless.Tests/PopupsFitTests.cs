@@ -100,6 +100,7 @@ public class PopupsFitTests
             return combo;
         }, KeyCode.F4),
         ["date picker"] = FromKeys(() => DatePicker.New(new DateOnly(2026, 12, 22)).AccessibleName("From"), KeyCode.Down),
+        ["colour picker"] = FromKeys(() => ColorPicker.New(Color.FromHex("#1E90FF")).AllowAlpha().AccessibleName("Accent"), KeyCode.Enter),
         ["popover"] = PopoverOf(() => Flex.Column(gap: 8).Children(Text.New("Show"), Checkbox.New(true, "Hidden files"), Checkbox.New(true, "System files"),
             Checkbox.New(false, "Files that another program has open right now"), Button.New("Reset"))),
         ["popover of text"] = PopoverOf(() => Flex.Column(gap: 8).Children(Lines(14))),
@@ -228,7 +229,7 @@ public class PopupsFitTests
     public static TheoryData<string, int, int> Everywhere()
     {
         var data = new TheoryData<string, int, int>();
-        foreach (string name in new[] { "popover", "popover with a wide field", "popover the arrows walk", "confirm dialog", "dialog with a form", "dialog with a list", "long command palette" })
+        foreach (string name in new[] { "colour picker", "popover", "popover with a wide field", "popover the arrows walk", "confirm dialog", "dialog with a form", "dialog with a list", "long command palette" })
             foreach (var (width, height) in PopupReach.Windows) data.Add(name, width, height);
         return data;
     }

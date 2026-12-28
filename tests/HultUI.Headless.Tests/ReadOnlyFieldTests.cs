@@ -385,7 +385,7 @@ public class ReadOnlyFieldTests
 
     // ── Readers ──────────────────────────────────────────────────────────
 
-    public static TheoryData<string> Fields => ["text", "password", "combo", "area", "number", "date", "time"];
+    public static TheoryData<string> Fields => ["text", "password", "combo", "area", "number", "date", "time", "colour"];
 
     private static Element Make(string kind) => kind switch
     {
@@ -395,6 +395,7 @@ public class ReadOnlyFieldTests
         "area" => TextArea.New("a").Width(120f).Height(60f),
         "number" => NumericUpDown.New(1),
         "date" => DatePicker.New(new DateOnly(2026, 12, 23)),
+        "colour" => ColorPicker.New(Color.Red),
         _ => TimePicker.New(new TimeOnly(9, 30)),
     };
 
@@ -407,6 +408,7 @@ public class ReadOnlyFieldTests
             case NumericUpDownElement f: f.ReadOnly = value; break;
             case DatePickerElement f: f.ReadOnly = value; break;
             case TimePickerElement f: f.ReadOnly = value; break;
+            case ColorPickerElement f: f.ReadOnly = value; break;
         }
     }
 

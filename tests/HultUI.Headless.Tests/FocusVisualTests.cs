@@ -318,7 +318,8 @@ public class FocusVisualTests
         Element[] controls =
         [
             Checkbox.New(false, "A"), RadioButton.New("g", false, "B"), ToggleSwitch.New(), Slider.New(), TextInput.New("c"), TextArea.New("d"), Dropdown.New(["e", "f"]),
-            ComboBox.New(), NumericUpDown.New(), DatePicker.New(), TimePicker.New(), MonthCalendar.New(), new RichTextEditorElement(),
+            ComboBox.New(), NumericUpDown.New(), DatePicker.New(), TimePicker.New(), MonthCalendar.New(), ColorPicker.New(Color.Red), ColorPanel.New(Color.Red),
+            new RichTextEditorElement(),
         ];
         foreach (var control in controls)
         {
