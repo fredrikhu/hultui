@@ -39,6 +39,8 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
 
     public float ContentScale => _window.PlatformWindow.DisplayScale;
 
+    public string? WindowTitle => _window.Title;
+
     // ──── Actions — delegate to the shared router (which owns the UI-thread
     //      queue drained by the Window each frame).
 
@@ -46,6 +48,7 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
     public void ToggleElement(ElementId id) => _router.ToggleElement(id);
     public void SelectElement(ElementId id) => _router.SelectElement(id);
     public void SetValue(ElementId id, string value) => _router.SetValue(id, value);
+    public void SetSelection(ElementId id, int anchor, int caret) => _router.SetSelection(id, anchor, caret);
     public void RequestFocus(ElementId id) => _router.RequestFocus(id);
     public void ExpandCollapseElement(ElementId id, bool expand) => _router.ExpandCollapseElement(id, expand);
     public void ScrollElementIntoView(ElementId id) => _router.ScrollElementIntoView(id);
@@ -60,12 +63,16 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
     /// </summary>
     public void RootRequested()
     {
-        if (_window.AccessibilityTreeBuilt) return;
-        if (!_window.IsDrawingFrame && !_window.NeedsDraw && !TreeDiffer.IsReconciling)
+        if (_window.AccessibilityTreeBuilt)
         {
-            _window.RenderFrame();
-            if (_window.AccessibilityTreeBuilt) return;
+            _window.A11yRootAsked(first: false);
+            return;
         }
+        if (!_window.IsDrawingFrame && !_window.NeedsDraw && !TreeDiffer.IsReconciling)
+            _window.RenderFrame();
+        // After that frame, which the client waits for: another one tells it.
+        _window.A11yRootAsked(first: true);
+        if (_window.AccessibilityTreeBuilt && !_window.NeedsRender) return;
         _router.ActiveChanged();
     }
 

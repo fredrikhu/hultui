@@ -299,7 +299,7 @@ public class MpvBackendTests : IDisposable
             var clock = System.Diagnostics.Stopwatch.StartNew();
             f.Dispose();
             Assert.False(f.Backend.EventThreadAlive);
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"Dispose took {clock.Elapsed.TotalMilliseconds:0} ms");
+            Assert.True(clock.Elapsed < MpvBackend.MostForAThread * 0.8, $"Dispose took {clock.Elapsed.TotalMilliseconds:0} ms");
         }
     }
 
@@ -308,17 +308,18 @@ public class MpvBackendTests : IDisposable
     [MpvFact]
     public void PlayersOpenedAndClosed_LeaveNoEventThreadBehind()
     {
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         int threadsBefore = System.Diagnostics.Process.GetCurrentProcess().Threads.Count;
         for (int i = 0; i < 8; i++)
         {
             var backend = new MpvBackend();
             Thread.Sleep(50);   // the thread is in its wait
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             backend.Dispose();
             Assert.False(backend.EventThreadAlive);
+            // Each on its own, not the eight together: a busy machine is slow at all of them.
+            Assert.True(clock.Elapsed < MpvBackend.MostForAThread * 0.8, $"player {i}: Dispose took {clock.Elapsed.TotalMilliseconds:0} ms");
         }
         int threadsAfter = System.Diagnostics.Process.GetCurrentProcess().Threads.Count;
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"eight players took {clock.Elapsed.TotalMilliseconds:0} ms");
         // mpv starts several threads of its own per handle; eight leaked players would show.
         Assert.True(threadsAfter - threadsBefore < 8, $"{threadsBefore} threads before, {threadsAfter} after");
     }

@@ -195,6 +195,7 @@ sealed class ShelfPane(List<ImageGridFilm> films, bool keepCards = false) : Comp
             .AutomationId("card-" + film.Id)
             .Tooltip(film.Title);
         card.IsFocusable = true;
+        card.ShowsFocusVisual = false;   // the outline on the cursor's card says it
         card.ContextMenu(() => [new ContextMenuItem { Label = "Open" }]);
         if (cursor)
         {

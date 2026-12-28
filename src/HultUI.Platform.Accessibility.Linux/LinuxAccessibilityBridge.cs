@@ -66,8 +66,8 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     // none, and Count, which every apply reads, takes them all. A default map grows its locks with its
     // table, to 1,024–2,047 of them at a few hundred objects (17 µs a Count on a 28-thread desk).
     private readonly ConcurrentDictionary<ElementId, AtSpiAccessible> _objects = new(concurrencyLevel: 1, capacity: 31);
-    // The application's object, the root's: null before the first build (the seed root on a bus).
-    private volatile AtSpiAccessible? _root;
+    // The window's object, the tree's root's: null before the first build.
+    private volatile AtSpiAccessible? _window;
     // The lists whose items are served on demand, by the list's element, in the tree's order: their
     // items are found here, not among the objects. Null when there are none. Replaced whole when the
     // lists change, never changed in place.
@@ -152,13 +152,9 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             _bus.AddMethodHandler(new AtSpiObjectHandler(this));
             _bus.AddMethodHandler(new AtSpiCacheHandler(this));
 
-            // Seed a minimal application root *before* Embed: the registry probes
-            // our root during the Embed round-trip — on the bus receive thread,
-            // while this ctor thread is still blocked in the call — so the seed has
-            // to be visible first, or that probe answers UnknownObject. The first
-            // ApplyChanges puts the real tree in its place.
-            _root = SeedRoot;
-
+            // The application's object answers from here on: the registry probes it during
+            // the Embed round-trip, on the bus receive thread, while this ctor thread is
+            // still blocked in the call. The first ApplyChanges gives it its window.
             _registered = _bus.RegisterApplication();
 
             // Whether anyone listens: what makes this bridge active, and what content costly to
@@ -200,8 +196,11 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         _statusWatched = true;
     }
 
-    /// <summary>A childless application root, valid from Embed until the first build.</summary>
-    private static readonly AtSpiAccessible SeedRoot = new()
+    /// <summary>The application's object: childless until the first build, and then its window's parent.
+    /// Orca finds the window with the focus among an application's children, so the window is an object
+    /// of its own; the controls were the application's children, and Orca, with no window, was silent
+    /// about every change in the focused control (plan 25, step 3.6).</summary>
+    private readonly AtSpiAccessible _application = new()
     {
         ElementId = default,
         Path = AtSpiConstants.RootPath,
@@ -224,12 +223,13 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     string IAtSpiTree.BusName => _bus?.BusName ?? "";
     (string BusName, string Path) IAtSpiTree.Desktop =>
         _bus?.Desktop ?? (AtSpiConstants.RegistryService, AtSpiConstants.RegistryRootPath);
-    AtSpiAccessible? IAtSpiTree.Root => _root;
+    AtSpiAccessible? IAtSpiTree.Root => _application;
 
     AtSpiAccessible? IAtSpiTree.Find(string path)
     {
-        if (path == AtSpiConstants.RootPath) return _root;
-        if (!TryParseId(path, out var id)) return null;
+        if (path == AtSpiConstants.RootPath) return _application;
+        if (path == AtSpiConstants.WindowPath) return _window;
+        if (!TryParseId(path, out var id)) return CellAt(path);
         // The object's own path: the same id written with leading zeros is not it.
         return _objects.TryGetValue(id, out var acc) && acc.Path.Length == path.Length ? acc : ServedItem(_served, id);
     }
@@ -257,6 +257,117 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         return items.Item(index);
     }
 
+    // The cells of tables' rows a client may hold, by path: made on the bus thread when it asks, let go on
+    // the UI thread when they are gone (LetGoOfCells).
+    private readonly ConcurrentDictionary<string, AtSpiAccessible> _cells = new(concurrencyLevel: 1, capacity: 31);
+
+    // Whether a client has asked for a cell. Asked for each row a sort renames: the dictionary's own IsEmpty
+    // takes its locks.
+    private volatile bool _cellsAsked;
+
+    /// <summary>The object of a cell of a table's row that has no node (<see cref="AtSpiTableCells"/>), made
+    /// the first time a client asks for its path; null when it is no such cell's, or the cell is gone.</summary>
+    private AtSpiAccessible? CellAt(string path)
+    {
+        if (_cells.TryGetValue(path, out var made) && IsThere(made)) return made;
+        int at = path.LastIndexOf('_');
+        if (at < 0 || !TryParseId(path[..at], out var rowId)
+            || !int.TryParse(path.AsSpan(at + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int key)
+            || !VirtualItemId.TryDecode(rowId, out var tableId, out int row)
+            || !_objects.TryGetValue(tableId, out var table)
+            || AtSpiTableCells.Make(table, rowId, row, key) is not { } cell || cell.Path != path) return null;
+        _cellsAsked = true;
+        // Not in place of one that is gone and not told so yet: that is still to be told.
+        _cells.TryAdd(path, cell);
+        return cell;
+    }
+
+    private static bool IsThere(AtSpiAccessible cell) => ((AtSpiTableCells)cell.ItemOf!).TableOf(cell.ItemIndex) is not null;
+
+    /// <summary>
+    /// Tells a client that the cells it may hold are gone, those that are (a cache-remove, which libatspi
+    /// disposes them on): with their table or their row, with the columns they were made among, or because
+    /// the row holds the focus now and has nodes for its cells. libatspi takes a disposed object out of its
+    /// parent's children only when it knows the parent, and a child it got by its index does not: where the
+    /// row stays, a children-changed:remove takes the cell out of it first, or the client would read a dead
+    /// one there.
+    /// </summary>
+    private void LetGoOfCells()
+    {
+        if (!_cellsAsked) return;
+        foreach (var (path, cell) in _cells)
+        {
+            if (IsThere(cell) || !_cells.TryRemove(path, out _)) continue;
+            if (_objects.ContainsKey(cell.ElementId) || Serves(cell.ElementId))
+            {
+                _signals!.EmitChildrenChanged(cell.ParentPath, path, cell.IndexInParent, isAdd: false);
+                DebugSignalsEmitted++;
+            }
+            _signals!.EmitCacheRemove(path);
+            DebugSignalsEmitted++;
+        }
+    }
+
+    /// <summary>A row says something else now, and so may its cells: the names of those a client may hold,
+    /// which it keeps (libatspi).</summary>
+    private void TellCellNames(AtSpiAccessible row)
+    {
+        if (!_cellsAsked || row.Cells is not { } columns) return;
+        for (int i = 0; i < columns.Count; i++)
+        {
+            if (!_cells.TryGetValue(AtSpiTableCells.PathFor(row.Path, columns.KeyOf(i)), out var cell)) continue;
+            _signals!.EmitPropertyChange(cell.Path, AtSpiConstants.PropAccessibleName, cell.Name);
+            DebugSignalsEmitted++;
+        }
+    }
+
+    /// <summary>
+    /// The rows whose children are others than a client was told: every row of a table that shows other
+    /// columns, and a row that got nodes for its cells with the focus or lost them. Each is published again
+    /// (cache-add), which sizes the client's list of its children to their number now. The cells it held
+    /// went (<see cref="LetGoOfCells"/>).
+    /// </summary>
+    private void TellRowsOfOtherCells(TreeDiff diff)
+    {
+        HashSet<ElementId>? told = null;
+        foreach (var removed in diff.BoundaryRemoved())
+            if (removed.Parent is { } row) Tell(row.Role, row.ElementId);
+        foreach (var added in diff.BoundaryAdded())
+            if (added.Parent is { } row) Tell(row.Role, row.ElementId);
+        foreach (var change in diff.PropertyChanged)
+            if (change.PropertyName == AccessibilityProperties.Columns && change.Node.Role is AccessibilityRole.Table or AccessibilityRole.List)
+                TellRows(change.Node);
+
+        void Tell(AccessibilityRole role, ElementId id)
+        {
+            if (role != AccessibilityRole.Row || !_objects.TryGetValue(id, out var row) || !(told ??= []).Add(id)) return;
+            _signals!.EmitCacheAdd(this, row);
+            DebugSignalsEmitted++;
+        }
+    }
+
+    /// <summary>Publishes a table's rows again: those with nodes, or those of a long table's a client may
+    /// hold.</summary>
+    private void TellRows(AccessibilityNode table)
+    {
+        if (table.IsVirtualItemContainer)
+        {
+            if (_served?.GetValueOrDefault(table.ElementId) is not { } items) return;
+            foreach (var row in items.Made)
+            {
+                _signals!.EmitCacheAdd(this, row);
+                DebugSignalsEmitted++;
+            }
+            return;
+        }
+        for (int i = 0; i < table.Children.Count; i++)
+        {
+            if (ObjectOf(table.Children[i]) is not { } row) continue;
+            _signals!.EmitCacheAdd(this, row);
+            DebugSignalsEmitted++;
+        }
+    }
+
     /// <summary>Whether <paramref name="id"/> is an item served on demand now: a node of an item of a
     /// list that went past 2,000 items is gone from the tree, and its object stays.</summary>
     private bool Serves(ElementId id) =>
@@ -282,6 +393,15 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     {
         if (_actionHost is null || node.Range is not { IsReadOnly: false }) return false;
         _actionHost.SetRangeValue(node.ElementId, value);
+        return true;
+    }
+
+    bool IAtSpiTree.SetSelection(AtSpiAccessible node, int anchor, int caret, Action done)
+    {
+        if (_actionHost is not IAccessibilityEditActions edits
+            || node.Node is not { Role: AccessibilityRole.TextInput, IsEnabled: true, IsPassword: false })
+            return false;
+        edits.SetSelection(node.ElementId, anchor, caret, done);
         return true;
     }
 
@@ -338,7 +458,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         {
             foreach (var acc in published)
             {
-                if (acc.IsRoot || _objects.ContainsKey(acc.ElementId) || Serves(acc.ElementId)) continue;
+                if (acc.IsRoot || acc.IsWindow || _objects.ContainsKey(acc.ElementId) || Serves(acc.ElementId)) continue;
                 _signals.EmitCacheRemove(acc.Path);
                 DebugSignalsEmitted++;
             }
@@ -356,12 +476,12 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             _focusUntold = _focusedPath is not null;
             // An object took its focused state from its node; an item served on demand has none, and the
             // one the client was told had the focus before kept it.
-            if (was is not null && was != _focusedPath && was != AtSpiConstants.RootPath) SetFocused(was, false);
+            if (was is not null && was != _focusedPath && was != AtSpiConstants.WindowPath) SetFocused(was, false);
         }
         // The objects took their focused state from the tree, which marks the node that holds the
         // focus: the reader's focus is its current item while it has one, as the client was told (or,
         // on a tree from nothing, as the client finds it).
-        if (_focusedPath is { } told && told != AtSpiConstants.RootPath) SetFocused(told, true);
+        if (_focusedPath is { } told && told != AtSpiConstants.WindowPath) SetFocused(told, true);
         KeepHolderUnfocused(_focusedPath);
 
         // What a caching client (libatspi, which Orca runs on) does with these signals, seen live
@@ -377,6 +497,13 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         // that is out of place (plan 17, round 4: a reorder sent nothing, and the client kept the
         // old order), then the cache-adds fill those places.
 
+        if (firstBuild)
+        {
+            // The application has its window now: a client may have read that it had none.
+            _signals.EmitChildrenChanged(AtSpiConstants.RootPath, AtSpiConstants.WindowPath, 0, isAdd: true);
+            DebugSignalsEmitted++;
+        }
+
         // Gone objects only. One the tree still has moved to another parent (a box that gained a
         // name takes its children): the diff removes it from the old parent and adds it under the
         // new, and its cache-add below tells the client where it is. Removing it made libatspi
@@ -390,6 +517,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             _signals.EmitCacheRemove(PathOfNode(removed.Node));
             DebugSignalsEmitted++;
         }
+        LetGoOfCells();
 
         // Interior nodes (a parent that is itself in the diff) carry no structural signal: a
         // client learns of them from their parent's cache-add and child count. Skipped on the first
@@ -424,6 +552,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         if (!firstBuild)
         {
             TellServedLists(wasServed);
+            TellRowsOfOtherCells(diff);
             _leavingPath = LeavingPath();
             for (int i = 0; i < diff.PropertyChanged.Count; i++)
             {
@@ -445,6 +574,8 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             }
         }
         _retired.Clear();
+        // A window that came to the front before there was a tree, or while nobody was told.
+        if (fromNothing && _geometryHost is { IsWindowActive: true }) NotifyWindowActivated();
     }
 
     /// <summary>
@@ -693,8 +824,38 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     /// focus, once the frame's changes are told.</summary>
     public void NotifyWindowActivated()
     {
+        TellActive(true);
         _activated = true;
         _holderMoved = true;
+    }
+
+    /// <summary>The window left the front: it is not the active one, and window:deactivate goes out.</summary>
+    public void NotifyWindowDeactivated() => TellActive(false);
+
+    /// <summary>The window's title changed: its object's name.</summary>
+    public void NotifyWindowTitleChanged()
+    {
+        if (!_registered || _signals is null || _window is not { } window) return;
+        string name = WindowName();
+        if (window.Name == name) return;
+        window.Name = name;
+        _signals.EmitPropertyChange(window.Path, AtSpiConstants.PropAccessibleName, name);
+        DebugSignalsEmitted++;
+    }
+
+    /// <summary>The window's name: its title, or the application's name for a window with none.</summary>
+    private string WindowName() =>
+        _geometryHost?.WindowTitle is { Length: > 0 } title ? title : AtSpiAccessible.ApplicationName;
+
+    /// <summary>Tells the window came to the front or left it, its state first and then the event, as GTK
+    /// does. Before the first build there is no window to tell of: the build tells it.</summary>
+    private void TellActive(bool active)
+    {
+        if (!_registered || _signals is null || _window is not { } window) return;
+        window.Active = active;
+        _signals.EmitStateChanged(window.Path, "active", active);
+        _signals.EmitWindowEvent(active ? "Activate" : "Deactivate", window.Path, window.Name);
+        DebugSignalsEmitted += 2;
     }
 
     // The window came to the front since the client was last told the focus. UI thread.
@@ -731,7 +892,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
 
     /// <summary>The node that holds the focus, in the applied tree: its object's node.</summary>
     private AccessibilityNode? HolderNode() =>
-        _holderIsRoot ? _root?.Node : _objects.TryGetValue(_holderId, out var acc) ? acc.Node : null;
+        _holderIsRoot ? _window?.Node : _objects.TryGetValue(_holderId, out var acc) ? acc.Node : null;
 
     /// <summary>The path of the reader's focus (<see cref="AccessibilityFocus.TargetOf"/>): the
     /// holder's current item's, or the holder's own; null for none. An item served on demand gets its
@@ -739,7 +900,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     private string? TargetPath()
     {
         if (HolderNode() is not { } holder)
-            return _holderIsRoot ? AtSpiConstants.RootPath : _holderId == default ? null : AtSpiAccessible.PathFor(_holderId);
+            return _holderIsRoot ? AtSpiConstants.WindowPath : _holderId == default ? null : AtSpiAccessible.PathFor(_holderId);
         var follower = _focusTakers.TryGetValue(holder.ElementId, out var listId) && _objects.TryGetValue(listId, out var list)
             ? list.Node : null;
         var target = AccessibilityFocus.TargetOf(holder, follower);
@@ -753,7 +914,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     private void KeepHolderUnfocused(string? target)
     {
         if (target is null) return;
-        var holder = _holderIsRoot ? _root : _objects.TryGetValue(_holderId, out var acc) ? acc : null;
+        var holder = _holderIsRoot ? _window : _objects.TryGetValue(_holderId, out var acc) ? acc : null;
         if (holder is not null && holder.Path != target && holder.Focused) holder.Focused = false;
     }
 
@@ -801,7 +962,9 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                     // text too (a text input named by its placeholder): its name is its own, as any leaf's.
                     AccessibilityProperties.Name or AccessibilityProperties.Description
                         or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
-                        or AccessibilityProperties.IsExpanded => change.Node.Parent is not null,
+                        or AccessibilityProperties.IsExpanded or AccessibilityProperties.IsRequired
+                        or AccessibilityProperties.IsReadOnly
+                        or AccessibilityProperties.Error or AccessibilityProperties.Label => change.Node.Parent is not null,
                     // Not the value of a node that offers text, which is its text (a document's, made when asked).
                     AccessibilityProperties.Value => change.Node.Parent is not null && change.Node.TextSource is null,
                     // Read from the node: nothing to set, and nothing a diff sends.
@@ -818,6 +981,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             return;
         }
         _leavingPath = LeavingPath();
+        bool rowsWent = false;
         foreach (var change in patch.PropertyChanged)
         {
             var acc = ObjectOf(change.Node)!;
@@ -828,22 +992,34 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             if (change.PropertyName == AccessibilityProperties.ItemCount)
             {
                 TellServedCount(acc, acc.Served!, node.Served.Count, change.Previous?.Served.Count ?? 0, retire: false);
+                rowsWent = true;
                 continue;
             }
             (bool, bool?) expandedBefore = (true, acc.Expanded);
             switch (change.PropertyName)
             {
-                case AccessibilityProperties.IsSelected: acc.Selected = AtSpiAccessible.SelectedOf(node); break;
-                case AccessibilityProperties.Name: acc.Name = node.Name ?? ""; break;
-                case AccessibilityProperties.Description: acc.Description = node.Description ?? ""; break;
+                case AccessibilityProperties.IsSelected:
+                    acc.Selected = AtSpiAccessible.SelectedOf(node);
+                    acc.Toggled = AtSpiAccessible.ToggledOf(node);
+                    break;
+                // Not the window's, which has its title (WindowName).
+                case AccessibilityProperties.Name: if (!acc.IsWindow) acc.Name = node.Name ?? ""; break;
+                case AccessibilityProperties.Description or AccessibilityProperties.Error:
+                    acc.Description = node.ErrorAndDescription ?? "";
+                    break;
                 // As the snapshot takes them (AtSpiAccessible.From): a password's bullets, never its text.
-                case AccessibilityProperties.Value: acc.Value = node.Value; break;
+                case AccessibilityProperties.Value:
+                    acc.Value = node.Value;
+                    acc.Text = AtSpiAccessible.TextOf(node, acc.Text);
+                    break;
                 case AccessibilityProperties.RangeValue: acc.Range = node.Range; break;
                 case AccessibilityProperties.IsToggled: acc.Toggled = node.IsToggled; break;
                 case AccessibilityProperties.IsExpanded: acc.Expanded = node.Expanded; break;
             }
             if (EmitPropertyChange(change, path, expandedBefore)) DebugSignalsEmitted++;
         }
+        // Of what is patched in place, only a list's number of items takes cells away.
+        if (rowsWent) LetGoOfCells();
     }
 
     /// <summary>Sets a published object's focused state, or a served item's; true when it changed.</summary>
@@ -864,18 +1040,48 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         switch (change.PropertyName)
         {
             case AccessibilityProperties.Name:
-                // Not the focus's while this frame takes the focus off it (LeavingPath).
-                if (path == _leavingPath) return false;
+                if (change.Node.Role == AccessibilityRole.Row && ObjectOf(change.Node) is { } row) TellCellNames(row);
+                // Not the focus's while this frame takes the focus off it (LeavingPath), and not the
+                // window's, which has its title.
+                if (path == _leavingPath || path == AtSpiConstants.WindowPath) return false;
                 _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleName, change.Node.Name ?? "");
                 return true;
             case AccessibilityProperties.Description:
-                _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleDescription, change.Node.Description ?? "");
+                _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleDescription, change.Node.ErrorAndDescription ?? "");
+                return true;
+            case AccessibilityProperties.IsRequired:
+                _signals!.EmitStateChanged(path, "required", change.Node.IsRequired);
+                return true;
+            case AccessibilityProperties.IsReadOnly:
+                _signals!.EmitStateChanged(path, "read-only", change.Node.IsReadOnly);
+                if (change.Node.Role == AccessibilityRole.TextInput)
+                    _signals.EmitStateChanged(path, "editable", !change.Node.IsReadOnly);
+                return true;
+            case AccessibilityProperties.Error:
+                if ((change.Previous?.Error is null) != (change.Node.Error is null))
+                    _signals!.EmitStateChanged(path, "invalid-entry", change.Node.Error is not null);
+                // What is wrong is in the description, whose own change, when there was one, told both.
+                if (change.Previous?.Description == change.Node.Description)
+                    _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleDescription, change.Node.ErrorAndDescription ?? "");
+                return true;
+            case AccessibilityProperties.HeadingLevel:
+                _signals!.EmitAttributeChange(path, AtSpiConstants.AttributeLevel, AtSpiAccessible.LevelOf(change.Node) ?? "0");
                 return true;
             case AccessibilityProperties.Value:
-                // A number field's text: its range's accessible-value says it, as a number.
-                if (change.Node.Range is not null) return false;
-                _signals!.EmitPropertyChange(path, AtSpiConstants.PropAccessibleValue, change.Node.Value ?? "");
-                return true;
+                // AT-SPI's value is a number, which a range tells (RangeValue), and a field's text tells its
+                // own changes (Text). Told as a value here as well, Orca said the field and its text again
+                // at the first letter typed.
+                // A time field's or a combo box's is its text: whole, so a reader says "09:31" and not the
+                // "1" that differs.
+                if (AtSpiAccessible.ValueIsText(change.Node))
+                {
+                    if (change.Previous?.Value is { Length: > 0 } old) _signals!.EmitTextChanged(path, insert: false, 0, old);
+                    if (change.Node.Value is { Length: > 0 } set) _signals!.EmitTextChanged(path, insert: true, 0, set);
+                    if (AtSpiAccessible.ValueTextOf(change.Node) is { } choice)
+                        _signals!.EmitAttributeChange(path, AtSpiConstants.AttributeValueText, choice);
+                    return true;
+                }
+                return false;
             case AccessibilityProperties.RangeValue:
                 // The value; a change of the bounds or steps alone is read from the Value interface.
                 if (change.Node.Range is not { } range || change.Previous?.Range?.Value == range.Value) return false;
@@ -883,9 +1089,9 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 return true;
             case AccessibilityProperties.Role:
                 // A client caches the role from the cache-add: a group that became a dialog went on
-                // reading "panel" in Orca's cache (seen live in WSL). The application's own object
-                // keeps its role, whatever its element's.
-                if (path == AtSpiConstants.RootPath) return false;
+                // reading "panel" in Orca's cache (seen live in WSL). The window's object keeps its
+                // role, whatever its element's.
+                if (path == AtSpiConstants.WindowPath) return false;
                 _signals!.EmitRoleChange(path, AtSpiAccessible.RoleOf(change.Node));
                 return true;
             case AccessibilityProperties.IsPassword:
@@ -925,7 +1131,8 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 // A menu's entry has no selected state (AtSpiAccessible.SelectableOf): its highlight is
                 // told as the focus moving to it.
                 if (change.Node.Role == AccessibilityRole.MenuItem) return false;
-                _signals!.EmitStateChanged(path, "selected", change.Node.IsSelected == true);
+                _signals!.EmitStateChanged(path, change.Node.Role == AccessibilityRole.RadioButton ? "checked" : "selected",
+                    change.Node.IsSelected == true);
                 return true;
             case AccessibilityProperties.ItemSelection:
                 return EmitServedSelection(change.Previous, change.Node);
@@ -934,16 +1141,19 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 // From the versions' characters where the text is made on request: a text area's
                 // version hands over its string, where making the text made the tables of its lines
                 // and paragraphs on every keystroke (the rich text editor's makes its text still).
-                var (deleted, inserted) = AtSpiText.Difference(CharactersOf(change.Previous) ?? "", CharactersOf(change.Node) ?? "");
+                var (deleted, inserted) = AtSpiText.Difference(CharactersOf(change.Previous) ?? "", CharactersOf(change.Node) ?? "",
+                    SurrogatePairsOf(change.Node));
                 if (deleted is { } d) _signals!.EmitTextChanged(path, insert: false, d.Offset, d.Text);
                 if (inserted is { } i) _signals!.EmitTextChanged(path, insert: true, i.Offset, i.Text);
+                // ":)" made an emoji: the caret is at 2 before and after, so no move of it is told, and a
+                // client that counts characters had it at 2 and has it at 1.
+                if (SelectionOf(change.Previous) == SelectionOf(change.Node)) EmitCaretMove(change, path);
                 return deleted is not null || inserted is not null;
             }
             case AccessibilityProperties.TextSelection:
             {
                 var (before, after) = (SelectionOf(change.Previous), SelectionOf(change.Node));
-                if (after is { Caret: >= 0 } now && before?.Caret != now.Caret)
-                    _signals!.EmitTextCaretMoved(path, now.Caret);
+                EmitCaretMove(change, path);
                 if (before?.Start != after?.Start || before?.End != after?.End)
                     _signals!.EmitTextSelectionChanged(path);
                 return true;
@@ -988,6 +1198,19 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         : node?.Text is { } text ? (text.Caret, text.SelectionStart, text.SelectionEnd)
         : null;
 
+    /// <summary>Says where the caret is when its character is another than before.</summary>
+    private void EmitCaretMove(PropertyChange change, string path)
+    {
+        if (CaretOf(change.Node) is >= 0 and var now && now != CaretOf(change.Previous))
+            _signals!.EmitTextCaretMoved(path, now);
+    }
+
+    private static int? CaretOf(AccessibilityNode? node) =>
+        SelectionOf(node) is { } selection ? AtSpiText.ToCharacter(SurrogatePairsOf(node), selection.Caret) : null;
+
+    private static int[] SurrogatePairsOf(AccessibilityNode? node) =>
+        node?.TextVersion is { } version ? version.SurrogatePairs : node?.Text?.SurrogatePairs ?? [];
+
     private static string? CharactersOf(AccessibilityNode? node) =>
         node?.TextVersion is { } version ? version.Characters : node?.Text?.Text;
 
@@ -1025,21 +1248,25 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
         int generation = ++_generation;
         _lists.Clear();
 
-        // The application's object: kept while the tree's root is the same element. Never the seed,
-        // which every bridge on a bus shares.
-        var rootAcc = _root;
-        bool newRoot = rootAcc is null || ReferenceEquals(rootAcc, SeedRoot) || rootAcc.ElementId != root.ElementId;
-        if (newRoot)
-            rootAcc = AtSpiAccessible.From(root, AtSpiConstants.RootPath, isRoot: true, AtSpiConstants.NullPath,
-                indexInParent: -1, scale, childPaths: []);
-        else
-            rootAcc!.Refresh(root, AtSpiConstants.NullPath, indexInParent: -1, scale);
-        int found = Visit(rootAcc!, root, scale, generation);
+        // The window's object: kept while the tree's root is the same element.
+        var window = _window;
+        bool newRoot = window is null || window.ElementId != root.ElementId;
         if (newRoot)
         {
-            var old = _root;
-            _root = rootAcc;
-            if (old is not null && !ReferenceEquals(old, SeedRoot)) old.Node = null;
+            window = AtSpiAccessible.From(root, AtSpiConstants.WindowPath, isWindow: true, AtSpiConstants.RootPath,
+                indexInParent: 0, scale, childPaths: []);
+            window.Name = WindowName();
+            window.Active = _geometryHost?.IsWindowActive ?? false;
+        }
+        else
+            window!.Refresh(root, AtSpiConstants.RootPath, indexInParent: 0, scale);
+        int found = Visit(window!, root, scale, generation);
+        if (newRoot)
+        {
+            var old = _window;
+            _window = window;
+            if (old is null) _application.ChildPaths = [AtSpiConstants.WindowPath];
+            else old.Node = null;
         }
 
         // The objects the walk did not reach: their nodes are gone. Those of the nodes the diff
@@ -1107,7 +1334,7 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
             }
             else
             {
-                obj = AtSpiAccessible.From(child, AtSpiAccessible.PathFor(id), isRoot: false, path, i, scale, childPaths: []);
+                obj = AtSpiAccessible.From(child, AtSpiAccessible.PathFor(id), isWindow: false, path, i, scale, childPaths: []);
                 _objects[id] = obj;
             }
             obj.Generation = generation;
@@ -1144,11 +1371,10 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     private List<AtSpiAccessible> Published()
     {
         var order = new List<AtSpiAccessible>();
-        if (_root is not { } root) return order;
         // Once each: on the bus thread an apply may be moving objects meanwhile.
         var seen = new HashSet<AtSpiAccessible>(ReferenceEqualityComparer.Instance);
         var stack = new Stack<AtSpiAccessible>();
-        stack.Push(root);
+        stack.Push(_application);
         while (stack.TryPop(out var acc))
         {
             if (!seen.Add(acc)) continue;
@@ -1163,29 +1389,29 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
     /// <summary>The published object at <paramref name="path"/>, not an item served on demand.</summary>
     private AtSpiAccessible? Live(string path)
     {
-        if (path == AtSpiConstants.RootPath) return _root;
+        if (path == AtSpiConstants.WindowPath) return _window;
         return TryParseId(path, out var id) && _objects.TryGetValue(id, out var acc) && acc.Path.Length == path.Length
             ? acc : null;
     }
 
-    /// <summary>The published object of <paramref name="node"/>: the application's for a node with no
-    /// parent, as its path is the root's.</summary>
+    /// <summary>The published object of <paramref name="node"/>: the window's for a node with no
+    /// parent.</summary>
     private AtSpiAccessible? ObjectOf(AccessibilityNode node) =>
-        node.Parent is null ? _root : _objects.TryGetValue(node.ElementId, out var acc) ? acc : null;
+        node.Parent is null ? _window : _objects.TryGetValue(node.ElementId, out var acc) ? acc : null;
 
-    /// <summary>Whether <paramref name="node"/>'s path is published: always the root's.</summary>
+    /// <summary>Whether <paramref name="node"/>'s path is published: always the window's.</summary>
     private bool IsLive(AccessibilityNode node) => node.Parent is null || _objects.ContainsKey(node.ElementId);
 
     /// <summary>A node's path: its object's, published or let go in this apply, or made.</summary>
     private string PathOfNode(AccessibilityNode node)
     {
-        if (node.Parent is null) return AtSpiConstants.RootPath;
+        if (node.Parent is null) return AtSpiConstants.WindowPath;
         var id = node.ElementId;
         return _objects.TryGetValue(id, out var acc) || _retired.TryGetValue(id, out acc) ? acc.Path : AtSpiAccessible.PathFor(id);
     }
 
     private static string PathOf(AccessibilityNode node) =>
-        node.Parent is null ? AtSpiConstants.RootPath : AtSpiAccessible.PathFor(node.ElementId);
+        node.Parent is null ? AtSpiConstants.WindowPath : AtSpiAccessible.PathFor(node.ElementId);
 
     private static int IndexOf(AccessibilityNode parent, AccessibilityNode child)
     {

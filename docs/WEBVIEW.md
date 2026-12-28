@@ -143,6 +143,10 @@ While the page's menu or dialog is open the keyboard is HultUI's — arrows, Ent
 work the menu, typing goes into a prompt — and it goes back to the page when it closes. The
 sample saves downloads through a save dialog and shows their progress in its status line.
 
+The dialogs' own words ("Leave this page?", "example.com says") are in the app's
+[language](LOCALIZATION.md), from `WebViewStrings`. The page menu's entries are the engine's, in the
+language of the user's system. Choose among them by `Name`, never by `Label`.
+
 ## Options
 
 ```csharp
@@ -268,7 +272,9 @@ every frame is carried on the GPU from the browser to the screen on both rendere
 capture's D3D11 texture is read by GL in place and blitted into the frame the renderer
 composites — and costs this process roughly 60–100 ms of CPU a second on the GL renderer
 and 20–90 on Vulkan, at 1650×1072 and 60 frames a second, most of it HultUI redrawing
-the window. Several pages, and videos beside them, can share a window on either renderer:
+the window. That was weighed against giving the page a surface of its own, and kept
+([DECISIONS.md](DECISIONS.md), "Animating pages and video").
+Several pages, and videos beside them, can share a window on either renderer:
 on Vulkan each is lent a shared image of its own. Where the driver lacks the
 interop the frame is read back and uploaded instead, at about 220 ms/s;
 `HULTUI_WEBVIEW2_INTEROP=0` forces that, for a driver that mishandles the interop.

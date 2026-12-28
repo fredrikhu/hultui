@@ -3,6 +3,7 @@ using HultUI.Core.Dialogs;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 
@@ -138,12 +139,13 @@ public partial class WebViewElement
         FocusManager? focus)
     {
         var theme = host.ActiveTheme ?? Theme.Light;
+        var words = WebViewStrings.Current;
         // Whose page is asking, so a page cannot pass its dialog off as the application's.
         string title = request.Kind == WebScriptDialogKind.BeforeUnload
-            ? "Leave this page?"
-            : request.Origin is { Host.Length: > 0 } origin ? $"{origin.Host} says" : "This page says";
+            ? words.LeavePage
+            : request.Origin is { Host.Length: > 0 } origin ? words.SiteSays(origin.Host) : words.PageSays;
         string message = request.Kind == WebScriptDialogKind.BeforeUnload && request.Message.Length == 0
-            ? "Changes you made may not be saved."
+            ? words.ChangesMayBeLost
             : request.Message;
 
         TextInputElement? input = request.Kind == WebScriptDialogKind.Prompt ? TextInput.New(request.DefaultText ?? "") : null;
@@ -152,25 +154,20 @@ public partial class WebViewElement
 
         (string ok, string? cancel) = request.Kind switch
         {
-            WebScriptDialogKind.Alert => ("OK", null),
-            WebScriptDialogKind.BeforeUnload => ("Leave", "Stay"),
-            _ => ("OK", "Cancel"),
+            WebScriptDialogKind.Alert => (HultUIStrings.Current.Ok, null),
+            WebScriptDialogKind.BeforeUnload => (words.Leave, words.Stay),
+            _ => (HultUIStrings.Current.Ok, HultUIStrings.Current.Cancel),
         };
-        var actions = FlexBuilder.Row(gap: 8).JustifyContent(JustifyContent.FlexEnd).AlignItems(AlignItems.Center);
         var okButton = DialogButton(ok, ButtonVariant.Primary, Accept);
-        actions.ReplaceChildren(cancel is null ? [okButton] : [DialogButton(cancel, ButtonVariant.Secondary, Cancel), okButton]);
 
-        var body = FlexBuilder.Column(gap: 16).Children(
-            TextBuilder.New(title).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
-            TextBuilder.New(message).FontSize(13f).TextColor(theme.Secondary).LineHeight(19f));
-        if (input is not null) body.AddChild(input);
-        body.AddChild(actions);
-
-        var panel = BoxBuilder.New()
-            .Width(420).Padding(new Thickness(20, 24, 20, 24)).CornerRadius(12f)
-            .Background(theme.Surface).BorderColor(theme.Border).BorderWidth(1f)
-            .BoxShadow(0, 18, 48, new Color(0, 0, 0, 90))
-            .Children(body);
+        List<Element> lines =
+        [
+            TextBuilder.New(title).Heading(2).FontSize(16f).FontWeight(FontWeight.Bold).TextColor(theme.TextColor),
+            TextBuilder.New(message).FontSize(13f).TextColor(theme.Secondary).LineHeight(19f),
+        ];
+        if (input is not null) lines.Add(input);
+        var panel = new MessagePanelElement(theme, 420, [.. lines],
+            cancel is null ? [okButton] : [DialogButton(cancel, ButtonVariant.Secondary, Cancel), okButton]);
         // Enter answers yes and Escape no, wherever the focus is inside the dialog.
         panel.OnKeyDown(e =>
         {

@@ -1,5 +1,6 @@
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.RichText;
@@ -63,8 +64,14 @@ public partial class RichTextEditorElement
             _needsScrollToCaret = false;
             ScrollCaretIntoView(content.Height);
         }
+        if (_needsScrollToLink)
+        {
+            _needsScrollToLink = false;
+            if (_links is { Current: >= 0 and var link } links) links.Reveal(link);
+        }
         _scrollY = Math.Clamp(_scrollY, 0, MaxScrollY());
         NoteViewFrame();
+        NoteLinks();
 
         ctx.PushClip(content);
         float originX = content.X, originY = content.Y - _scrollY;
@@ -101,6 +108,8 @@ public partial class RichTextEditorElement
                 ctx.DrawParagraph(para, new Point(originX + bl.TextX, originY + bl.Top + bl.TextY));
         }
 
+        DrawImagesToCome(ctx, originX, originY, content.Width, top, bottom);
+
         if (IsEmpty && Placeholder.Length > 0 && !_composition.IsActive && _blocks.Count > 0)
         {
             var bl = _blocks[0];
@@ -109,7 +118,7 @@ public partial class RichTextEditorElement
                 Math.Max(0, content.Width - bl.TextX), content.Height), style, TextOverflow.Clip, null);
         }
 
-        if (_focused && !_readOnly)
+        if (_focused && TakesEdits)
             DrawCaret(ctx, originX, originY);
 
         ctx.Pop();
@@ -172,11 +181,16 @@ public partial class RichTextEditorElement
         }
 
         // Not (yet) a picture: a line naming it.
-        ctx.DrawRoundedRect(r, new CornerRadius(_rt.CodeBlockCornerRadius), _codeBackground, Color.Transparent, Thickness.Zero);
         var image = bl.Block.Image;
         string name = image is null ? "" : image.Alt.Length > 0 ? image.Alt : NameOf(image.Source);
-        string label = bl.Picture is null ? name : name + " — loading…";
-        var style = bl.Style with { TextColor = _rawText, TextAlign = TextAlign.Start, Decoration = TextDecoration.None };
+        DrawPictureLine(ctx, r, bl.Picture is null ? name : HultUIStrings.Current.PictureLoading(name), bl.Style);
+    }
+
+    // A line where a picture is to be, with what there is to say of it.
+    private void DrawPictureLine(IRenderContext ctx, Rect r, string label, ResolvedInheritedStyle textStyle)
+    {
+        ctx.DrawRoundedRect(r, new CornerRadius(_rt.CodeBlockCornerRadius), _codeBackground, Color.Transparent, Thickness.Zero);
+        var style = textStyle with { TextColor = _rawText, TextAlign = TextAlign.Start, Decoration = TextDecoration.None };
         float h = ctx.MeasureText(label.Length > 0 ? label : " ", style).Height;
         float pad = _rt.CodeBlockPadding.Left;
         ctx.DrawText(label, new Rect(r.X + pad, r.Y + (r.Height - h) / 2, Math.Max(0, r.Width - 2 * pad), h), style,
@@ -296,7 +310,8 @@ public partial class RichTextEditorElement
                 var r = bl.Block.Kind == BlockKind.Image
                     ? new Rect(ox + bl.PictureRect.X, oy + bl.Top, bl.PictureRect.Width, bl.Height)
                     : new Rect(ox + bl.TextX, oy + bl.Top, Math.Max(0, width - bl.TextX), bl.Height);
-                ctx.DrawRect(r, SelectionColor);
+                // Over what it selects, not under it as with text: a solid colour would hide the picture.
+                ctx.DrawRect(r, SelectionColor with { A = Math.Min(SelectionColor.A, (byte)128) });
             }
             return;
         }

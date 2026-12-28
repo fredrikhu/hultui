@@ -39,6 +39,15 @@ internal sealed class AndroidNode
     public string? ContentDescription { get; init; }
     public string? HintText { get; init; }
     public string? StateDescription { get; init; }
+    /// <summary>What is wrong with what the field holds, which TalkBack says ("Error: …"); null when nothing is.</summary>
+    public string? Error { get; init; }
+
+    /// <summary>The language of the words above, which TalkBack changes its voice for: the element's, or
+    /// the app's; null where neither is known.</summary>
+    public string? Language { get; init; }
+    /// <summary>The language of <see cref="Text"/>. Of a field, whose text the user may have written, only
+    /// one the element was given.</summary>
+    public string? TextLanguage { get; init; }
 
     /// <summary>A dialog's title: <c>setPaneTitle</c>, spoken as it opens.</summary>
     public string? PaneTitle { get; init; }
@@ -88,6 +97,7 @@ internal static class AndroidClasses
     public const string EditText = "android.widget.EditText";
     public const string TextView = "android.widget.TextView";
     public const string ImageView = "android.widget.ImageView";
+    public const string GridView = "android.widget.GridView";
     public const string ListView = "android.widget.ListView";
     public const string ScrollView = "android.widget.ScrollView";
     public const string HorizontalScrollView = "android.widget.HorizontalScrollView";
@@ -115,6 +125,11 @@ internal enum AndroidNodeFlags
     MultiLine = 1 << 11,
     Scrollable = 1 << 12,
     VisibleToUser = 1 << 13,
+    /// <summary>A field that has to be filled in: Android 16's <c>setFieldRequired</c>, words in the state
+    /// before it (<see cref="AndroidNodeMapper.StateWords"/>).</summary>
+    Required = 1 << 14,
+    /// <summary><c>setContentInvalid</c>, with the <see cref="AndroidNode.Error"/>.</summary>
+    Invalid = 1 << 15,
 }
 
 /// <summary>The actions a virtual view offers, by Android's names (<c>AccessibilityAction</c>).</summary>
@@ -179,7 +194,9 @@ internal enum AndroidSelectionMode { None, Single, Multiple }
 
 internal readonly record struct AndroidCollection(int Rows, int Columns, bool Hierarchical, AndroidSelectionMode SelectionMode);
 
-internal readonly record struct AndroidCollectionItem(int Row, int Column, bool Heading, bool Selected);
+/// <summary>An item's place among a collection's rows and columns: in one row, and in
+/// <paramref name="ColumnSpan"/> columns from its own.</summary>
+internal readonly record struct AndroidCollectionItem(int Row, int Column, bool Heading, bool Selected, int ColumnSpan = 1);
 
 /// <summary>A box in device pixels, as Android's <c>Rect</c>: right and bottom are past the box.</summary>
 internal readonly record struct PixelBox(int Left, int Top, int Right, int Bottom)
@@ -229,6 +246,9 @@ internal enum AndroidContentChange
     Checked = 1 << 8,
     /// <summary>Android 16's <c>CONTENT_CHANGE_TYPE_EXPANDED</c>; a state description's change before it.</summary>
     Expanded = 1 << 9,
+    /// <summary>Android 14's <c>CONTENT_CHANGE_TYPE_ERROR</c> and <c>CONTENT_CHANGE_TYPE_CONTENT_INVALID</c>, as
+    /// a TextView's setError sends them; undefined before it. TalkBack says the error for either.</summary>
+    Error = 1 << 10,
 }
 
 /// <summary>

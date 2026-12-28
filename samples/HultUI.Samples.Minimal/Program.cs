@@ -9,12 +9,12 @@ var clickCount = 0;
 var label = Text.New("Click the button!");
 
 var button = Box.New().Padding(12).Background(Color.FromHex("#4F46E5")).CornerRadius(8f)
-    .TextColor(Color.White).FontWeight(FontWeight.Bold).Cursor(CursorType.Pointer)
+    .TextColor(Color.White).FontWeight(FontWeight.Bold)
     .Children(Text.New("Click me"));
 
 button.OnPointerEnter(_ => button.BackgroundColor = Color.FromHex("#4338CA"));
 button.OnPointerLeave(_ => button.BackgroundColor = Color.FromHex("#4F46E5"));
-button.OnClick(_ =>
+button.Pressable(() =>
 {
     clickCount++;
     label.Content = $"Clicked {clickCount} time{(clickCount == 1 ? "" : "s")}";

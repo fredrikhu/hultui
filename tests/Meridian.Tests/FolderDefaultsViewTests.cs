@@ -270,6 +270,177 @@ public class FolderDefaultsViewTests : IClassFixture<TestHttpServer>, IDisposabl
         });
     }
 
+    // ── What a request inherits is kept while typing (plan 17 round 22) ──
+
+    private const string OrderPath = "shop/orders/eu/order.req";
+
+    private void WriteOrder(string ownHeader = "Accept: application/json") =>
+        Write(OrderPath, $"POST {_server.Origin}/headers\nname Order\nheader {ownHeader}\nbody json\n{{\"a\": 1}}\nend\n");
+
+    private static void TypeKeys(HeadlessSession session, string text)
+    {
+        foreach (var ch in text)
+        {
+            session.Window.TypeText(ch.ToString());
+            session.PumpFrames(2);
+        }
+    }
+
+    private static string[] Inherited(MeridianApp app) =>
+        app.InheritedHeaders(app.ActiveTab!).Select(h => $"{h.Name}: {h.Value}").ToArray();
+
+    [Fact]
+    public void TypingInARequestThreeFoldersDownLooksUpNoFolderFile()
+    {
+        Write("_folder.req", "header X-Team: core\n");
+        Write("shop/orders/_folder.req", "header X-Area: {{team}}\nauth bearer {{token}}\n");
+        WriteOrder();
+        Hosted((session, app) =>
+        {
+            Click(session, "req-order");
+            Assert.Equal(["X-Team: core", "X-Area: {{team}}"], Inherited(app));
+
+            // The URL, the Chain count moving with it (a variable typed), so the editor builds too.
+            Click(session, "url-display");
+            session.Window.PressKey(KeyCode.End);
+            session.PumpFrames(2);
+            int lookups = app.FolderFileLookups;
+            TypeKeys(session, "?page=2&q={{size}}");
+            Assert.Equal(lookups, app.FolderFileLookups);
+            Assert.EndsWith("?page=2&q={{size}}", app.ActiveTab!.Doc.Url);
+
+            // A header value of its own.
+            Click(session, "subtab-headers");
+            Click(session, "header-value-0");
+            session.Window.PressKey(KeyCode.End);
+            lookups = app.FolderFileLookups;
+            TypeKeys(session, ", text/plain");
+            Assert.Equal(lookups, app.FolderFileLookups);
+
+            // The body.
+            Click(session, "subtab-body");
+            Click(session, "body-editor");
+            session.Window.PressKey(KeyCode.End, KeyModifiers.Ctrl);
+            lookups = app.FolderFileLookups;
+            TypeKeys(session, " {{size}} more text");
+            Assert.Equal(lookups, app.FolderFileLookups);
+
+            // And what it inherits is what the folders say: both headers, the auth, and the Chain counts
+            // the folder's {{team}} and {{token}} beside the {{size}} typed.
+            Assert.Equal(["X-Team: core", "X-Area: {{team}}"], Inherited(app));
+            Assert.Equal(Path.Combine(_root, "shop", "orders"), app.EffectiveAuth(app.ActiveTab!).InheritedFrom);
+            Assert.True(Contains(session, "Chain 3"));
+        });
+    }
+
+    [Fact]
+    public void AFolderFileChangedOrMadeOutsideShowsWhenTheWatcherSeesIt()
+    {
+        Write("_folder.req", "header X-Team: core\n");
+        WriteOrder();
+        Hosted((session, app) =>
+        {
+            Click(session, "req-order");
+            Assert.Equal(["X-Team: core"], Inherited(app));
+
+            File.WriteAllText(FolderFile(""), "header X-Team: edge\nauth bearer {{token}}\n");
+            Assert.Equal(["X-Team: core"], Inherited(app));   // kept until the watcher says: no stat a key
+            session.PumpUntil(() => Inherited(app) is ["X-Team: edge"], TimeSpan.FromSeconds(10));
+            Assert.Equal(_root, app.EffectiveAuth(app.ActiveTab!).InheritedFrom);
+            Assert.True(Contains(session, "X-Team: edge, from the defaults of"));
+
+            // A folder that had none gets one.
+            Write("shop/_folder.req", "header X-Shop: yes\n");
+            session.PumpUntil(() => Inherited(app).Length == 2, TimeSpan.FromSeconds(10));
+            Assert.Equal(["X-Team: edge", "X-Shop: yes"], Inherited(app));
+            Assert.Contains("X-Shop: yes", SendAndRead(session, app));
+        });
+    }
+
+    [Fact]
+    public void AnOpenDefaultsTabsEditsShowBelowUntilItClosesUnsavedAndAfterItSaves()
+    {
+        Write("shop/orders/_folder.req", "header X-Area: eu\n");
+        WriteOrder();
+        Hosted((session, app) =>
+        {
+            Click(session, "req-order");
+            Assert.Equal(["X-Area: eu"], Inherited(app));
+
+            // Unsaved edits in the defaults tab already apply, auth included.
+            app.OpenFolderDefaults(Path.Combine(_root, "shop", "orders"));
+            session.PumpFrames(2);
+            Fill(session, "header-value-0", "us");
+            Click(session, "subtab-auth");
+            Click(session, "auth-kind-bearer");
+            Click(session, "req-order");
+            Assert.Equal(["X-Area: us"], Inherited(app));
+            Assert.True(Contains(session, "X-Area: us, from the defaults of"));
+            Assert.Equal(AuthKind.Bearer, app.EffectiveAuth(app.ActiveTab!).Spec.Kind);
+
+            // Closed unsaved, the file's apply again.
+            app.OpenFolderDefaults(Path.Combine(_root, "shop", "orders"));
+            session.PumpFrames(2);
+            int open = app.OpenTabCount;
+            session.Window.PressKey(KeyCode.W, KeyModifiers.Ctrl);
+            session.PumpFrames(2);
+            Assert.Equal(open - 1, app.OpenTabCount);
+            Click(session, "req-order");
+            Assert.Equal(["X-Area: eu"], Inherited(app));
+            Assert.Equal(AuthKind.None, app.EffectiveAuth(app.ActiveTab!).Spec.Kind);
+
+            // Edited, saved and closed: the file's new lines apply.
+            app.OpenFolderDefaults(Path.Combine(_root, "shop", "orders"));
+            session.PumpFrames(2);
+            Fill(session, "header-value-0", "apac");
+            Save(session);
+            session.Window.PressKey(KeyCode.W, KeyModifiers.Ctrl);
+            session.PumpFrames(2);
+            Click(session, "req-order");
+            Assert.Equal(["X-Area: apac"], Inherited(app));
+            Assert.Contains("X-Area: apac", SendAndRead(session, app));
+        });
+    }
+
+    [Fact]
+    public void ARequestsOwnHeaderNamesAndAuthDecideWhatItInheritsAsTheyChange()
+    {
+        Write("_folder.req", "header X-Team: core\nauth bearer {{token}}\n");
+        WriteOrder(ownHeader: "X-Team: mine");
+        Hosted((session, app) =>
+        {
+            Click(session, "req-order");
+            Assert.Empty(Inherited(app));   // its own X-Team hides the folder's
+
+            Fill(session, "header-name-0", "X-Mine");
+            Assert.Equal(["X-Team: core"], Inherited(app));
+            Assert.True(Contains(session, "X-Team: core, from the defaults of"));
+
+            Click(session, "subtab-auth");
+            Assert.Equal(_root, app.EffectiveAuth(app.ActiveTab!).InheritedFrom);
+            Click(session, "auth-override");
+            Assert.Null(app.EffectiveAuth(app.ActiveTab!).InheritedFrom);
+            Assert.Null(session.Window.FindByAutomationId("auth-inheritance"));
+        });
+    }
+
+    [Fact]
+    public void ARenamedFolderTakesItsRequestsAndWhatTheyInheritAlong()
+    {
+        Write("shop/orders/_folder.req", "header X-Area: eu\n");
+        WriteOrder();
+        Hosted((session, app) =>
+        {
+            Click(session, "req-order");
+            Assert.Equal(Path.Combine(_root, "shop", "orders"), app.InheritedHeaders(app.ActiveTab!).Single().Folder);
+
+            app.RenameFolder(Path.Combine(_root, "shop"), "store");
+            session.PumpFrames(2);
+            Assert.Equal(Path.Combine(_root, "store", "orders", "eu", "order.req"), app.ActiveTab!.Path);
+            Assert.Equal(Path.Combine(_root, "store", "orders"), app.InheritedHeaders(app.ActiveTab!).Single().Folder);
+        });
+    }
+
     [Fact]
     public void TheRunnerSendsTheFoldersHeaders()
     {

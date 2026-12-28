@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plan 23 step 0 spike, deliberately not in HultUI.slnx: a throwaway that answers whether Tempo
+       can read BenchmarkDotNet's output in-process: the JSON report (System.Text.Json), the
+       EventPipe .nettrace (TraceEvent's TraceLog), and the speedscope file (a source-generated
+       System.Text.Json context). A console program; question 4 publishes it with NativeAOT. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>TraceRead</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Question 4: the framework builds with zero IL2xxx/IL3xxx warnings, so whatever Tempo pulls
+         in has to as well. The analyzers run on build; `dotnet publish -p:PublishAot=true` runs the
+         real thing. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />
+  </ItemGroup>
+
+  <!-- Question 4's workaround, opt-in so the plain publish stays measurable:
+         dotnet publish -c Release -r win-x64 -p:PublishAot=true -p:RootTraceEvent=true
+       TraceLog reads its .etlx back with FastSerialization, which creates objects by type name
+       (Type.GetType + Activator.CreateInstance); trimming removes the constructors it needs.
+       Rooting both assemblies keeps every type and member they have. -->
+  <ItemGroup Condition="'$(RootTraceEvent)' == 'true'">
+    <TrimmerRootAssembly Include="Microsoft.Diagnostics.Tracing.TraceEvent" />
+    <TrimmerRootAssembly Include="Microsoft.Diagnostics.FastSerialization" />
+  </ItemGroup>
+  <!-- Narrow, and the one to use: -p:RootTraceEvent=etlx keeps only the 9 constructors the etlx
+       reader calls by reflection (TraceEvent.roots.xml). Same size and warnings as the plain build.
+       Trap: editing the .xml does not make an incremental publish relink; delete
+       obj/Release/net11.0/win-x64/native first. -->
+
+  <ItemGroup Condition="'$(RootTraceEvent)' == 'etlx'">
+    <TrimmerRootDescriptor Include="TraceEvent.roots.xml" />
+  </ItemGroup>
+
+</Project>

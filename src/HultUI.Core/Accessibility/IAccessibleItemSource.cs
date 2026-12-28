@@ -31,7 +31,8 @@ public readonly record struct AccessibleItemQuery(AccessibleItemProperty Propert
 /// Items are accessed lazily by index. Today the tree builder reads all of them
 /// to emit one <see cref="AccessibilityRole.ListItem"/> node per item (a
 /// <see cref="AccessibilityRole.MenuItem"/> when the container's role is
-/// <see cref="AccessibilityRole.Menu"/>); the same
+/// <see cref="AccessibilityRole.Menu"/>, a <see cref="AccessibilityRole.Row"/> when it is
+/// <see cref="AccessibilityRole.Table"/>); the same
 /// index-based contract lets a future on-demand provider serve items without
 /// materializing them all, so this scales toward very large lists.
 /// </remarks>
@@ -60,6 +61,10 @@ public interface IAccessibleItemSource
     /// elements under its item's node: a container with no rows of elements has none to find.
     /// </summary>
     internal int ItemOfRow(Element row) => -1;
+
+    /// <summary>The item whose realized row's element is <paramref name="row"/>, or -1, as
+    /// <see cref="ItemOfRow(Element)"/> finds it: for the tree's node of a row, which has its id.</summary>
+    internal int ItemOfRowId(ElementId row) => -1;
 
     /// <summary>
     /// The realized row of item <paramref name="index"/>, a child of this container, or null when it has
@@ -168,6 +173,13 @@ public interface IAccessibleItemSource
     /// no walk asks the labels of. By default <see cref="GetItemLabel"/>.
     /// </summary>
     internal string? PeekItemLabel(int index) => GetItemLabel(index);
+
+    /// <summary>
+    /// What the item at <paramref name="index"/> says in a table's column, by the column's place among those
+    /// shown (<see cref="AccessibleSemantics.Columns"/>); null for nothing, or for a container that is no
+    /// table. Asked when a reader asks for the cell, off the UI thread too.
+    /// </summary>
+    internal string? GetCellText(int index, int column) => null;
 
     /// <summary>
     /// Performs the item's primary action (as a click would) when assistive tech

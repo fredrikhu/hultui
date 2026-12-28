@@ -29,8 +29,7 @@ public sealed class FocusVisualTheme : IThemeExtension<FocusVisualTheme>
     public float InnerThickness { get; init; } = 1f;
 
     /// <summary>Gap between the control's edge and the first ring. The visual is drawn outside
-    /// the control, so a tight row needs a little space reserved for it — which is why this is
-    /// opt-in per element rather than on for anything focusable.</summary>
+    /// the control, so a tight row needs a little space reserved for it.</summary>
     public float Margin { get; init; } = 1f;
 
     /// <summary>

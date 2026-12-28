@@ -1,0 +1,8 @@
+/node_modules/
+# Generated (README "Running it"); results/ keeps the tables and a few pictures.
+/graphs/
+/layouts/
+/svg/
+/compare*.html
+/metrics.txt
+/results-stress.txt

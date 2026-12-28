@@ -113,4 +113,61 @@ public interface ICanvasDrawingContext
         DrawText(text, origin, style.TextColor, style.FontSize);
         return TextMeasure.MeasureWidth(text, style);
     }
+
+    /// <summary>
+    /// Fills <paramref name="path"/> by its <see cref="CanvasPath.FillRule"/>, antialiased, every
+    /// subpath closed: an area chart's band, an arrowhead, a rounded frame. Not snapped to pixels,
+    /// as polygons are not. The default fills each subpath's flattened outline with
+    /// <see cref="FillPolygon"/>, so holes and the fill rule are lost there; the renderer fills
+    /// the path itself.
+    /// </summary>
+    void FillPath(CanvasPath path, Color fill)
+    {
+        if (fill.A == 0) return;
+        for (int i = 0; i < path.FlatContourCount; i++)
+            FillPolygon(path.FlatContour(i, out _), fill);
+    }
+
+    /// <summary>
+    /// Fills <paramref name="path"/> with <paramref name="fill"/>, laid over
+    /// <paramref name="box"/> (the path's <see cref="CanvasPath.Bounds"/> when null) as an
+    /// element's gradient background is laid over its border box: a linear gradient runs edge to
+    /// edge of the box at its angle, a radial one from the box's middle to its corners. The
+    /// default draws nothing.
+    /// </summary>
+    void FillPath(CanvasPath path, Gradient fill, Rect? box = null) { }
+
+    /// <summary>
+    /// Strokes <paramref name="path"/>'s outline as <paramref name="stroke"/> says: width, caps,
+    /// joins and dashes, centred on the outline, antialiased, not snapped. A zero width or a
+    /// transparent colour draws nothing. The default strokes each subpath's flattened outline
+    /// with <see cref="DrawPolyline"/> at the stroke's width (round joins, no dashes).
+    /// </summary>
+    void StrokePath(CanvasPath path, Color color, in StrokeStyle stroke)
+    {
+        if (color.A == 0 || !(stroke.Width > 0)) return;
+        for (int i = 0; i < path.FlatContourCount; i++)
+        {
+            var points = path.FlatContour(i, out bool closed);
+            DrawPolyline(points, color, stroke.Width);
+            if (closed && points.Length > 2) DrawLine(points[^1], points[0], color, stroke.Width);
+        }
+    }
+
+    /// <summary>
+    /// A straight line drawn as <paramref name="stroke"/> says: dashes, caps, and the width. A
+    /// horizontal or vertical one lands on whole device pixels, edges and width, as a border
+    /// does, so a chart's dashed grid line stays crisp; a diagonal one, or any line under a
+    /// rotation or a scale, keeps its coordinates. (The plain <see cref="DrawLine(Point, Point,
+    /// Color, float)"/> is never snapped, and is left so.) The default draws the plain line.
+    /// </summary>
+    void DrawLine(Point from, Point to, Color color, in StrokeStyle stroke) =>
+        DrawLine(from, to, color, stroke.Width);
+
+    /// <summary>
+    /// Fills <paramref name="rect"/> with <paramref name="fill"/>, laid over the rectangle as an
+    /// element's gradient background is over its box: a bar in a chart that fades. Not
+    /// antialiased or snapped, as <see cref="DrawRect"/> is not. The default draws nothing.
+    /// </summary>
+    void FillRect(Rect rect, Gradient fill) { }
 }

@@ -68,12 +68,14 @@ public sealed partial class Window
     private static int AutofillId(TextInputElement field) =>
         s_autofillIds.GetValue(field, static _ => new StrongBox<int>(Interlocked.Increment(ref s_lastAutofillId))).Value;
 
+    private static bool TakesAutofill(TextInputElement field) => field.IsEnabledForAccessibility && !field.ReadOnly;
+
     /// <summary>The key target moved (<see cref="ResolveTextInput"/>): the platform is told the focus
     /// left a field, and entered one, with the fields around it.</summary>
     private void AutofillFocusMoved(Element? target)
     {
         if (AutofillPlatform is not { } platform) return;
-        var field = target is TextInputElement { IsHosted: true, IsEnabledForAccessibility: true } input ? input : null;
+        var field = target is TextInputElement { IsHosted: true } input && TakesAutofill(input) ? input : null;
         if (ReferenceEquals(field, _autofillFocused)) return;
         if (_autofillFocused is { } left) platform.Exited(this, AutofillId(left));
         _autofillFocused = null;
@@ -141,7 +143,7 @@ public sealed partial class Window
         {
             foreach (var field in form)
             {
-                if (AutofillId(field) != id || !field.IsHosted || !field.IsEnabledForAccessibility) continue;
+                if (AutofillId(field) != id || !field.IsHosted || !TakesAutofill(field)) continue;
                 field.SetValueFromAssistiveTool(value);
                 if (ReferenceEquals(field, _autofillFocused)) _autofillValue = field.Text;
                 AutofillPlatform?.ValueChanged(this, id, field.Text);
@@ -164,7 +166,7 @@ public sealed partial class Window
         static void Collect(Element element, List<TextInputElement> form)
         {
             if (!element.IsHitTestVisible) return;
-            if (element is TextInputElement { IsHosted: true, IsEnabledForAccessibility: true } field
+            if (element is TextInputElement { IsHosted: true } field && TakesAutofill(field)
                 && field.WindowBorderBox is { Width: > 0, Height: > 0 })
                 form.Add(field);
             foreach (var child in element.Children) Collect(child, form);

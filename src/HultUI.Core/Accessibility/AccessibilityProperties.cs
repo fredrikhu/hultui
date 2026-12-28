@@ -17,6 +17,37 @@ public static class AccessibilityProperties
     /// <summary><see cref="AccessibilityNode.AutomationId"/> changed. Raises no event on either
     /// platform: the bridge takes the new id, which UI Automation reads on request.</summary>
     public const string AutomationId = "AutomationId";
+
+    /// <summary><see cref="AccessibilityNode.AccessKey"/> changed (a menu bar title's mnemonic). Raises no
+    /// event, as <see cref="AutomationId"/> raises none: UI Automation reads it on request.</summary>
+    internal const string AccessKey = "AccessKey";
+
+    /// <summary><see cref="AccessibilityNode.HeadingLevel"/> changed: UIA's HeadingLevel, AT-SPI's
+    /// <c>level</c> attribute.</summary>
+    public const string HeadingLevel = "HeadingLevel";
+    /// <summary><see cref="AccessibilityNode.Language"/> changed: UIA's Culture. AT-SPI has no event for its
+    /// Locale, which a reader asks for as it speaks. Told by the element whose language was set; those
+    /// inside it have another then as well.</summary>
+    public const string Language = "Language";
+    /// <summary><see cref="AccessibilityNode.IsRequired"/> changed: UIA's IsRequiredForForm, AT-SPI's
+    /// <c>required</c> state.</summary>
+    public const string IsRequired = "IsRequired";
+    /// <summary><see cref="AccessibilityNode.IsReadOnly"/> changed: UIA's ValueIsReadOnly, AT-SPI's
+    /// <c>read-only</c> state.</summary>
+    public const string IsReadOnly = "IsReadOnly";
+    /// <summary><see cref="AccessibilityNode.Error"/> changed: a field has something wrong with it, no
+    /// longer has, or has something else. The change carries the previous node, so a bridge can tell
+    /// which.</summary>
+    public const string Error = "Error";
+    /// <summary><see cref="AccessibilityNode.LabelledBy"/> or <see cref="AccessibilityNode.LabelFor"/>
+    /// changed: the node has another label, or labels another field. The words of a label are its field's
+    /// <see cref="Name"/>. An element that tells it may be the one or the other, and both nodes change.</summary>
+    public const string Label = "Label";
+
+    /// <summary><see cref="AccessibilityNode.Columns"/> changed: a table shows other columns, or in another
+    /// order, so its rows have other cells. Or, of a cell with a node, its place among them. The change
+    /// carries the previous node.</summary>
+    internal const string Columns = "Columns";
     public const string Value = "Value";
     public const string IsToggled = "IsToggled";
     public const string IsSelected = "IsSelected";

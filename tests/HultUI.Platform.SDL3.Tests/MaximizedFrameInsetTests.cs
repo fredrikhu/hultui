@@ -50,6 +50,6 @@ internal sealed class WindowsTheoryAttribute : TheoryAttribute
 {
     public WindowsTheoryAttribute()
     {
-        if (!OperatingSystem.IsWindows()) Skip = "Windows only: the custom frame is a Win32 window";
+        if (!OperatingSystem.IsWindows()) Skip = "Windows only: a Win32 window";
     }
 }

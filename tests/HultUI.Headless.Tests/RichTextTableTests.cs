@@ -171,8 +171,8 @@ public class RichTextTableTests
 
         var bar = toolbar.Build();
         var buttons = bar.Children.OfType<ButtonElement>().ToList();
-        Assert.False(buttons.First(b => b.AccessibleName == "Heading 1").IsEnabled);
-        Assert.False(buttons.First(b => b.AccessibleName == "Picture").IsEnabled);
+        Assert.False(buttons.First(b => b.AutomationId == "richtext-heading1").IsEnabled);
+        Assert.False(buttons.First(b => b.AutomationId == "richtext-image").IsEnabled);
         Assert.True(buttons.First(b => b.AccessibleName == "Bold").IsEnabled);
     }
 

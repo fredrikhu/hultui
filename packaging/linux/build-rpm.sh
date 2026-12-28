@@ -3,7 +3,7 @@
 #
 #   packaging/linux/build-rpm.sh <app> [version]
 #
-#   app      vesper | junction | reel | aperture | meridian
+#   app      vesper | junction | reel | aperture | meridian | lattice | tempo
 #   version  1.2.0, or a prerelease such as 0.1.0-ci.42 (default 0.0.0-dev)
 #
 # Publishes the app with Native AOT for linux-x64, stages it the way it installs (the app in
@@ -14,7 +14,7 @@
 # Needs the .NET SDK, clang and zlib headers (Native AOT), rpmbuild, and icotool (icoutils).
 set -euo pipefail
 
-app=${1:?"usage: $0 <vesper|junction|reel|aperture|meridian> [version]"}
+app=${1:?"usage: $0 <vesper|junction|reel|aperture|meridian|lattice|tempo> [version]"}
 version=${2:-0.0.0-dev}
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -52,7 +52,15 @@ case $app in
     # The web preview runs on Fedora's CEF (/usr/lib64/cef); its helper comes in the package.
     # Recommended, not required: without it, responses still show, and the preview says what's missing.
     recommends="cef" ;;
-  *) echo "unknown app '$app': vesper, junction, reel, aperture or meridian" >&2; exit 2 ;;
+  lattice)
+    # Asks `dotnet msbuild` where a project builds only when nothing is under its bin folder, and
+    # lets the user pick the assemblies when that fails too, so the SDK is not a dependency.
+    pkg=lattice; id=org.hultui.Lattice; exe=Lattice; command=lattice
+    project=apps/Lattice/Lattice/Lattice.csproj; ico=apps/Lattice/Lattice/Assets/lattice.ico ;;
+  tempo)
+    pkg=tempo; id=org.hultui.Tempo; exe=Tempo; command=tempo
+    project=apps/Tempo/Tempo/Tempo.csproj; ico=apps/Tempo/Tempo/Assets/tempo.ico ;;
+  *) echo "unknown app '$app': vesper, junction, reel, aperture, meridian, lattice or tempo" >&2; exit 2 ;;
 esac
 
 # RPM's Version may not hold a '-': 1.2.0 is release 1, and 0.1.0-ci.42 is 0.1.0 at release

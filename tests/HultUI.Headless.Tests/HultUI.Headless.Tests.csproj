@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
+    <!-- The named schemes are held to the contrast the built-in themes are. -->
+    <ProjectReference Include="..\..\src\HultUI.Themes\HultUI.Themes.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -32,11 +34,26 @@
   <ItemGroup>
     <!-- The measure every "allocates nothing" test uses: the least of a few rounds. -->
     <Compile Include="..\Shared\Allocations.cs" Link="Shared\Allocations.cs" />
+    <Compile Include="..\Shared\PdfFile.cs" Link="Shared\PdfFile.cs" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Every key a control acts on is one SendInput says was used. -->
+    <Compile Include="..\Shared\KeyUse.cs" Link="Shared\KeyUse.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\ContrastThemes.cs" Link="Shared\ContrastThemes.cs" />
     <Compile Include="..\Shared\OtherThread.cs" Link="Shared\OtherThread.cs" />
     <Compile Include="..\Shared\PrivateBus.cs" Link="Shared\PrivateBus.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A made-up language, to find text that is not from a string table. -->
+    <Compile Include="..\Shared\MarkedStrings.cs" Link="Shared\MarkedStrings.cs" />
+    <Compile Include="..\Shared\MarkedScene.cs" Link="Shared\MarkedScene.cs" />
+    <Compile Include="..\Shared\PopupReach.cs" Link="Shared\PopupReach.cs" />
+    <Compile Include="..\Shared\UseCultureAttribute.cs" Link="Shared\UseCultureAttribute.cs" />
   </ItemGroup>
 
 </Project>

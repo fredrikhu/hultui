@@ -21,6 +21,15 @@ internal static partial class UiaInterop
     public static partial nint UiaReturnRawElementProvider(
         IntPtr hwnd, IntPtr wParam, IntPtr lParam, IntPtr provider);
 
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial uint LocaleNameToLCID(string name, uint flags);
+
+    /// <summary>The number Windows has for a language tag, "sv" as "sv-SE", or null: for none, for one Windows
+    /// does not know, and for one it knows and has no number for (all of which share 0x1000). Asked of
+    /// Windows, since .NET has no cultures in an app with <c>InvariantGlobalization</c>.</summary>
+    public static int? LocaleOf(string? language) =>
+        language is not null && LocaleNameToLCID(language, 0) is not (0 or 0x1000) and var number ? (int)number : null;
+
     // ── Window-procedure subclassing (serve WM_GETOBJECT from the real WndProc,
     //    not SDL's message-pump hook, which never sees the sent message). ──
     [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
@@ -82,9 +91,20 @@ internal static partial class UiaInterop
     [LibraryImport("UIAutomationCore.dll")]
     public static partial int UiaGetReservedNotSupportedValue(out IntPtr notSupportedValue);
 
+    [LibraryImport("UIAutomationCore.dll")]
+    public static partial int UiaGetReservedMixedAttributeValue(out IntPtr mixedAttributeValue);
+
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ClientToScreen(IntPtr hwnd, ref PointNative point);
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    public static partial IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+    public const uint GA_ROOT = 2;
 
     // ──── Runtime-id SAFEARRAY construction (oleaut32)
 
@@ -106,10 +126,13 @@ internal static partial class UiaInterop
     /// returned array and frees it. Returns <see cref="IntPtr.Zero"/> on failure
     /// (a valid "no runtime id" result).
     /// </summary>
-    public static IntPtr BuildRuntimeId(ulong uniqueId)
+    /// <param name="uniqueId">The element's id.</param>
+    /// <param name="part">Which part of the element, for one that is no element of its own (a cell of a
+    /// table's row): a fourth number after its id.</param>
+    public static IntPtr BuildRuntimeId(ulong uniqueId, int? part = null)
     {
         const ushort VT_I4 = 3;
-        IntPtr psa = SafeArrayCreateVector(VT_I4, 0, 3);
+        IntPtr psa = SafeArrayCreateVector(VT_I4, 0, part is null ? 3u : 4u);
         if (psa == IntPtr.Zero)
             return IntPtr.Zero;
         if (SafeArrayAccessData(psa, out IntPtr data) != 0)
@@ -117,6 +140,7 @@ internal static partial class UiaInterop
         Marshal.WriteInt32(data, 0, UiaAppendRuntimeId);
         Marshal.WriteInt32(data, 4, unchecked((int)(uniqueId >> 32)));
         Marshal.WriteInt32(data, 8, unchecked((int)uniqueId));
+        if (part is { } p) Marshal.WriteInt32(data, 12, p);
         SafeArrayUnaccessData(psa);
         return psa;
     }
@@ -173,8 +197,17 @@ internal static partial class UiaInterop
     // ──── UIA property IDs (a small, curated subset — add as we wire more
     //      patterns). Reference: Microsoft Docs / UIAutomationCore.h.
     public const int UIA_NamePropertyId = 30005;
+    /// <summary>The key that moves to or opens the element, as a Win32 menu bar's title gives its mnemonic
+    /// ("Alt+f"): what a reader says as "menu key alt + f".</summary>
+    public const int UIA_AccessKeyPropertyId = 30007;
     public const int UIA_AutomationIdPropertyId = 30011;
     public const int UIA_HelpTextPropertyId = 30013;
+    /// <summary>The language of the element's words, as a Windows locale number (<see cref="LocaleOf"/>).</summary>
+    public const int UIA_CulturePropertyId = 30015;
+    /// <summary>The text that labels the element, as a provider: XAML's AutomationProperties.LabeledBy.</summary>
+    public const int UIA_LabeledByPropertyId = 30018;
+    public const int UIA_IsRequiredForFormPropertyId = 30025;
+    public const int UIA_IsDataValidForFormPropertyId = 30103;
     public const int UIA_BoundingRectanglePropertyId = 30001;
     public const int UIA_IsKeyboardFocusablePropertyId = 30009;
     public const int UIA_HasKeyboardFocusPropertyId = 30008;
@@ -191,6 +224,7 @@ internal static partial class UiaInterop
     public const int UIA_ControlTypePropertyId = 30003;
     public const int UIA_LocalizedControlTypePropertyId = 30004;
     public const int UIA_ValueValuePropertyId = 30045;
+    public const int UIA_ValueIsReadOnlyPropertyId = 30046;
     public const int UIA_RangeValueValuePropertyId = 30047;
     public const int UIA_RangeValueIsReadOnlyPropertyId = 30048;
     public const int UIA_RangeValueMinimumPropertyId = 30049;
@@ -200,6 +234,9 @@ internal static partial class UiaInterop
     public const int UIA_ToggleToggleStatePropertyId = 30086;
     public const int UIA_ExpandCollapseExpandCollapseStatePropertyId = 30070;
     public const int UIA_SelectionItemIsSelectedPropertyId = 30079;
+    /// <summary><see cref="HeadingLevel_None"/>, or that and the level: 80051 to 80059.</summary>
+    public const int UIA_HeadingLevelPropertyId = 30173;
+    public const int HeadingLevel_None = 80050;
 
     // ──── UIA control-type IDs
     public const int UIA_ButtonControlTypeId = 50000;
@@ -209,6 +246,9 @@ internal static partial class UiaInterop
     public const int UIA_MenuBarControlTypeId = 50010;
     public const int UIA_MenuItemControlTypeId = 50011;
     public const int UIA_HeaderItemControlTypeId = 50035;
+    public const int UIA_DataGridControlTypeId = 50028;
+    public const int UIA_DataItemControlTypeId = 50029;
+    public const int UIA_CustomControlTypeId = 50025;
     public const int UIA_EditControlTypeId = 50004;
     public const int UIA_GroupControlTypeId = 50026;
     public const int UIA_DocumentControlTypeId = 50030;
@@ -242,6 +282,10 @@ internal static partial class UiaInterop
     public const int UIA_ScrollItemPatternId = 10017;
     public const int UIA_RangeValuePatternId = 10003;
     public const int UIA_ItemContainerPatternId = 10019;
+    public const int UIA_GridPatternId = 10006;
+    public const int UIA_GridItemPatternId = 10007;
+    public const int UIA_TablePatternId = 10012;
+    public const int UIA_TableItemPatternId = 10013;
     public const int UIA_TextPatternId = 10014;
     public const int UIA_TextPattern2Id = 10024;
 
@@ -257,7 +301,36 @@ internal static partial class UiaInterop
     public const int TextPatternRangeEndpoint_End = 1;
     public const int SupportedTextSelection_None = 0;
     public const int SupportedTextSelection_Single = 1;
+    /// <summary>The language of a text, as <see cref="UIA_CulturePropertyId"/> has an element's: what NVDA speaks
+    /// a field's text by.</summary>
+    public const int UIA_CultureAttributeId = 40004;
     public const int UIA_IsReadOnlyAttributeId = 40015;
+    // How a rich text looks and what kind of paragraph it is in (UiaTextFormat): the names NVDA and Narrator
+    // read formatting from. Sizes are in points, colours COLORREFs.
+    public const int UIA_BackgroundColorAttributeId = 40001;
+    public const int UIA_FontNameAttributeId = 40005;
+    public const int UIA_FontSizeAttributeId = 40006;
+    public const int UIA_FontWeightAttributeId = 40007;
+    public const int UIA_ForegroundColorAttributeId = 40008;
+    public const int UIA_HorizontalTextAlignmentAttributeId = 40009;
+    public const int UIA_IsItalicAttributeId = 40014;
+    public const int UIA_StrikethroughStyleAttributeId = 40026;
+    public const int UIA_UnderlineStyleAttributeId = 40030;
+    /// <summary>The style's name in the app's language.</summary>
+    public const int UIA_StyleNameAttributeId = 40033;
+    /// <summary>What kind of paragraph a text is: <see cref="StyleId_Normal"/>, a heading
+    /// (<see cref="StyleId_Custom"/> and its level: 70001 to 70009), a list or a quote.</summary>
+    public const int UIA_StyleIdAttributeId = 40034;
+    public const int StyleId_Custom = 70000;
+    public const int StyleId_Normal = 70012;
+    public const int StyleId_Quote = 70014;
+    public const int StyleId_BulletedList = 70015;
+    public const int StyleId_NumberedList = 70016;
+    public const int HorizontalTextAlignment_Left = 0;
+    public const int HorizontalTextAlignment_Centered = 1;
+    public const int HorizontalTextAlignment_Right = 2;
+    public const int TextDecorationLineStyle_None = 0;
+    public const int TextDecorationLineStyle_Single = 1;
 
     // ──── Notifications
     public const int NotificationKind_Other = 4;
@@ -289,6 +362,7 @@ internal static partial class UiaInterop
     // ──── UIA event IDs
     public const int UIA_AutomationFocusChangedEventId = 20005;
     public const int UIA_Invoke_InvokedEventId = 20009;
+    public const int UIA_SelectionItem_ElementSelectedEventId = 20012;
     public const int UIA_Text_TextSelectionChangedEventId = 20014;
     public const int UIA_Text_TextChangedEventId = 20015;
 

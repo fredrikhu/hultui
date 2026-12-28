@@ -21,7 +21,8 @@ using Text = HultUI.Core.Builders.Text;
 /// A <see cref="VideoElement"/> with a transport bar: play/pause, a scrubber with the
 /// elapsed and total time, mute and volume, playback speed, subtitle and audio track
 /// menus, and a full-screen button. The bar hides while playing once the pointer has
-/// been still for <see cref="AutoHideDelay"/> and comes back on any movement or key.
+/// been still for <see cref="AutoHideDelay"/> and comes back on any movement or key, and when the
+/// focus comes to one of its controls. It stays while the keyboard has one of them.
 /// </summary>
 /// <remarks>
 /// <para>Keys, when the player has focus (clicking the picture gives it focus): Space
@@ -29,7 +30,8 @@ using Text = HultUI.Core.Builders.Text;
 /// Up/Down change the volume; M mutes; F asks for full screen; Home/End go to the
 /// start/end; 0–9 jump to that tenth of the media; G/H show the subtitles 0.1 s earlier or
 /// later. All without modifiers — an app's Ctrl chords pass through — and listed in
-/// <see cref="Shortcuts"/>.</para>
+/// <see cref="Shortcuts"/>. Tab goes through the bar, hidden or not, and Escape in it goes back to the
+/// picture.</para>
 ///
 /// <para>The subtitle and audio menus open a timing strip for <see cref="MediaPlayer.SubtitleDelay"/>
 /// and <see cref="MediaPlayer.AudioDelay"/>, which says every offset as a direction against the
@@ -60,12 +62,35 @@ public sealed class VideoPlayer : Component
     /// upright, 360 to 412 DIP. The bar is then two rows, the scrubber across the whole width over the
     /// buttons, and has no volume slider (a phone has its volume keys); in one row at 412 DIP the
     /// buttons lay over the time and the scrubber had no room (seen on the emulator). On a D-pad too
-    /// (a TV, whose remote has the volume keys), so the remote can walk the buttons.
+    /// (a TV, whose remote has the volume keys), so the remote can walk the buttons. Three rows under
+    /// <see cref="ThreeRowsWidth"/>, a phone at a large font size: two of buttons, which lay over each
+    /// other in one.
     /// </summary>
-    private readonly Signal<bool> _narrow = new(false);
+    private readonly Signal<int> _rows = new(1);
 
     /// <summary>Below this width, in layout units, the bar is two rows.</summary>
     internal const float NarrowWidth = 560f;
+
+    /// <summary>Below this width, in layout units, the bar is three rows: its buttons need about 340 in
+    /// one, a phone's Roboto and a speed of "1.25×" counted.</summary>
+    internal const float ThreeRowsWidth = 350f;
+
+    /// <summary>
+    /// The rows of the timing strip: five, or three in a player with little height over its bar
+    /// (<see cref="LowHeight"/>), a phone on its side at a large font size, 457 x 206 at 2.0. The
+    /// slider of five was off the top of the screen there. Two, without the hint, where three have no
+    /// room either (<see cref="LowestHeight"/>). Always five under <see cref="ThreeRowsWidth"/>, where
+    /// the strip's words and its slider have no room beside each other.
+    /// </summary>
+    private readonly Signal<int> _timingRows = new(5);
+
+    /// <summary>With less than this over the bar, in layout units, the timing strip is the low one: the
+    /// other is up to 172 with the space under it, and an app's title over the picture about 56.</summary>
+    internal const float LowHeight = 230f;
+
+    /// <summary>With less than this over the bar, the strip has no hint: a phone 360 wide on its side at
+    /// 2.0, whose 180 units of height the system's bars take 23 of.</summary>
+    internal const float LowestHeight = 86f;
     private readonly Signal<VideoPlayerTheme> _theme = new(VideoPlayerTheme.CreateDefault(Theme.Light));
     /// <summary>Where the pointer is on the scrubber, in seconds, while it is over it. A plain
     /// field: a move along the track writes the preview card in place (<see cref="ShowPreview"/>).</summary>
@@ -97,6 +122,12 @@ public sealed class VideoPlayer : Component
     private readonly Ref<BoxElement> _bar = new();
     /// <summary>The bar's play/pause button, where a D-pad's Up or Down from the picture goes.</summary>
     private readonly Ref<BoxElement> _playButton = new();
+    /// <summary>The pointer was used last in the player, and not a key or a reader: the focus a click left
+    /// on a control of the bar does not hold the bar (<see cref="FadeOut"/>).</summary>
+    private bool _pointerLast;
+    /// <summary>Made once, as <see cref="_hoverAt"/>.</summary>
+    private readonly Action<FocusEvent> _focusInBar;
+    private readonly Action<BlurEvent> _blurInBar;
     private TweenHandle _hideTimer;
     private TweenHandle _fade;
     private Effect? _playingWatch;
@@ -121,6 +152,14 @@ public sealed class VideoPlayer : Component
     {
         Player = player ?? throw new ArgumentNullException(nameof(player));
         _hoverAt = HoverAt;
+        // Tab, or a reader, on a control of a hidden bar shows it: a focus nobody can see is no help
+        // (WCAG 2.4.7). Leaving it starts the time anew.
+        _focusInBar = e =>
+        {
+            _pointerLast = e.Reason == FocusReason.Pointer;
+            Reveal();
+        };
+        _blurInBar = _ => ScheduleHide();
     }
 
     public MediaPlayer Player { get; }
@@ -144,27 +183,28 @@ public sealed class VideoPlayer : Component
     {
         static KeyChord K(KeyCode key) => new(key);
         var map = new ShortcutMap();
+        // The group is what an app asks for them by; the titles are in the app's language.
         const string group = "Player";
         // The media keys: a TV remote's play/pause, fast-forward and rewind, a keyboard's play and
         // pause (docs/design/TV-VIDEO.md §2). Stop, next and previous are the app's to bind: what
         // they mean (leave the film, the next in a queue) is not the player's to know.
-        map.Add("play", group, "Play or pause", K(KeyCode.Space), K(KeyCode.K), K(KeyCode.MediaPlayPause));
-        map.Add("playOnly", group, "Play", K(KeyCode.MediaPlay));
-        map.Add("pauseOnly", group, "Pause", K(KeyCode.MediaPause));
-        map.Add("back", group, "Back a little", K(KeyCode.Left));
-        map.Add("forward", group, "Forward a little", K(KeyCode.Right));
-        map.Add("jumpBack", group, "Jump back", K(KeyCode.J), K(KeyCode.MediaRewind));
-        map.Add("jumpForward", group, "Jump forward", K(KeyCode.L), K(KeyCode.MediaFastForward));
-        map.Add("louder", group, "Louder", K(KeyCode.Up));
-        map.Add("quieter", group, "Quieter", K(KeyCode.Down));
-        map.Add("mute", group, "Mute", K(KeyCode.M));
-        map.Add("fullscreen", group, "Full screen", K(KeyCode.F));
+        map.Add("play", group, () => MediaStrings.Current.PlayOrPause, K(KeyCode.Space), K(KeyCode.K), K(KeyCode.MediaPlayPause));
+        map.Add("playOnly", group, () => MediaStrings.Current.Play, K(KeyCode.MediaPlay));
+        map.Add("pauseOnly", group, () => MediaStrings.Current.Pause, K(KeyCode.MediaPause));
+        map.Add("back", group, () => MediaStrings.Current.BackALittle, K(KeyCode.Left));
+        map.Add("forward", group, () => MediaStrings.Current.ForwardALittle, K(KeyCode.Right));
+        map.Add("jumpBack", group, () => MediaStrings.Current.JumpBack, K(KeyCode.J), K(KeyCode.MediaRewind));
+        map.Add("jumpForward", group, () => MediaStrings.Current.JumpForward, K(KeyCode.L), K(KeyCode.MediaFastForward));
+        map.Add("louder", group, () => MediaStrings.Current.Louder, K(KeyCode.Up));
+        map.Add("quieter", group, () => MediaStrings.Current.Quieter, K(KeyCode.Down));
+        map.Add("mute", group, () => MediaStrings.Current.Mute, K(KeyCode.M));
+        map.Add("fullscreen", group, () => MediaStrings.Current.FullScreen, K(KeyCode.F));
         // As VLC has them. No key for the sound's: VLC's J and K are this player's jump and play.
-        map.Add("subtitlesEarlier", group, "Subtitles earlier", K(KeyCode.G));
-        map.Add("subtitlesLater", group, "Subtitles later", K(KeyCode.H));
-        map.Add("start", group, "To the start", K(KeyCode.Home));
-        map.Add("end", group, "To the end", K(KeyCode.End));
-        map.Add("tenth", group, "To that tenth of the media",
+        map.Add("subtitlesEarlier", group, () => MediaStrings.Current.SubtitlesEarlierKey, K(KeyCode.G));
+        map.Add("subtitlesLater", group, () => MediaStrings.Current.SubtitlesLaterKey, K(KeyCode.H));
+        map.Add("start", group, () => MediaStrings.Current.ToTheStart, K(KeyCode.Home));
+        map.Add("end", group, () => MediaStrings.Current.ToTheEnd, K(KeyCode.End));
+        map.Add("tenth", group, () => MediaStrings.Current.ToThatTenth,
             Enumerable.Range(0, 10).Select(n => new KeyChord(KeyCode.Digit0 + (ushort)n)).ToArray()).Shown("0 – 9");
         return map;
     }
@@ -328,9 +368,20 @@ public sealed class VideoPlayer : Component
             }
             _timing.Value = Timing.None;
         }
-        // On a D-pad a control of the bar that has the focus gives it back to the picture as the bar
-        // goes: no one is left on a button no one can see, and OK plays and pauses again.
-        if (DPad && FocusInBar()) _root.Current?.Focus();
+        if (FocusInBar())
+        {
+            // The keyboard or a reader is on one of its controls: the bar stays, as Chromium's does. Escape
+            // leaves it (OnKey).
+            if (!DPad && !_pointerLast)
+            {
+                ScheduleHide();
+                return;
+            }
+            // On a D-pad, and after a click, the control gives the focus back to the picture as the bar
+            // goes: no one is left on a button no one can see, and OK or Space plays and pauses again.
+            _root.Current?.Focus();
+        }
+        _hideTimer.Cancel();   // the control that lost the focus started it (_blurInBar)
         _fade.Cancel();
         _fade = Animate.Value(_barOpacity, 0f, SetBarOpacity)
             .Duration((float)FadeDuration.TotalSeconds)
@@ -366,9 +417,9 @@ public sealed class VideoPlayer : Component
     /// </summary>
     private void Dismiss()
     {
+        _root.Current?.Focus();   // first: a control that loses the focus starts the time (_blurInBar)
         _hideTimer.Cancel();
         _fade.Cancel();
-        _root.Current?.Focus();
         _barOpacity = 0f;
         _timing.Value = Timing.None;
         _dismissed.Value = true;
@@ -437,18 +488,24 @@ public sealed class VideoPlayer : Component
     /// </summary>
     internal static string TimingWords(bool subtitles, TimeSpan delay)
     {
-        if (TimingAmount(delay) is not { } amount) return "In sync";
-        return (subtitles ? "Subtitles show " : "Sound plays ") + amount;
+        var words = MediaStrings.Current;
+        double seconds = delay.TotalSeconds, size = Math.Abs(seconds);
+        if (size < InSyncSeconds) return words.InSync;
+        return seconds > 0
+            ? subtitles ? words.SubtitlesLater(size) : words.SoundLater(size)
+            : subtitles ? words.SubtitlesEarlier(size) : words.SoundEarlier(size);
     }
 
     /// <summary>"0.3 s later", "0.15 s earlier", or null at zero: a menu item's hint.</summary>
     internal static string? TimingAmount(TimeSpan delay)
     {
         double seconds = delay.TotalSeconds;
-        if (Math.Abs(seconds) < 0.0005) return null;
-        string amount = Math.Abs(seconds).ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
-        return $"{amount} s {(seconds > 0 ? "later" : "earlier")}";
+        if (Math.Abs(seconds) < InSyncSeconds) return null;
+        return seconds > 0 ? MediaStrings.Current.LaterBy(seconds) : MediaStrings.Current.EarlierBy(-seconds);
     }
+
+    /// <summary>An offset under this is none.</summary>
+    private const double InSyncSeconds = 0.0005;
 
     /// <summary>Whether the focus is on <paramref name="container"/> or inside it.</summary>
     private static bool FocusIn(Element? container)
@@ -504,6 +561,7 @@ public sealed class VideoPlayer : Component
     /// </summary>
     protected internal override void OnAfterBuild()
     {
+        SayNotice();
         // The strip a menu opened: its slider takes the focus once the build is mounted. Posted, not
         // done here: the element this build made is patched into the tree after it.
         if (_focusTiming && _timing.Peek() != Timing.None)
@@ -558,7 +616,7 @@ public sealed class VideoPlayer : Component
         var root = new VideoPlayerRootElement(this)
             .Width(Dimension.Percent(100)).Height(Dimension.Percent(100))
             .Background(theme.Backdrop)
-            .AccessibleName("Video player").AutomationId("video-player")
+            .AccessibleName(MediaStrings.Current.Player).AutomationId("video-player")
             .OnKeyDown(OnKey)
             .OnClick(e =>
             {
@@ -570,10 +628,15 @@ public sealed class VideoPlayer : Component
             .OnPointerEnter(_ => Reveal())
             .OnPointerLeave(_ => ScheduleHide());
         root.IsFocusable = true;
+        root.ShowsFocusVisual = false;   // it holds the keys, and is often the whole window: no frame round the picture
         // Explicit: a box with a click handler would otherwise be announced as a button.
         root.Role = AccessibilityRole.Group;
         root.On<PointerMoveEvent>(_ => Reveal());
-        // Narrow (a phone held upright): the bar in two rows, from the width the player was laid
+        // On the way down, as the bar's buttons keep their own keys and clicks. Not Escape, which asks
+        // which of the two it was.
+        root.On<PointerDownEvent>(EventPhase.Capture, _ => _pointerLast = true);
+        root.On<KeyDownEvent>(EventPhase.Capture, e => { if (e.Key != KeyCode.Escape) _pointerLast = false; });
+        // Narrow (a phone held upright): the bar in two rows or three, from the width the player was laid
         // out at. A change of it rebuilds the player once. On a D-pad too, at any width: in one row
         // the scrubber sat between the buttons and took Left and Right, so the remote could not walk
         // past it to the volume, the speed or the subtitles (a Shield TV). In two rows Up and Down go
@@ -581,8 +644,11 @@ public sealed class VideoPlayer : Component
         root.OnLayoutChanged(e =>
         {
             if (!e.SizeChanged) return;
-            bool twoRows = e.Box.Width < NarrowWidth || DPad;
-            if (twoRows != _narrow.Value) _narrow.Value = twoRows;
+            int rows = e.Box.Width < ThreeRowsWidth ? 3 : e.Box.Width < NarrowWidth || DPad ? 2 : 1;
+            if (rows != _rows.Value) _rows.Value = rows;
+            float over = e.Box.Height - BarHeight(_theme.Peek(), rows);
+            int timingRows = rows > 2 || over >= LowHeight ? 5 : over >= LowestHeight ? 3 : 2;
+            if (timingRows != _timingRows.Value) _timingRows.Value = timingRows;
         });
         root.WithRef(_root);
 
@@ -599,29 +665,33 @@ public sealed class VideoPlayer : Component
     /// The timing strip over the bar while one is open (docs/design/SYNC-OFFSETS.md §3): a title, a
     /// slider whose ends say <b>Earlier</b> and <b>Later</b> with a cut at its middle where it is in
     /// sync, the offset in words, what to do about the usual symptom, and Reset. An empty host
-    /// otherwise, so the player's children stay the same in number.
+    /// otherwise, so the player's children stay the same in number. In a low player
+    /// (<see cref="_timingRows"/>) the offset stands beside the title, and Reset beside the slider.
     /// </summary>
     private Element TimingStrip(VideoPlayerTheme theme, MediaPlayer player, Timing timing, float opacity)
     {
-        bool narrow = _narrow.Value;
+        int rows = _rows.Value;
+        int timingRows = _timingRows.Value;
+        bool low = timingRows < 5;
         var host = Box.New().Width(Dimension.Percent(100)).AlignItems(AlignItems.Center).AutomationId("video-timing");
         host.Position.Type = PositionType.Absolute;
         host.Position.Left = Dimension.Px(0);
-        host.Position.Bottom = Dimension.Px(BarHeight(theme, narrow) + 8f);
+        host.Position.Bottom = Dimension.Px(BarHeight(theme, rows) + (timingRows == 2 ? 4f : 8f));
         if (timing == Timing.None)
         {
             host.IsHitTestVisible = false;
             return host;
         }
 
+        var words = MediaStrings.Current;
         bool subtitles = timing == Timing.Subtitles;
         // Tracked: a step rebuilds the strip with its new words.
         var delay = subtitles ? player.SubtitleDelay : player.AudioDelay;
         double limit = (subtitles ? MediaPlayer.MaxSubtitleDelay : MediaPlayer.MaxAudioDelay).TotalSeconds;
-        string title = subtitles ? "Subtitle timing" : "Sound sync";
+        string title = subtitles ? words.SubtitleTiming : words.SoundSync;
 
         var slider = Slider.New(delay.TotalSeconds, -limit, limit)
-            .Width(narrow ? 150f : 240f)
+            .Width(rows > 1 ? 150f : 240f)
             .AccessibleName(title).AutomationId("video-timing-slider")
             .OnValueChanged(seconds => SetDelay(timing, TimeSpan.FromSeconds(seconds)));
         slider.Step = (subtitles ? SubtitleStep : SoundStep).TotalSeconds;
@@ -630,15 +700,15 @@ public sealed class VideoPlayer : Component
         slider.WithRef(_timingSlider);
 
         var reset = Box.New()
-            .Height(32f).Padding(new Thickness(6f, 12f, 6f, 12f)).CornerRadius(6f)
+            .Height(low ? 28f : 32f).Padding(new Thickness(low ? 4f : 6f, 12f, low ? 4f : 6f, 12f)).CornerRadius(6f)
             .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
             .Cursor(CursorType.Pointer)
-            .AccessibleName("Reset to in sync").AutomationId("video-timing-reset")
-            .Children(Text.New("Reset").TextColor(theme.Foreground));
+            .AccessibleName(words.ResetToInSync).AutomationId("video-timing-reset")
+            .Children(Text.New(words.Reset).TextColor(theme.Foreground));
         Wire(reset, theme, () => SetDelay(timing, TimeSpan.Zero));
 
-        var strip = Flex.Column(gap: 6)
-            .Padding(10f).CornerRadius(8f).Background(theme.Scrim)
+        var strip = Flex.Column(gap: low ? 2 : 6)
+            .Padding(low ? new Thickness(4f, 10f, 4f, 10f) : new Thickness(10f)).CornerRadius(8f).Background(theme.Scrim)
             .AlignItems(AlignItems.Center)
             .Opacity(opacity)
             .FontSize(theme.FontSize).TextColor(theme.Foreground)
@@ -646,17 +716,28 @@ public sealed class VideoPlayer : Component
             .AutomationId("video-timing-strip")
             // The strip's clicks are its own; the picture behind it must not toggle play.
             .OnClick(e => { e.Handled = true; e.StopPropagation = true; });
-        strip.Children(
-            Text.New(title).FontWeight(FontWeight.SemiBold).MaxLines(1),
-            Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(
-                Text.New("Earlier").TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-earlier"),
-                slider,
-                Text.New("Later").TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-later")),
-            Text.New(TimingWords(subtitles, delay)).MaxLines(1).AutomationId("video-timing-value"),
-            Text.New(subtitles
-                    ? "Words show before they are said? Move toward Later."
-                    : "Hear voices before lips move? Move toward Later.")
-                .TextColor(theme.MutedForeground).MaxLines(2).AutomationId("video-timing-hint"),
+        var earlier = Text.New(words.Earlier).TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-earlier");
+        var later = Text.New(words.Later).TextColor(theme.MutedForeground).MaxLines(1).AutomationId("video-timing-later");
+        var heading = Text.New(title).FontWeight(FontWeight.SemiBold).MaxLines(1);
+        var value = Text.New(TimingWords(subtitles, delay)).MaxLines(1).AutomationId("video-timing-value");
+        var hint = Text.New(subtitles ? words.SubtitleTimingHint : words.SoundSyncHint)
+            .TextColor(theme.MutedForeground).MaxLines(low ? 1 : rows > 2 ? 5 : 2).AutomationId("video-timing-hint");
+        if (low)
+        {
+            strip.Children(
+                Flex.Row(gap: 12).Children(heading, value),
+                Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(earlier, slider, later, reset));
+            if (timingRows > 2) strip.AddChild(hint.TextOverflow(TextOverflow.Ellipsis));
+        }
+        else strip.Children(
+            heading,
+            // The words at the slider's ends; under them where the player is too narrow for all three.
+            rows > 2
+                ? Flex.Column(gap: 2).Children(slider,
+                    Flex.Row(gap: 8).JustifyContent(JustifyContent.SpaceBetween).Children(earlier, later))
+                : Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(earlier, slider, later),
+            value,
+            hint,
             reset);
         strip.WithRef(_timingStrip);
         host.Children(strip);
@@ -682,7 +763,7 @@ public sealed class VideoPlayer : Component
         var host = Box.New().Width(Dimension.Percent(100)).AutomationId("video-preview");
         host.Position.Type = PositionType.Absolute;
         host.Position.Left = Dimension.Px(0);
-        host.Position.Bottom = Dimension.Px(BarHeight(theme, _narrow.Value) + 8f);
+        host.Position.Bottom = Dimension.Px(BarHeight(theme, _rows.Value) + 8f);
         host.IsHitTestVisible = false;
 
         // Read so that a card coming or going rebuilds the player; the hovered position is not.
@@ -696,7 +777,7 @@ public sealed class VideoPlayer : Component
         }
         var (frame, seconds) = shown;
 
-        float width = PreviewWidth;
+        float width = PreviewWidthIn(rootBox);
         // The frame's own shape at the preview's width; 16:9 for a frame that has not said.
         var picture = HultUI.Core.Builders.Image.New(frame.Image).Width(width).AspectRatio(PreviewShape(frame));
         picture.SourceRect = frame.Source;
@@ -709,7 +790,7 @@ public sealed class VideoPlayer : Component
             // A group with a name, not a bare box: a reader scrubbing by keyboard is told
             // the preview is there, and the time inside it is the one node worth reading.
             .AccessibleRole(AccessibilityRole.Group)
-            .AccessibleName("Preview")
+            .AccessibleName(MediaStrings.Current.Preview)
             .AutomationId("video-preview-card");
         card.AddChild(picture);
         _cardTimeShown = frame.Time ?? TimeSpan.FromSeconds(seconds);
@@ -740,6 +821,11 @@ public sealed class VideoPlayer : Component
         var size = frame.Source is { } crop ? new Size(crop.Width, crop.Height) : frame.Image.IntrinsicSize;
         return size.Width > 0 && size.Height > 0 ? size.Width / size.Height : 16f / 9f;
     }
+
+    /// <summary>The still's width: <see cref="PreviewWidth"/>, or what a narrower player has room
+    /// for, its card and the space beside it counted.</summary>
+    private float PreviewWidthIn(Rect? rootBox) =>
+        rootBox is { Width: > 0f } root ? MathF.Max(1f, MathF.Min(PreviewWidth, root.Width - 16f)) : PreviewWidth;
 
     /// <summary>
     /// Where the card's left edge goes: centred on the hovered point, kept inside the picture —
@@ -823,7 +909,7 @@ public sealed class VideoPlayer : Component
         if (_card.Current is not { } card || _cardPicture.Current is not { } picture || _cardTime.Current is not { } time)
             return;
 
-        float width = PreviewWidth;
+        float width = PreviewWidthIn(_root.Current?.Layout.AbsoluteContentBox);
         var pictureWidth = Dimension.Px(width);
         var cardWidth = Dimension.Px(width + 8f);
         if (picture.Box.Width != pictureWidth || card.Box.Width != cardWidth)
@@ -858,12 +944,38 @@ public sealed class VideoPlayer : Component
         }
     }
 
+    // The failure a screen reader was told, and whether the player was waiting at the last build.
+    private string? _saidError;
+    private bool _wasBuffering;
+    private TweenHandle _sayBuffering;
+    private const float SayBufferingSeconds = 1f;
+
+    /// <summary>Has a screen reader say what <see cref="Notice"/> shows: a failure at once, and a wait
+    /// for data once it has lasted a second, without its per cent.</summary>
+    private void SayNotice()
+    {
+        var error = Player.Error;
+        if (error is not null && error != _saidError)
+            // Posted: the element this build made is patched into the tree after it.
+            Application.InvokeOnMainThread(() => _root.Current?.Announce(MediaStrings.Current.CannotPlay(error), AnnouncementPoliteness.Assertive));
+        _saidError = error;
+
+        bool buffering = error is null && Player.Buffering is not null;
+        if (buffering == _wasBuffering) return;
+        _wasBuffering = buffering;
+        _sayBuffering.Cancel();
+        if (buffering) _sayBuffering = Animate.After(SayBufferingSeconds, () =>
+        {
+            if (_root.Current is { IsHosted: true } root) root.Announce(MediaStrings.Current.Buffering);   // still on screen
+        });
+    }
+
     /// <summary>Buffering or failure, over the picture.</summary>
     private static Element Notice(VideoPlayerTheme theme, MediaPlayer player)
     {
-        string? text = player.Error is { } error ? $"Cannot play: {error}"
-            : player.Buffering is { } fraction ? $"Buffering… {(int)(fraction * 100)}%"
-            : player.State == PlaybackState.Opening ? "Opening…"
+        string? text = player.Error is { } error ? MediaStrings.Current.CannotPlay(error)
+            : player.Buffering is { } fraction ? MediaStrings.Current.BufferingAt(fraction)
+            : player.State == PlaybackState.Opening ? MediaStrings.Current.Opening
             : null;
 
         var overlay = Box.New()
@@ -888,9 +1000,11 @@ public sealed class VideoPlayer : Component
         // instead of rebuilding the player.
         var position = ReactiveScope.Untracked(() => player.Position);
 
-        bool narrow = _narrow.Value;
+        var words = MediaStrings.Current;
+        int rows = _rows.Value;
+        bool narrow = rows > 1;
         var bar = (narrow ? Flex.Column(gap: 0) : Flex.Row(gap: 4).AlignItems(AlignItems.Center))
-            .Height(BarHeight(theme, narrow)).Padding(6f)
+            .Height(BarHeight(theme, rows)).Padding(6f)
             .Background(theme.Scrim)
             .Opacity(opacity)
             .AutomationId("video-controls")
@@ -905,18 +1019,20 @@ public sealed class VideoPlayer : Component
         bar.WithRef(_bar);
 
         // Children(...) replaces, so the bar is assembled first and set once. Narrow, the time and
-        // the scrubber are a row of their own over the buttons.
+        // the scrubber are a row of their own over the buttons; in three rows, what the film is played
+        // with (its speed, its tracks, the full screen) goes under what moves it.
         var items = new List<Element>();
         var timeline = narrow ? new List<Element>() : items;
+        var choices = rows > 2 ? new List<Element>() : items;
 
-        items.Add(IconButton(theme, playing ? "Pause" : "Play", "video-play",
+        items.Add(IconButton(theme, playing ? words.Pause : words.Play, "video-play",
             playing ? PauseGlyph(theme.Foreground) : Phosphor.Draw("play", 16f, theme.Foreground),
             () => player.TogglePlay()).WithRef(_playButton));
 
-        string jump = $"{JumpStep.TotalSeconds:0} s";
-        items.Add(IconButton(theme, $"Back {jump}", "video-jump-back", ChevronsGlyph(theme.Foreground, back: true),
+        double jump = JumpStep.TotalSeconds;
+        items.Add(IconButton(theme, words.BackBy(jump), "video-jump-back", ChevronsGlyph(theme.Foreground, back: true),
             () => player.SeekBy(-JumpStep)));
-        items.Add(IconButton(theme, $"Forward {jump}", "video-jump-forward", ChevronsGlyph(theme.Foreground, back: false),
+        items.Add(IconButton(theme, words.ForwardBy(jump), "video-jump-forward", ChevronsGlyph(theme.Foreground, back: false),
             () => player.SeekBy(JumpStep)));
 
         timeline.Add(Text.New(FormatTime(position, duration)).AutomationId("video-elapsed").WithRef(_elapsed));
@@ -925,7 +1041,7 @@ public sealed class VideoPlayer : Component
         {
             var scrubber = Slider.New(position.TotalSeconds, 0, total.TotalSeconds)
                 .FlexGrow(1)
-                .AccessibleName("Seek").AutomationId("video-seek")
+                .AccessibleName(words.Seek).AutomationId("video-seek")
                 .OnValueChanged(seconds => player.Seek(TimeSpan.FromSeconds(seconds)));
             scrubber.OnHoverValue = _hoverAt;
             scrubber.Step = 0.5;
@@ -934,6 +1050,8 @@ public sealed class VideoPlayer : Component
             scrubber.ShowHoverFill = true;
             if (_chapterSeconds.Length > 0) scrubber.Segments = _chapterSeconds;
             scrubber.WithRef(_scrubber);
+            // Down to this in a narrow player: at a slider's own 160 the length ran off its edge.
+            scrubber.MinWidth(Dimension.Px(48f));
             timeline.Add(scrubber);
             timeline.Add(Text.New(FormatTime(total, duration)).TextColor(theme.MutedForeground).AutomationId("video-duration"));
         }
@@ -941,18 +1059,18 @@ public sealed class VideoPlayer : Component
         {
             timeline.Add(Box.New().FlexGrow(1));
             if (player.HasMedia)
-                timeline.Add(Text.New("LIVE").TextColor(theme.MutedForeground).AutomationId("video-live"));
+                timeline.Add(Text.New(words.Live).TextColor(theme.MutedForeground).AutomationId("video-live"));
         }
         if (narrow) items.Add(Box.New().FlexGrow(1));
 
-        items.Add(IconButton(theme, player.Muted ? "Unmute" : "Mute", "video-mute",
+        items.Add(IconButton(theme, player.Muted ? words.Unmute : words.Mute, "video-mute",
             SpeakerGlyph(theme.Foreground, player.Muted), () => player.Muted = !player.Muted));
 
         if (!narrow)
         {
             var volume = Slider.New(player.Muted ? 0 : player.Volume * 100, 0, 100)
                 .Width(80f)
-                .AccessibleName("Volume").AutomationId("video-volume")
+                .AccessibleName(words.Volume).AutomationId("video-volume")
                 .OnValueChanged(v =>
                 {
                     player.Volume = (float)(v / 100);
@@ -963,7 +1081,7 @@ public sealed class VideoPlayer : Component
 
         if ((player.Capabilities & BackendCapabilities.Rate) != 0)
         {
-            items.Add(TextButton(theme, RateLabel(player.Rate), "Playback speed", "video-rate",
+            choices.Add(TextButton(theme, RateLabel(player.Rate), words.PlaybackSpeed, "video-rate",
                 () => Rates.Select(r => new ContextMenuItem
                 {
                     Label = RateLabel(r),
@@ -974,17 +1092,17 @@ public sealed class VideoPlayer : Component
 
         if (player.SubtitleTracks.Count > 0)
         {
-            items.Add(TextButton(theme, "CC", "Subtitles", "video-subtitles", () =>
+            choices.Add(TextButton(theme, words.SubtitlesLetters, words.Subtitles, "video-subtitles", () =>
             {
-                var menu = new List<ContextMenuItem> { TrackItem("Off", null, player.SelectedSubtitleTrack, player.SelectSubtitleTrack) };
+                var menu = new List<ContextMenuItem> { TrackItem(words.SubtitlesOff, null, player.SelectedSubtitleTrack, player.SelectSubtitleTrack) };
                 menu.AddRange(player.SubtitleTracks.Select(t =>
-                    TrackItem(t.Title, t.Id, player.SelectedSubtitleTrack, player.SelectSubtitleTrack)));
+                    TrackItem(t.DisplayTitle, t.Id, player.SelectedSubtitleTrack, player.SelectSubtitleTrack)));
                 if (CanTimeSubtitles(player))
                 {
                     menu.Add(new ContextMenuItem { IsSeparator = true });
                     menu.Add(new ContextMenuItem
                     {
-                        Label = "Timing…",
+                        Label = words.SubtitleTimingItem,
                         ShortcutHint = TimingAmount(player.SubtitleDelay),
                         Action = () => OpenTiming(Timing.Subtitles, focus: true),
                     });
@@ -996,18 +1114,18 @@ public sealed class VideoPlayer : Component
         // Shown for the sound's sync as well, with one track: the offset is the room's, not the file's.
         if (player.AudioTracks.Count > 1 || CanTimeSound(player))
         {
-            items.Add(TextButton(theme, "Audio", "Audio", "video-audio", () =>
+            choices.Add(TextButton(theme, words.Audio, words.Audio, "video-audio", () =>
             {
                 var menu = new List<ContextMenuItem>();
                 if (player.AudioTracks.Count > 1)
                     menu.AddRange(player.AudioTracks.Select(t =>
-                        TrackItem(t.Title, t.Id, player.SelectedAudioTrack, player.SelectAudioTrack)));
+                        TrackItem(t.DisplayTitle, t.Id, player.SelectedAudioTrack, player.SelectAudioTrack)));
                 if (CanTimeSound(player))
                 {
                     if (menu.Count > 0) menu.Add(new ContextMenuItem { IsSeparator = true });
                     menu.Add(new ContextMenuItem
                     {
-                        Label = "Sync…",
+                        Label = words.SoundSyncItem,
                         ShortcutHint = TimingAmount(player.AudioDelay),
                         Action = () => OpenTiming(Timing.Sound, focus: true),
                     });
@@ -1017,9 +1135,14 @@ public sealed class VideoPlayer : Component
         }
 
         bool full = _fullscreen.Value;
-        items.Add(IconButton(theme, full ? "Exit full screen" : "Full screen", "video-fullscreen",
+        if (rows > 2) choices.Add(Box.New().FlexGrow(1));
+        choices.Add(IconButton(theme, full ? words.ExitFullScreen : words.FullScreen, "video-fullscreen",
             Phosphor.Draw(full ? "arrows-in" : "arrows-out", 16f, theme.Foreground),
             () => FullscreenRequested?.Invoke()));
+
+        HearFocus(timeline);
+        if (!ReferenceEquals(items, timeline)) HearFocus(items);
+        if (!ReferenceEquals(choices, items)) HearFocus(choices);
 
         if (!narrow)
         {
@@ -1030,12 +1153,42 @@ public sealed class VideoPlayer : Component
         bar.Children(
             Flex.Row(gap: 6).Height(row).AlignItems(AlignItems.Center).Children(timeline.ToArray()),
             Flex.Row(gap: 4).Height(row).AlignItems(AlignItems.Center).Children(items.ToArray()));
+        if (rows > 2)
+            bar.AddChild(Flex.Row(gap: 4).Height(row).AlignItems(AlignItems.Center).Children(choices.ToArray()));
         return bar;
     }
 
-    /// <summary>The bar's height: two rows when narrow, each a one-row bar's less its padding.</summary>
-    private static float BarHeight(VideoPlayerTheme theme, bool narrow) =>
-        narrow ? theme.BarHeight * 2f - 12f : theme.BarHeight;
+    /// <summary>Has the bar know when one of <paramref name="controls"/> gets or loses the focus.</summary>
+    private void HearFocus(List<Element> controls)
+    {
+        foreach (var control in controls)
+        {
+            if (!control.IsFocusable) continue;
+            control.On(_focusInBar);
+            control.On(_blurInBar);
+        }
+    }
+
+    /// <summary>The bar's height: one row's, and one more for each row after it, less the padding
+    /// they share.</summary>
+    private static float BarHeight(VideoPlayerTheme theme, int rows) =>
+        theme.BarHeight + (rows - 1) * (theme.BarHeight - 12f);
+
+    /// <summary>
+    /// How much of the player's foot its controls take, in layout units: one row in a wide player, two
+    /// in one narrower than 560 or on a D-pad, three under 350. What an app lays over the picture keeps
+    /// clear of them by it. Read in a build, the build runs again when it changes.
+    /// </summary>
+    public float ControlsHeight => BarHeight(_theme.Value, _rows.Value);
+
+    /// <summary>
+    /// Whether the strip that moves the subtitles or the sound in time is open over the bar. It takes up
+    /// to 86 layout units more than <see cref="ControlsHeight"/> in a low player, and up to 172 in one
+    /// with 230 or more over its bar. An app that lays a title over the head of the picture can put it
+    /// away meanwhile where the window has no room for both. Read in a build, the build runs again when
+    /// it changes.
+    /// </summary>
+    public bool IsTimingOpen => _timing.Value != Timing.None;
 
     private static ContextMenuItem TrackItem(string title, int? id, int? selected, Action<int?> select) => new()
     {
@@ -1045,7 +1198,7 @@ public sealed class VideoPlayer : Component
     };
 
     // Invariant: a menu reading "0,5×" in one locale and "0.5×" in another is noise, not localisation.
-    private static string RateLabel(double rate) => rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "×";
+    private static string RateLabel(double rate) => rate.ToString("0.##") + "×";
 
     // ──── Keys ────
 
@@ -1138,6 +1291,17 @@ public sealed class VideoPlayer : Component
             // Its Reset button's arrows seek nothing: the strip is being worked.
             if (FocusIn(_timingStrip.Current) && e.Key is KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right)
                 return;
+        }
+
+        // A bar that hides stays for the keys (FadeOut), so they need a way out of it: Escape gives the focus
+        // back to the picture, before an app's Escape leaves the film, as Back does on a D-pad.
+        if (e.Key == KeyCode.Escape && bare && AutoHideControls && !_pointerLast && FocusInBar())
+        {
+            _root.Current?.Focus();
+            Reveal();
+            e.Handled = true;
+            e.StopPropagation = true;
+            return;
         }
 
         var player = Player;

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using HultUI.Core.Events;
 using static HultUI.Platform.SDL3.VulkanSwapchainChoice;
 
 namespace HultUI.Platform.SDL3;
@@ -120,7 +121,10 @@ internal static unsafe class WindowsSizeMoveWatch
         {
             // Ours alone: nothing below needs to see it.
             try { (GCHandle.FromIntPtr((nint)data).Target as Watch)?.LiveFrame?.Invoke(); }
-            catch (Exception ex) { Console.Error.WriteLine($"[HultUI] live frame failed: {ex}"); }
+            catch (Exception ex)
+            {
+                UnhandledExceptions.ReportOnly(ex, UnhandledExceptionSource.LiveResize, "live frame");
+            }
             return 0;
         }
         if (message is not (WM_SYSCOMMAND or WM_ENTERSIZEMOVE or WM_EXITSIZEMOVE or WM_NCDESTROY)

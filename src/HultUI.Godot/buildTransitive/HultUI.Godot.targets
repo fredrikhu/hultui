@@ -1,0 +1,19 @@
+<Project>
+
+  <!-- SkiaSharp and HarfBuzzSharp bring the debug symbols of their native Windows libraries: 125 MB in an exported
+       game. They are taken out where the SDK resolves the packages, so the list of files the game is started with
+       (.deps.json) does not name them either. For a crash inside Skia, keep them: HultUIKeepNativeSymbols=true. -->
+  <Target Name="HultUILeaveOutNativeSymbols" AfterTargets="ResolvePackageAssets"
+          Condition="'$(HultUIKeepNativeSymbols)' != 'true'">
+    <ItemGroup>
+      <_HultUINative Include="@(NativeCopyLocalItems);@(RuntimeTargetsCopyLocalItems)"
+          Condition="'%(Extension)' == '.pdb' and
+                     ($([System.String]::Copy('%(NuGetPackageId)').StartsWith('SkiaSharp.')) or
+                      $([System.String]::Copy('%(NuGetPackageId)').StartsWith('HarfBuzzSharp.')))" />
+      <NativeCopyLocalItems Remove="@(_HultUINative)" />
+      <RuntimeTargetsCopyLocalItems Remove="@(_HultUINative)" />
+      <_HultUINative Remove="@(_HultUINative)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

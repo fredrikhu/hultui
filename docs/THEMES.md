@@ -25,6 +25,36 @@ The published schemes are terminal and editor palettes: sixteen flat colours, no
 ramps are generated, which is why a scheme reads as itself here without matching any
 particular editor's rendering of it pixel for pixel.
 
+## A scheme as the app's theme
+
+```csharp
+app.Theme = ThemeCatalog.Nord.ToTheme();
+SyntaxHighlighter.SetTheme(ThemeCatalog.Nord.SyntaxTheme, ThemeCatalog.Nord.Bg);   // an app that colours code
+```
+
+`ToTheme()` gives the `Theme` the framework's controls draw with, and every scheme in the catalogue
+meets WCAG 2.2 AA with it. A seed is drawn as published where it has the contrast its place needs,
+and is moved toward black or white where it has not. In the catalogue the ground, the surface, the
+text, the accent as a fill and the red are never moved. These are:
+
+| `Theme` | From | Moved for |
+|---|---|---|
+| `Secondary` | `Neutral` | 4.5 to 1, as it is text here. Nine of the 11 have it fainter |
+| `LinkColor`, `ErrorColor` | `Accent`, `Red` | 4.5 to 1 as text; the theme works them out |
+| `FocusRing` | `Accent` | 3 to 1. Gruvbox Light and both Solarized need it |
+| `ToastTheme.Success`, `Warning` | `Green`, `Amber` | 3 to 1 on the surface |
+
+`SurfaceVariant`, the fill under the pointer, is the surface with 5 % of the text colour in it, not a
+step of the neutral ramp: `Neutral800` sits near the ground, and in a light scheme it cannot be seen
+there. `Border` is the surface with 16 % of the text.
+
+In Solarized Dark the quieter text is as light as the body text: the scheme's body text has only just
+4.5 to 1 on a hovered row, so nothing fainter can have it.
+
+Lay the app's own control themes over it as over a built-in one (`.With(new ButtonTheme { … })`). A
+`NamedTheme` of the app's own gets the same treatment, so its seeds need no checking first. Each call
+makes a new theme: call it when the scheme is chosen, not in a build.
+
 ## Ramp numbering is relative to the background
 
 This is the part that is easy to get wrong.
@@ -48,7 +78,10 @@ The neutral ramp's last two steps are pulled toward the theme's own ground
 hair off the background the app actually paints, and a generic hue at 20% lightness lands
 somewhere else entirely on a ground of `#1d2021`.
 
-## How an app adopts it
+## How an app with a design of its own adopts it
+
+`ToTheme()` is enough for an app that takes the framework's look. Junction and Vesper have a design
+system, with more colours than a `Theme` has, and do it like this.
 
 Each app keeps a colour register — `Junction.Theme.Nocturne`, `VesperCommander.Theme.Nocturne`
 — that every view reads. It is a facade over a `Palette` resolved for the active theme.
@@ -76,7 +109,8 @@ theme. Three things must follow it, and none of them happen inside:
    re-applies it every style pass.
 3. **Drop cached syntax spans.** A span is a plain colour once handed out; nothing about it
    says which theme produced it, so every tokenized diff, preview and viewer keeps the old
-   palette until it is re-tokenized.
+   palette until it is re-tokenized. Two schemes with one `SyntaxTheme` need it too: their
+   comments are fitted to different grounds.
 
 Then rebuild.
 
@@ -84,22 +118,94 @@ Then rebuild.
 
 `Application.DesktopColorScheme` is the desktop's preference — `Light`, `Dark` or
 `NoPreference` — read through SDL (on Linux the XDG desktop portal's
-`org.freedesktop.appearance` `color-scheme`, on Windows and macOS the system's app mode), and
+`org.freedesktop.appearance` `color-scheme`, on Windows the system's app mode), and
 `Application.DesktopSettingsChanged` is raised on the UI thread when it changes. Read it before the
 first frame, so the app starts in the right theme, and follow the event:
 
 ```csharp
-void FollowDesktop() => app.Theme = app.DesktopColorScheme == ColorScheme.Dark ? Theme.Dark : Theme.Light;
+void FollowDesktop() => app.Theme = Theme.For(app.DesktopColorScheme, app.DesktopContrast);
 FollowDesktop();
 app.DesktopSettingsChanged += FollowDesktop;
 ```
 
 HultUI reports the preference and never changes `Application.Theme` itself; NoPreference means the
-desktop says nothing (no portal, no session bus). On Linux SDL hears of a change only while it pumps
-events, and an idle loop waits on the display connection alone, so an idle app is told with its
-window's next event — the pointer over it, focus coming back, a key — rather than at the moment the
-desktop changed. An app with its own palettes does the three steps
+desktop says nothing (no portal, no session bus). An app with its own palettes does the three steps
 of "Switching at runtime" in the handler.
+
+## Following the desktop's contrast setting
+
+`Application.DesktopContrast` says whether the user asked the desktop for more contrast (`IsHigh`),
+and on Windows with which colours (`Colors`). `Theme.For(scheme, contrast)` gives the theme for both
+answers:
+
+| The desktop says | `Theme.For` gives |
+|---|---|
+| the usual contrast | `Theme.Light` or `Theme.Dark` |
+| more contrast, and no colours (GNOME, Android 14 and later) | `Theme.HighContrastLight` or `Theme.HighContrastDark` |
+| a Windows contrast theme | a theme made from the user's own colours, whatever the scheme |
+
+- **The two high-contrast themes** have 7 to 1 for text on every ground (WCAG's AAA), and draw every
+  outline and divider in full.
+- **A Windows contrast theme** is colours the user chose, and often made. The theme uses them for what
+  Windows' settings page says they are for: background, text, hyperlinks, selected text, button text.
+  Two more follow from them. What the pointer is over is a mix of the background and the text. The focus
+  ring is the selection's colour, moved until it stands out from the background. It has no red: a
+  dangerous button has the selection's colours, and an error's text has the text's.
+- **An app with a scheme of its own** uses it at the usual contrast only:
+
+  ```csharp
+  app.Theme = app.DesktopContrast.IsHigh
+      ? Theme.For(app.DesktopColorScheme, app.DesktopContrast)
+      : ThemeCatalog.Nord.ToTheme();
+  ```
+
+- **Colours an app draws itself** come from `app.Theme` too, or they stay as they were. A user who
+  asked for more contrast needs them most.
+
+Where it is read: Windows' contrast theme; on Linux the settings portal's `contrast`, or GNOME's
+`high-contrast`, which comes through the same portal; on Android 14 and later the contrast setting, where
+anything above the standard counts. High-contrast text on older Androids is not read.
+
+## The desktop's text size
+
+A user who asked the desktop for larger text gets it in every HultUI app, with nothing for the app to do. It
+is "Text size" on Windows, the font size on Android, and "Large text" or the scaling factor on GNOME.
+`Application.DesktopTextScale` says what they asked for: 1 is the usual, 1.5 half as large again.
+
+**Everything grows, not the text alone:** rows, buttons, icons and spacing keep their proportions, so no text
+is cut by a row of a fixed height. It is the zoom of `Window.UserScale`, in a factor of its own.
+
+- **A window opens larger**, with as much in it as the app asked for, up to the size of its screen. One that
+  is placed (`Window.Placement`) keeps the size it was saved with.
+- **An open window keeps its size** when the setting changes, and has less room inside: 800 × 600 becomes
+  400 × 300 units at 200 %. `Window.Resized` is raised, as when the user drags its edge.
+- **`Window.SetMinimumSize` grows with the text**, and never past the screen. An open window smaller than its
+  new minimum grows to it.
+- **The app's own zoom is multiplied.** `Window.UserScale` holds what the app set, and never changes with the
+  desktop. The two together stay between 0.5 and 3.
+
+**Look at your app at 200 %.** On a 1080p screen that leaves about 960 × 520 units, on a phone 200 wide. A
+headless test opens it like that ([HEADLESS.md](HEADLESS.md)):
+
+```csharp
+using var session = HeadlessSession.Create(1200, 800, options: new HeadlessOptions
+{
+    TextScale = 2f,
+    Monitors = HeadlessMonitors.Row((1920, 1080)),
+});
+```
+
+**An app can say no**, for example until its layout can take it:
+
+```csharp
+app.FollowsDesktopTextScale = false;
+```
+
+Set it before the first frame, or the windows open at one size and draw at another. `DesktopTextScale` still
+says what the user asked for.
+
+**On X11 the factor stays 1:** GNOME puts the text size into the display's scale there, for all apps, so a
+window already has it. **A WinForms host** keeps its control's size, and what is in the control grows.
 
 ## Colouring code and diffs
 
@@ -109,6 +215,13 @@ views that draw a row per line, and `SpansForText(path, text)` one list for a `T
 `TextArea` that holds the whole text. The file's extension picks the grammar, and
 `CanHighlight(path)` says up front whether one exists. Tokenize on a worker: the first call
 loads the grammars, and a large file takes the low hundreds of milliseconds.
+
+Code themes set comments back from the code, and each was made for its own ground: on the ground of
+nine of the 11 schemes, comments had less than 4.5 to 1 (Nord and Everforest 2.1, Solarized Light 2.5). So
+`SetTheme(name, background)` takes the ground the code is drawn on, and a comment too faint there is
+moved toward black or white until it has 4.5 to 1. The other colours stay the theme's, also those
+under 4.5 to 1 (Solarized Light's strings and keywords have about 3), and on a diff's tinted rows a comment has
+3 to 4.5 to 1. `SetTheme(name)` alone changes nothing.
 
 A diff shows a few lines of two versions of a file, and `TokenizeDiff` colours only those. A
 line's colour depends on the lines above it (a block comment opened 900 lines up), so each
@@ -160,6 +273,44 @@ app.Theme = Theme.Dark
     .With(new DropdownTheme { BorderWidth = 1.5f });
 ```
 
+### Colours the theme works out
+
+`Theme.Light` and `Theme.Dark` meet WCAG 2.2 AA: 4.5 to 1 between text and what it stands on, 3 to 1
+for what tells a control from the page. An app that sets a palette of its own (`new Theme { Primary =
+…, Background = … }`) gets the same for the colours below, which are worked out from the palette
+unless it sets them. A colour the app sets is drawn as it is, whatever its contrast.
+
+| `Theme` | For | When not set |
+|---|---|---|
+| `ControlBorder` | the outline of a text field, dropdown, check box, radio button or secondary button; the unfilled part of a slider or progress bar; and a scrollbar's thumb, moved on until it has 3 to 1 on its track too | `Border`, moved toward `Secondary` until it has 3 to 1 on `Background`, `Surface` and `SurfaceVariant` |
+| `LinkColor` | text that acts: links, ghost buttons, the active tab and its line | `Primary`, moved toward black or white until it has 4.5 to 1 there |
+| `ErrorColor` | text that says what is wrong, a menu's destructive item | `Danger`, likewise |
+| `FocusRing` | the ring on the row of a menu, list or palette the keyboard is on | blue, with 3 to 1 there |
+| `PrimaryText`, `SecondaryText`, `DangerText` | text on those three fills | white, or black where white has less than 4.5 to 1 and black has more |
+
+`Border` is a hairline that decorates: dividers, the edges of cards and popups. It is faint on
+purpose, so use `ControlBorder` for the outline of a control of your own that nothing else marks
+as one. `Primary` and `Danger` are fills: use `LinkColor` and `ErrorColor` for text.
+
+**Fills under text** are worked out too. Selected text lies on `Primary`, see-through; a button with
+no fill is washed with its label's colour under the pointer; the command palette's chosen row has a
+faint `Primary`. On a palette with little contrast such a fill takes the text under 4.5 to 1, and is
+then made darker (lighter on a light theme) until the text reads. A selection turns solid as well, so
+that it is still seen. `Theme.Light` needs it for the palette's row, and `Theme.Dark` nowhere. A fill the
+app sets, such as `TextInputTheme.SelectionColor`, stays as it is.
+
+Menus take the palette too (`ContextMenuTheme.CreateDefault`), and so do tooltips on a dark theme;
+on a light one a tooltip stays a dark bubble.
+
+`ColorContrast` holds the arithmetic, for a control or a palette of your own: `Ratio(color,
+background)`, `TextOn(background)`, and `Readable(color, ratio, backgrounds…)`, which is how the
+colours above are moved. It costs a few powers a call: work a colour out once for a theme (in your
+extension's `CreateDefault`), not in `ApplyTheme`, which runs in every style pass.
+`ThemeContrastTests` holds the pairs that must pass. A colour added to `Theme` or to one of its
+control themes fails it until the table says what the colour has to be told from, or why nothing.
+
+### Borders
+
 Where a colour is nullable, null means "the palette's answer", so an override of one
 knob keeps the rest. A border is the most common thing to want, and every control that
 draws one exposes it:
@@ -168,13 +319,13 @@ draws one exposes it:
 |---|---|---|---|
 | `ButtonTheme` | per variant `ButtonStyle`: `Border`, `HoverBorder` | `BorderWidth` (all variants; a `ButtonStyle` may override) | see [ButtonElement](ELEMENTS.md#18-buttonelement) |
 | `TextInputTheme` | `BorderColor`, `FocusBorderColor`, `UnderlineColor` | `BorderWidth`, `UnderlineThickness` | shared by `TextArea`; a per-field `TextInputStyle` layers over it, see [TextInputElement](ELEMENTS.md#3-textinputelement) |
-| `DropdownTheme` | `BorderColor` | `BorderWidth`, `FocusBorderWidth` | also the box of `DatePicker`, `TimePicker`, `NumericUpDown`; a per-field `DropdownStyle` layers over it, see [NumericUpDownElement](ELEMENTS.md#12-numericupdownelement) |
+| `DropdownTheme` | `BorderColor` | `BorderWidth`, `FocusBorderWidth` | also the box of `DatePicker`, `TimePicker`, `NumericUpDown`, `ColorPicker`; a per-field `DropdownStyle` layers over it, see [NumericUpDownElement](ELEMENTS.md#12-numericupdownelement) |
 | `CheckboxTheme`, `RadioButtonTheme` | `BorderColor` | `BorderWidth` (null keeps the element's 2px) | |
 | `ToggleSwitchTheme` | `OffBorder` | `OffBorderWidth` | the off state is outlined, the on state filled |
 | `SliderTheme` | `ThumbBorderColor` | `ThumbBorderWidth` | |
-| `ContextMenuTheme` | `BorderColor` | `BorderWidth` | the open list of a dropdown too |
+| `ContextMenuTheme` | `BorderColor` | `BorderWidth` | the open list of a dropdown too; `FocusRingColor` and `FocusRingWidth` are the ring on the keyboard's row |
 | `CalendarTheme` | `BorderColor` | `BorderWidth` | the open calendar of a date picker |
-| `ToastTheme` | `Border` | `BorderWidth` | |
+| `ToastTheme` | `Border` | `BorderWidth` | `Success`, `Warning` and `Error` colour the bar and the mark |
 | `TooltipTheme` | `BorderColor` (null: none) | `BorderWidth` | |
 
 `ProgressBarTheme`, `SpinnerTheme` and `SplitterTheme` draw no border. `FocusVisualTheme`

@@ -2,7 +2,8 @@
 
 Every `src/` project packs; nothing else does (the root `Directory.Build.props`
 turns packing off repo-wide, `src/Directory.Build.props` turns it back on with the
-shared metadata). One version for the whole family, set once as `VersionPrefix` /
+shared metadata). A new package can be held back until it is ready with
+`<IsPackable>false</IsPackable>` in its project file; none is now. One version for the whole family, set once as `VersionPrefix` /
 `VersionSuffix` in the root props — currently `0.1.0-preview` — for a local pack; a release
 takes its version from its tag ([Publishing](#publishing)). Project-to-project
 references become exact-version package dependencies automatically.
@@ -11,10 +12,10 @@ references become exact-version package dependencies automatically.
 dotnet pack HultUI.slnx -c Release -o artifacts/packages
 ```
 
-packs the 25 framework packages in the solution, plus symbol packages (snupkg). The framework
-is 26: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
+packs the 28 framework packages in the solution, plus symbol packages (snupkg). The framework
+is 29: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
 workload, and the solution packs `HultUI.Platform.Accessibility.Android` without its Android
-layer for the same reason. A release packs all 26 from `nuget.yml`, with the workload and
+layer for the same reason. A release packs all 29 from `nuget.yml`, with the workload and
 `-p:HultUIAndroid=true`. The two natives packages are not framework packages: each has its own
 workflow and version.
 
@@ -33,6 +34,7 @@ natives packages carry their own. Every package carries `src/icon.png`, the Hult
 | `HultUI.Platform.Accessibility.Windows` / `.Linux` / `.Android` | UIA, AT-SPI and TalkBack bridges. The Android one is platform-neutral (net11.0) plus a net11.0-android layer, which a pack includes only with `-p:HultUIAndroid=true`. |
 | `HultUI.Platform.Android` | HultUI on Android 10 and later: `HultUIActivity`, the activity an app derives from, and the platform's services (Keystore secrets, runtime permissions, Back, TalkBack). `net11.0-android` only; needs the Android workload to build (`docs/ANDROID.md`). |
 | `HultUI.WinForms` | The WinForms host: mount a HultUI tree as a `System.Windows.Forms.Control`. The only `net11.0-windows` package, and the only one not in the cross-platform solution filter. |
+| `HultUI.Godot` | The Godot host: a HultUI tree as a Godot control ([GODOT.md](GODOT.md)). Its drawing on the graphics card is not tested on AMD, and its description and README say so. Brings `GodotSharp`, whose version is the oldest Godot a game can use. Its `buildTransitive` targets leave SkiaSharp's 125 MB of debug symbols out of the game. First published with 0.1.0-preview.3. |
 | `HultUI.Headless` | Headless testing host — consumers test their apps with it. |
 | `HultUI.Media` | Video playback without a decoder: the backend contract, the reactive `MediaPlayer`, `VideoElement`, `VideoPlayer`, and a fake backend for tests. A decoder is a separate package. |
 | `HultUI.Media.Mpv` | The libmpv backend. Bindings and `MpvBackend` only; the native library is the consumer's, per its README. |
@@ -41,11 +43,13 @@ natives packages carry their own. Every package carries `src/icon.png`, the Hult
 | `HultUI.WebView.WebView2` | The Windows engine: Edge WebView2 in visual hosting, captured into the page's frames. Hand-written COM, NativeAOT-clean. Brings `WebView2Loader.dll` (Microsoft's package, native assets only); the WebView2 Runtime is the user's (Windows 11 ships it). |
 | `HultUI.WebView.Cef` | The Linux engine: CEF rendered off-screen through its C API, with hand-written P/Invoke. CEF itself is the system's or `HultUI.WebView.Cef.Natives` (one package per RID, not in the solution, like the mpv natives). |
 | `HultUI.Terminal` | A terminal emulator as an element, with no natives: `TerminalController` (the emulator, the connection and the reader and writer threads between them, signals for the title, state and scrollback), `TerminalElement`, `StreamConnection` over any two streams, and a fake connection for tests. Brings `HultUI.Terminal.XTermNet`. A local shell needs a pseudoconsole: `HultUI.Terminal.Pty` (`docs/design/TERMINAL.md`). |
-| `HultUI.Terminal.Pty` | A local program under a pseudoterminal as a terminal connection: `PtyConnection` and `PtyLaunch` (the program found on `PATH`, the default shell). ConPTY on Windows, forkpty on Linux and macOS, through Porta.Pty (MIT), which brings Microsoft's out-of-band ConPTY (`conpty.dll` and both `OpenConsole.exe` hosts, which an x64 app on ARM64 needs) and its fork/exec shims. NativeAOT-compatible. |
+| `HultUI.Terminal.Pty` | A local program under a pseudoterminal as a terminal connection: `PtyConnection` and `PtyLaunch` (the program found on `PATH`, the default shell). ConPTY on Windows, forkpty on Linux, through Porta.Pty (MIT), which brings Microsoft's out-of-band ConPTY (`conpty.dll` and both `OpenConsole.exe` hosts, which an x64 app on ARM64 needs) and its fork/exec shims. NativeAOT-compatible. |
 | `HultUI.Terminal.Ssh` | A shell on another machine over SSH, as a terminal connection, through SSH.NET (MIT) and SshNet.Agent: host keys checked against OpenSSH's `known_hosts`, password, key file, agent and keyboard-interactive sign-in. SSH.NET is pinned to an exact version, because the remote exit code is read from one of its internals. |
 | `HultUI.RichText.Markdown` | Markdown (CommonMark plus GitLab's strikethrough and task lists) to and from HultUI's `RichDocument`, through Markdig. |
 | `HultUI.Terminal.XTermNet` | The terminal emulator engine behind `HultUI.Terminal`: XTerm.NET (MIT) built from `external/XTerm.NET`, upstream at a pinned commit plus HultUI's patches (`docs/design/TERMINAL.md`). Its own assembly name, so it never collides with the stock `XTerm.NET.dll`; carries upstream's licence under `licenses/XTerm.NET/`. |
-| `HultUI.Icons`, `HultUI.Icons.Files`, `HultUI.Syntax`, `HultUI.Themes` | Satellite libraries. `HultUI.Icons` (the Phosphor set) brings no `HultUI.Syntax`; `HultUI.Icons.Files` (file-type glyphs) does, with TextMateSharp and Onigwrap (`docs/ICONS.md`). |
+| `HultUI.Charts` | Bar, line, scatter, histogram, flame graph and sparkline charts, as elements built in `Build()` over the app's own rows (`docs/CHARTS.md`). Depends on `HultUI.Core` alone. NativeAOT-clean. First published with 0.1.0-preview.2. |
+| `HultUI.Diagrams` | Nodes in nested frames with routed edges, on a surface that pans, zooms, collapses and drills down (`docs/DIAGRAMS.md`). Brings `Msagl` 1.2.1 (MIT, netstandard2.0, no dependencies of its own) for placement inside a frame and for edge routing. NativeAOT-clean. First published with 0.1.0-preview.2. |
+| `HultUI.Icons`, `HultUI.Icons.Files`, `HultUI.Syntax`, `HultUI.Themes` | Satellite libraries. `HultUI.Icons` (the Phosphor set) brings no `HultUI.Syntax`; `HultUI.Icons.Files` (file-type glyphs) does, with TextMateSharp and GregsEx, its regex engine (`docs/ICONS.md`). |
 | `HultUI.SourceGenerators` | The generator/analyzers standalone, for Core-only projects. Development dependency; no lib output, no symbols package. |
 
 ## Verifying a pack
@@ -56,8 +60,16 @@ pointing at `artifacts/packages`, referencing `HultUI` + `HultUI.Headless`, usin
 rendered text. That exercises restore, the embedded analyzer, and the runtime in
 one page of code. (First verified 2026-08-16.)
 
+`HultUI.Godot` needs a game for that. `scripts/godot/try_package.py` packs it, and in `artifacts/godot`, which takes nothing but
+the package from the repository's projects, it runs the tests inside Godot, builds and plays the
+sample game, and looks at what an export takes along ([CI.md](CI.md#the-godot-job)).
+
+```bash
+python scripts/godot/try_package.py --godot <Godot 4.8, .NET edition>
+```
+
 What a pack must contain is checked by `scripts/check_packages.py <folder> <version>`, which
-`nuget.yml` runs on every pack: each framework package there exactly once, at that version, with
+`nuget.yml` runs on every pack: each framework package (not one held back) there exactly once, at that version, with
 its licence, its README and the commit it was built from, and the two things a pack can quietly
 lack, the Android builds and `hultui-cef-helper` for both Linux RIDs. On Windows the helpers
 fail the check, since they are built on Linux.
@@ -141,7 +153,7 @@ sources by local path in the symbol files, and only CI's packs are checked and a
 
 | Tag | Workflow | Publishes |
 |---|---|---|
-| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 26 framework packages at `X.Y.Z[-pre]` |
+| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 29 framework packages at `X.Y.Z[-pre]` |
 | `mpv-natives-vX.Y.Z[-pre]` | `mpv-natives.yml`, its `nuget` job | `HultUI.Media.Mpv.Natives` |
 | `cef-natives-vX.Y.Z[-pre]` | `cef-natives.yml`, its `nuget` job | `HultUI.WebView.Cef.Natives.linux-x64` and `.linux-arm64` |
 
@@ -188,6 +200,9 @@ On GitHub (Settings of `fredrikhu/hultui`):
    secret: it is public on every package page anyway.
 
 ### A release
+
+The tagged commit needs a green full test run on `main`. `docs/CI.md`, Releases, says how that is
+checked and how to override it.
 
 1. Check that the commit to release is on `main` and green. The pack job refuses a tag on a
    commit that is not on `main`.

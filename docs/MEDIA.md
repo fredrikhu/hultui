@@ -66,12 +66,16 @@ that comes or goes builds the player. A hover built the player on every frame th
 moved (about 42 KB a frame, headless) until plan 17's round 4; it now costs about 2 KB a
 frame, most of it the pointer events themselves.
 
-Keep only the sheets the preview asked for last, and let go of them when playback stops or
+Keep only the sheets the preview asked for last, and let go of them when the bar hides
+(`ControlsVisible` goes false: no card shows without the bar), when playback stops and when
 the item changes. A sheet is large decoded (a 149-minute film on Jellyfin's defaults is nine
 sheets of 3,200 × 1,440, 17.6 MB each), so a cache bounded by count is no bound on memory:
 until plan 17's round 21 Aperture kept every sheet a scrub touched, 158 MB, for the rest of
-the session. Keep at least two: while the newest sheet downloads, the card still draws the
-one before. Aperture's `KeepSheet` and `DropSheets` (ApertureApp.Preview.cs) do this.
+the session, and until round 22 the last two for the rest of the film, 37 to 50 MB of video
+memory in a Vulkan window. Keep at least two: while the newest sheet downloads, the card
+still draws the one before. `ControlsVisible` reads signals, so an `Effect` that reads it
+runs as the bar shows and hides. Aperture's `KeepSheet`, `DropSheets` and
+`DropSheetsWithTheBar` (ApertureApp.Preview.cs) do this.
 
 **A still that arrives later.** A provider that answers from a cache has no answer at first
 for a point it has not made or fetched yet. When that still arrives, call
@@ -83,19 +87,36 @@ app's build does not rebuild. Reel did that for each of a file's 120 stills (2 K
 with a screen reader, headless), and a pointer resting on the scrubber still saw a new still
 only when it next moved; Aperture's sprite sheets had the same gap.
 
+**Stills for a file on disk.** Nothing has made a sheet for a local file, so `ScrubPreviewCache`
+makes up to 120 stills in the background and answers `PreviewFrame` from them; Reel's
+(ReelApp.Preview.cs) is the example. With `MpvFrameSource` a second, silent mpv seeks the file
+and hands each frame over as pixels, shrunk by mpv to `StillWidth` pixels wide. Set that to the
+card's width times the window's display scale (`PreviewWidth` × `Window.DisplayScale`), so a
+still is drawn pixel for pixel: 176 on a display at 100 %, where a 16:9 still is about 70 KB and
+a full set of 120 is 8 MB. Unset it is 352, twice the card's 176 points, sharp up to 200 %: about
+280 KB a still and 33 MB a set. A 4K frame at its own size is 33 MB alone. A move to a display at
+another scale arrives as `Window.Resized`; set the width again there, as Reel does. The stills
+made from then on use the new width; when it is wider, the ones made so far are made again, each
+shown until its replacement lands, and when it is narrower they stay. The decode the cache takes
+is then never called; it is for a source of your own that returns encoded images, and it should
+scale them to `StillWidth`. Until plan 17's round 22 mpv wrote each still to a PNG, which the
+trimmed libmpv builds cannot do (they have no image encoders), so Reel never showed one.
+
 **Chapters on the scrubber.** `VideoPlayer.ChapterMarks` is the list of positions where
 chapters start; the player cuts the scrubber into one piece per chapter and leaves it alone
 when the list is empty. It knows nothing else about chapters — the app hands over the marks
 it has, and converts them once per change rather than once per frame.
 
-**Naming a track.** A backend builds `MediaTrack.Title` through
-`MediaTrack.Describe(title, language, id)`: the language name leads and the file's own
+**Naming a track.** A backend makes its tracks with `MediaTrack.FromMedia(id, title, language)`:
+the language name leads and the file's own
 title follows — "English · Stereo", "Japanese · Stereo". Either half alone is enough,
 and a file that says nothing leaves "Track 3". Do not name a track by its embedded title
 alone: a dubbed release is routinely muxed with the same title on every audio track, so
 the menu ends up offering the same word twice and the one field that tells them apart is
 the one that got dropped. `MediaTrack.LanguageName` maps the ISO 639 code, including the
 639-2/B forms Matroska tends to carry (`ger`, `fre`) which the runtime does not know.
+`Title` is English in every language, so an app can remember a track by it; show
+`DisplayTitle`, which has the language's name in the app's [language](LOCALIZATION.md).
 
 `MediaSource.FromFile(path)`, `FromUri(Uri)`, `FromUri(string)`, `FromStream(stream,
 displayName)`. The string form keeps its `Url` verbatim even when .NET cannot parse it
@@ -222,11 +243,12 @@ video path.**
 ## `VideoPlayer`
 
 The overlay: a transport bar (play, back/forward by `JumpStep`, scrubber, volume, rate
-menu, full-screen button) that appears on pointer movement and fades out.
+menu, full-screen button) that appears on pointer movement, a key, or the focus coming to one of its
+controls, and fades out.
 
 | Member | Default | Meaning |
 |---|---|---|
-| `AutoHideControls`, `AutoHideDelay` | `true`, 2.5 s | the bar hides while playing and the pointer is still |
+| `AutoHideControls`, `AutoHideDelay` | `true`, 2.5 s | the bar hides while playing and the pointer is still, unless the keyboard has one of its controls |
 | `FadeDuration` | 300 ms | fade-out; fade-in is half of it |
 | `SeekStep` | 5 s | Left / Right |
 | `JumpStep` | 10 s | J / L and the two buttons; signal-backed |
@@ -240,6 +262,12 @@ menu, full-screen button) that appears on pointer movement and fades out.
 Keys: Space, K, Enter on the picture or the media play/pause key play/pause (media play and pause
 each do theirs), Left/Right and J/L seek, fast-forward and rewind as J/L, Up/Down volume, M mute, F
 full screen, Home/End, 0–9 jump to that tenth. Media stop, next and previous are the app's to bind.
+
+**Tab goes through the bar**, hidden or not: the focus shows it, and it stays while a control in it has the focus
+from the keyboard or a screen reader. Escape there gives the focus back to the picture and goes no further, and
+the bar goes after its delay; the next Escape is the app's. After a click in the bar nothing stays: it goes as the
+pointer rests, the focus goes to the picture with it, and Escape is the app's at once.
+
 On a D-pad (`Window.ArrowKeysMoveFocus`) Up/Down from the picture go into the bar instead, the arrows
 walk its buttons, and Back with the controls on screen puts them away (paused too) and gives the
 picture the focus; only with them away does Back go on to the app (`docs/design/TV-VIDEO.md` §2b). Enter or Space

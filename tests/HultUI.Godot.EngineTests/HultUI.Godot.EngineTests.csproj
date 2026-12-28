@@ -1,0 +1,38 @@
+<Project Sdk="Godot.NET.Sdk/4.8.0">
+
+  <!-- The tests of HultUI.Godot that need the engine: a game that runs them and quits (run.py). Not in HultUI.slnx:
+       building it says nothing without a Godot to run it. -->
+  <PropertyGroup>
+    <!-- Written out, not as $(HultUITargetFramework): the editor rewrites a value it cannot read to net10.0. -->
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HultUI.Godot.EngineTests</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- The package itself, when its version is given (scripts/godot/try_package.py): in CI. -->
+  <ItemGroup Condition="'$(HultUIVersion)' != ''">
+    <PackageReference Include="HultUI.Godot" Version="$(HultUIVersion)" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(HultUIVersion)' == ''">
+    <!-- The Release build, as a game gets it from NuGet. Every project by name: one that only came along through
+         another would be built as Debug. -->
+    <HultUIProject Include="HultUI.Godot;HultUI;HultUI.Core;HultUI.Text;HultUI.Rendering.Skia;HultUI.Platform.SDL3" />
+    <HultUIProject Include="HultUI.Platform.Accessibility.Windows;HultUI.Platform.Accessibility.Linux" />
+    <ProjectReference Include="@(HultUIProject->'..\..\src\%(Identity)\%(Identity).csproj')" SetConfiguration="Configuration=Release" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Reads the game as a screen reader does (Reader.cs). -->
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
+    <Compile Include="..\Shared\Direct3DMessages.cs" Link="Shared\Direct3DMessages.cs" />
+    <Compile Include="..\Shared\OpenGLMessages.cs" Link="Shared\OpenGLMessages.cs" />
+    <Compile Include="..\Shared\RandomPage.cs" Link="Shared\RandomPage.cs" />
+  </ItemGroup>
+
+</Project>

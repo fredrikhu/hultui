@@ -1,0 +1,46 @@
+{
+  "about": "One of each control (scripts/orca/Walk), as Orca is heard with it (plan 24, 10): what a reader says of a changed value, a read-only field, and the day the keyboard is on in a calendar (plan 25, step 3.6).",
+  "checks": [
+    {
+      "name": "walk-values",
+      "proves": "a reader says a field that is read-only, and each new value of a dropdown, a number field, a slider, a time field, a check box, a switch and a radio button",
+      "app": "walk",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-read-only", "keys": ["Tab"], "repeatUntil": {"says": "fixed", "max": 20}, "expect": {"says": ["fixed", "read only|read-only"]} },
+        { "name": "tab-dropdown", "keys": ["Tab"], "repeatUntil": {"says": "size", "max": 20}, "expect": {"says": ["size", "medium"]} },
+        { "name": "dropdown-open", "keys": ["Enter"], "waitMs": 2000, "expect": {"says": ["medium"]} },
+        { "name": "dropdown-next", "keys": ["Down"], "expect": {"says": ["large"]} },
+        { "name": "dropdown-choose", "keys": ["Enter"], "waitMs": 2000, "expect": {"says": ["large"]} },
+        { "name": "tab-number", "keys": ["Tab"], "repeatUntil": {"says": "copies", "max": 20}, "expect": {"says": ["copies", "5|five"]} },
+        { "name": "number-up", "keys": ["Up"], "expect": {"says": ["6|six"]} },
+        { "name": "tab-slider", "keys": ["Tab"], "repeatUntil": {"says": "volume", "max": 20}, "expect": {"says": ["volume", "30|thirty"]} },
+        { "name": "slider-right", "keys": ["Right"], "expect": {"says": ["31"]} },
+        { "name": "tab-past-date", "keys": ["Tab"] },
+        { "name": "tab-time", "keys": ["Tab"], "expect": {"says": ["30"]} },
+        { "name": "time-up", "keys": ["Up"], "expect": {"says": ["10"]} },
+        { "name": "tab-check-box", "keys": ["Tab"], "repeatUntil": {"says": "remember", "max": 20}, "expect": {"says": ["remember me", "not checked|unchecked"]} },
+        { "name": "check", "keys": ["Space"], "expect": {"says": ["checked"], "saysNot": ["not checked", "unchecked"]} },
+        { "name": "tab-switch", "keys": ["Tab"], "repeatUntil": {"says": "wireless", "max": 20}, "expect": {"says": ["wireless"]} },
+        { "name": "switch-on", "keys": ["Space"], "expect": {"says": ["checked|on|pressed"], "saysNot": ["not checked", "unchecked"]} },
+        { "name": "tab-radio", "keys": ["Tab"], "repeatUntil": {"says": "hourly", "max": 20}, "expect": {"says": ["hourly"]} },
+        { "name": "choose", "keys": ["Space"], "expect": {"says": ["checked|selected"], "saysNot": ["not checked", "non-selected"]} }
+      ]
+    },
+    {
+      "name": "walk-calendar",
+      "proves": "in an open date field a reader says the day the arrow keys are on, across a month's end too, and the field with its new date once a day is chosen",
+      "app": "walk",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "tab-date-field", "keys": ["Tab"], "repeatUntil": {"says": "from", "max": 20}, "expect": {"says": ["from|december 22"]} },
+        { "name": "open", "keys": ["Enter"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": {"says": ["december 22|22 december"]} },
+        { "name": "a-day-on", "keys": ["Right"], "expect": {"says": ["december 23|23 december"]} },
+        { "name": "a-week-on", "keys": ["Down"], "expect": {"says": ["december 30|30 december"]} },
+        { "name": "a-month-on", "keys": ["PageDown"], "expect": {"says": ["january 30|30 january"]} },
+        { "name": "a-week-back", "keys": ["Up"], "expect": {"says": ["january 23|23 january"]} },
+        { "name": "choose", "keys": ["Enter"], "waitMs": 2500, "expect": {"says": ["january 23|23 january|1 23 2027"]} }
+      ]
+    }
+  ]
+}

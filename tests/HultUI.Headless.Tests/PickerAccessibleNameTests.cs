@@ -143,11 +143,11 @@ public class PickerAccessibleNameTests
         var calendar = MonthCalendar.New(new DateOnly(2026, 9, 15));
         calendar.Culture = Invariant;
         Mount(session, calendar.AccessibleName("Delivery day"));
-        Assert.Equal(("Delivery day", "09/15/2026"), Read(session, AccessibilityRole.Group));
+        Assert.Equal(("Delivery day", "09/15/2026"), Read(session, AccessibilityRole.List));
 
         calendar.SelectedDate = new DateOnly(2026, 9, 20);
         session.PumpFrame();
-        Assert.Equal(("Delivery day", "09/20/2026"), Read(session, AccessibilityRole.Group));
+        Assert.Equal(("Delivery day", "09/20/2026"), Read(session, AccessibilityRole.List));
         Assert.Equal("Delivery day", calendar.AccessibleName);
     }
 
@@ -158,11 +158,11 @@ public class PickerAccessibleNameTests
         var calendar = MonthCalendar.New();
         calendar.Culture = Invariant;
         Mount(session, calendar);
-        Assert.Equal("No date selected", Read(session, AccessibilityRole.Group).Name);
+        Assert.Equal("No date selected", Read(session, AccessibilityRole.List).Name);
 
         calendar.SelectedDate = new DateOnly(2026, 9, 15);
         session.PumpFrame();
-        Assert.Equal("Tuesday, 15 September 2026", Read(session, AccessibilityRole.Group).Name);
+        Assert.Equal("Tuesday, 15 September 2026", Read(session, AccessibilityRole.List).Name);
         Assert.Null(calendar.AccessibleName);
     }
 }

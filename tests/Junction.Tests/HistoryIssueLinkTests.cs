@@ -63,6 +63,22 @@ public class HistoryIssueLinkTests
         });
     }
 
+    /// <summary>The log is one Tab stop, whatever tickets its rows mention: the keyboard has the link in the
+    /// commit's own view (<see cref="CommitMessageTests"/>). A click on a row's leaves the focus with the
+    /// log, whose arrows move on.</summary>
+    [Fact]
+    public void ARowsLinkIsNoTabStop()
+    {
+        Hosted((session, app) =>
+        {
+            var subject = SubjectLabel(session, Linked);
+            subject.LinkActivated = _ => { };
+            Assert.False(subject.IsFocusable);
+            ClickAtOffset(session, subject, Linked, MidOf(subject.Links![0]));
+            Assert.IsType<VirtualListElement<GitCommit>>(session.Window.Window.FocusedElement);
+        });
+    }
+
     /// <summary>And the rest of the subject still behaves like the row it sits in.</summary>
     [Fact]
     public void ClickingElsewhereInTheSubjectStillSelectsTheCommit()

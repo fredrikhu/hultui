@@ -102,11 +102,18 @@ public class ProceduralVideoTests
         Assert.Equal(PlaybackState.Paused, player.State);
     }
 
+    /// <summary>
+    /// The rate is read off the frames' own moments, not counted against the wall clock: a busy
+    /// machine can hold the worker up for most of any half second (100 fps once gave 3 frames in
+    /// one, and 4 fps gave 2). Two frames are never closer than the rate asks, however busy the
+    /// machine, and at 100 fps some pair comes much closer than 4 fps allows, given time.
+    /// </summary>
     [Fact]
     public void TheFrameRate_SetsHowOftenFramesArePublished()
     {
         using var session = HeadlessSession.Create(400, 300);
-        var backend = new ProceduralBackend(new Plasma());
+        var asked = new AskedMoments();
+        var backend = new ProceduralBackend(asked);
         using var player = new MediaPlayer(backend);
         session.Application.SetRoot(Box.New().Children(Video.New(player)));
         player.Open(MediaSource.FromFile("x"));
@@ -118,30 +125,48 @@ public class ProceduralVideoTests
         backend.FrameRate = 0;
         Assert.Equal(ProceduralBackend.MinFrameRate, backend.FrameRate);
 
-        // A worker thread sleeping on a real clock, so no absolute count holds on every machine:
-        // on Windows a sleep rounds up to the 15.6 ms timer tick, so "100" runs at about 64 a
-        // second, 32 frames here; a loaded machine gave 24, and during a whole-solution run 9
-        // (both seen). What is pinned is that the rate takes effect: the fast rate publishes
-        // well over twice what the slow one does, measured in the same run, under the same
-        // load. The ceilings still hold everywhere: nothing publishes faster than asked.
-        long fast = FramesInHalfASecond(session, player, backend, fps: 100);
-        long slow = FramesInHalfASecond(session, player, backend, fps: 4);
-        Assert.InRange(fast, 1, 80);
-        Assert.InRange(slow, 0, 6);
-        Assert.True(fast > 2 * slow, $"100 fps published {fast} frames and 4 fps {slow}");
+        double[] fast = GapsAt(100, frames: 10, until: gaps => gaps.Min() < 0.125);
+        double[] slow = GapsAt(4, frames: 3, until: _ => true);
+
+        // A sleep may end a little early, so 10 ms and 250 ms are not held to the letter.
+        Assert.True(fast.Average() > 0.006, $"100 fps: {Show(fast)}");
+        Assert.True(slow.Min() > 0.2, $"4 fps: {Show(slow)}");
+
+        // Seconds of video between the frames published at this rate.
+        double[] GapsAt(double fps, int frames, Func<double[], bool> until)
+        {
+            backend.FrameRate = fps;
+            int before = asked.Count;
+            player.Play();
+            double[] gaps = [];
+            session.PumpUntil(() =>
+            {
+                // The first frame may still have waited out the rate before; the gaps start from it.
+                double[] moments = asked.From(before);
+                gaps = [.. moments.Zip(moments.Skip(1), (a, b) => b - a)];
+                return gaps.Length >= frames && until(gaps);
+            }, TimeSpan.FromSeconds(30));
+            player.Pause();
+            session.PumpFrame();
+            return gaps;
+        }
+
+        static string Show(double[] gaps) => string.Join(", ", gaps.Select(g => $"{g * 1000:0} ms"));
     }
 
-    private static long FramesInHalfASecond(HeadlessSession session, MediaPlayer player, ProceduralBackend backend, double fps)
+    /// <summary>Draws nothing, and keeps the moments it was asked for.</summary>
+    private sealed class AskedMoments : IFrameAlgorithm
     {
-        backend.FrameRate = fps;
-        player.Play();
-        session.PumpFrame();
-        long before = player.Frames.Version;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        session.PumpUntil(() => clock.ElapsedMilliseconds >= 500, TimeSpan.FromSeconds(5));
-        player.Pause();
-        session.PumpFrame();
-        return player.Frames.Version - before;
+        private readonly List<double> _seconds = [];
+
+        public string Name => "Asked moments";
+        public int Count { get { lock (_seconds) return _seconds.Count; } }
+        public double[] From(int index) { lock (_seconds) return [.. _seconds.Skip(index)]; }
+
+        public void Render(Span<byte> pixels, int width, int height, int stride, double seconds)
+        {
+            lock (_seconds) _seconds.Add(seconds);
+        }
     }
 
     [Fact]

@@ -72,6 +72,11 @@ Files to add in `src/HultUI.Core/Accessibility/`:
   node is 80 bytes: the fields few nodes set (description, value, automation id,
   scroll offset, native content, text and its source) live in an object of their
   own that only those nodes get (was 136 bytes, those fields in every node).
+  What an element itself rarely sets is one object too, `AccessibleSemantics`
+  (2026-12-22, plan 25 steps 1.5a and 1.5b: the description, the heading level, required,
+  the error and the field a text labels): it never changes once made, so a node holds the
+  element's own and a build copies nothing. Only a label and its field have one of their own,
+  with the other's id in place of the ref, which would keep the page alive in a client's hands.
 - **Evolve `IAccessibilityBridge`** from `Update(root)` to:
   - `bool IsActive { get; }` — cheap "is anyone listening" check, polled per frame
   - `void ApplyChanges(TreeDiff diff)`
@@ -261,6 +266,14 @@ The rule now, as a WPF list box's item has the keyboard focus:
   title the keyboard is on, open menu or not). No diff carries it: the builder sets it, and the
   selection patch, the in-place refresh and the menu bar's patch (`MenuBarElement` tells
   `AccessibilityProperties.CurrentItem`) write it on the applied node in place.
+- **A link in a text** is told the same way (2026-12-23, plan 25 step 2.3): a label, a rich text editor and a
+  terminal publish a `Link` node for each link through `IAccessibleContentSource`, named by its text, with an
+  Invoke (UI Automation), an action (AT-SPI) or a click (TalkBack) that follows it. A link that wraps has a box
+  a line (`AccessibilityNode.Parts`), so a point beside its lines is the text's. The element holds the
+  keyboard focus, and the link the keyboard is on is its current item (docs/FOCUS.md, "Links in text").
+  **Limit:** a row of a plain `VirtualList` is one node with no children, so a reader comes to the links in it
+  only when the row's label has the focus. Rows it should find links in need `RowsAreComposite`, or the
+  link offered outside the list.
 - The reader's **focus target** (`AccessibilityFocus.TargetOf`) is the holder's current item when it
   has one; else the current item of a list that takes the holder's focus
   (`VirtualListElement.TakesAncestorFocus`: the nearest focusable element above the list, named on
@@ -288,7 +301,8 @@ The rule now, as a WPF list box's item has the keyboard focus:
   menu moves the focus once, to the menu's entry.
 - **AT-SPI:** the same target; `state-changed:focused` 0 on the old target and 1 on the new one, the
   item's object says focused (and keeps it across applies, the holder's object does not), items are
-  focusable. Orca is unchecked.
+  focusable. Orca reads each item so, in a list, a dropdown and a calendar (2026-12-25,
+  docs/plans/24-reader-vm.md, 10).
 - **A reader that attaches late hears the next move, on both bridges.** A tree built from nothing (a
   UIA client's first ask; a Linux reader that starts, or `org.a11y.Status` turning on, after the app
   had the focus) marks the focused node, and the bridge takes it as the holder, as the client takes
@@ -334,10 +348,21 @@ The rule now, as a WPF list box's item has the keyboard focus:
     window's title changing with the active pane.
   - *A window that comes to the front* tells the reader's focus again
     (`IAccessibilityBridge.NotifyWindowActivated`, from `Window.RaiseActivated`), once per activation.
+    With nothing focused in it the window's root is told, since 2026-12-25: such a window was silent at
+    launch, by Alt+Tab and back from the tray, where a native one says its title
+    (`docs/plans/24-reader-vm.md`, "A window with nothing focused"). On Windows a new
+    window with nothing focused is told once the client that first met it has asked for nothing for 200 ms, at
+    most a second after its first ask (`Window.A11yRootAsked`, `TellA11yActivation`): sooner, neither reader got
+    the event. An activation up to three seconds before that first ask is told after it.
+    The root also answers the window's title as its Name (`IUiaHostBridge.WindowTitle`), though Windows' provider
+    for the window gives a client the same name: Narrator asks the root itself as it reads the focused element's
+    ancestors, and without an answer it says the element only (`docs/plans/24-reader-vm.md`, §7.12).
   - *Positions:* item nodes, served items, menu entries (separators excluded) and menu bar titles
     answer PositionInSet and SizeOfSet; any other list item, menu item, tree item, tab or radio button
     its place among its parent's children with its role (the Fluent sample's five navigation items,
-    which UI Automation counted as 6, 5 or 7).
+    which UI Automation counted as 6, 5 or 7). A row of a list of composite rows answers its item's
+    place among the list's items, or, in a list with sticky rows, among its section's, a sticky row
+    (a section's header) in no set (plan 17 round 22, steps 10 and 24).
   - *A new listing* relabels a list's items in place (an item's id is its place): a frame that takes the
     focus off an item tells no rename of it, so entering a folder in Vesper reads the new cursor only.
 - **After the second listening round (2026-11-16, on e6474ef9):**
@@ -796,7 +821,11 @@ Files:
 - **`AtSpiApplication.cs`** — root object at
   `/org/a11y/atspi/accessible/root` implementing the `Application` interface.
   Registers with the AT-SPI registry via
-  `org.a11y.atspi.Socket.Embed`.
+  `org.a11y.atspi.Socket.Embed`. Its one child is the window
+  (`/org/a11y/atspi/accessible/window`, role `frame`, 2026-12-25): the window's title is its name, it has
+  the state `active` while the window is in front, and `window:Activate` and `window:Deactivate` go out from it. The
+  node tree's root is this object, so the controls are its children. Orca looks for an active window
+  there at every key; without one it forgets the focus and says no change in the focused control.
 - **`LinuxAccessibilityBridge.cs`** — the `IAccessibilityBridge` impl.
   - `IsActive` returns true once registration with the AT-SPI registry
     succeeds **and** `org.a11y.Status` says assistive technology is on
@@ -909,7 +938,7 @@ Files:
 A `VirtualListElement` only materializes on-screen rows as elements, so the a11y
 tree would otherwise expose just those. `IAccessibleItemSource` (implemented by
 the list) lets the accessibility layer expose every item as a `ListItem` under a
-`List`, with labels from item data (`AccessibleItemLabel`), scroll-adjusted
+`List` (a `Row` under a `Table`, for a `TableView`), with labels from item data (`AccessibleItemLabel`), scroll-adjusted
 positions, and activation (`OnActivateItem`) — so assistive tech can read,
 navigate, and act on the whole list at any size. Built in increments, all done:
 
@@ -943,7 +972,8 @@ navigate, and act on the whole list at any size. Built in increments, all done:
 - **Increment 5 (done, plan 17 round 16 step 3; the user's question 64 (a), Windows only): the number
   is the bridge's.** UI Automation serves a list over **200** items on demand
   (`WindowsAccessibilityBridge.MaxEagerVirtualItems`); AT-SPI keeps **2,000**
-  (`LinuxAccessibilityBridge.MaxEagerVirtualItems`) until Orca is checked with lists served on demand;
+  (`LinuxAccessibilityBridge.MaxEagerVirtualItems`). Orca reads a list of 3,000 served on demand as it does a
+  short one (2026-12-25); a lower number for AT-SPI has not been measured since;
   any other bridge has the builder's 2,000 (`AccessibilityTreeBuilder.MaxEagerVirtualItems`). A bridge
   says its number through the internal `IEagerItemsLimit` (no API: `IAccessibilityBridge` is public); the
   window reads it as the bridge is put in (`AccessibilityTreeBuilder.MaxEagerVirtualItemsOf`) and builds,
@@ -1007,7 +1037,10 @@ Where it differs from a list of item nodes:
 - **No `manages-descendants` state** on the list's AT-SPI object. With it, libatspi would
   stop keeping a list of the list's children and Orca would expect
   `active-descendant-changed`, which neither path sends; left out so a reader treats 3,000
-  items as it treats 1,500. A candidate for a live check with Orca.
+  items as it treats 1,500. Heard with Orca (2026-12-25): "Lines, List with 3000 items, Line 3", and each move at
+  once. Its one cost there: when a window comes to the front with nothing focused in it, Orca walks the whole tree for
+  the focus, 3.4 s with 3,000 rows. The keys pressed meanwhile are said after it. AT-SPI's Collection interface
+  would answer that in one call; the bridge has none.
 
 The cost of telling (Release probe, 40 moves over 3,000 items, KB per move; recording
 bridge / UIA / AT-SPI): 4.01 / 4.01 / 4.01 → 4.68 / 5.04 / 5.42, where 1,500 items
@@ -1024,11 +1057,18 @@ The refinements once listed here are built: the UIA `Scroll` pattern, `ItemConta
 Elements expose these to UIA today (property/pattern → how to opt in):
 
 - **AutomationId** — `AutomationId("id")` (stable test selectors).
-- **IsEnabled** — `AccessibleEnabled(false)` marks an element unavailable (a button an app
-  builds from a box, drawn disabled; 2026-11-16): UIA IsEnabled, AT-SPI enabled and sensitive,
-  and the action router refuses a reader's invoke, toggle, select, expand and set-value on it.
-  As `aria-disabled` it changes nothing else (focus, pointer, keys stay); a `ButtonElement`'s own
-  `IsEnabled` still disables it either way.
+- **IsEnabled** — `Enabled(false)` on any element disables it and everything inside it (2026-12-23, plan 25
+  step 2.1): UIA IsEnabled, AT-SPI enabled and sensitive, Android's enabled, on each node in it, the items
+  of a list and the nodes of a web page included. The action router refuses a reader's invoke, toggle, select,
+  expand and set-value there. A WebView2 page's own UIA tree belongs to the browser's window, and is not marked.
+  `AccessibleEnabled(false)` marks one element unavailable (a button an app builds from a box, drawn
+  disabled; 2026-11-16) and refuses the same actions on it. As `aria-disabled` it changes nothing else: focus,
+  pointer and keys stay.
+- **Read-only** (2026-12-23, plan 25 step 2.1) — `ReadOnly()` on a text field, text area, rich text editor,
+  combo box, number, date or time field: UIA ValueIsReadOnly (and the Value and RangeValue patterns'), AT-SPI state
+  `read-only`, no `SetText` on Android. A change raises the property or the state once. An editable field has AT-SPI's
+  `editable`, which no field had before: Orca takes a text without it for a read-only one. A field's
+  text pattern stays, so its text can be read and selected.
 - **Name / HelpText / ControlType / IsEnabled / bounds** — from role + name. `Role`,
   `AccessibleName`, `AccessibleDescription`, `AccessibleExpanded`, `AutomationId`, `Name` (the
   name's fallback) and a check box's, radio button's or switch's `Label` tell the window when they
@@ -1046,12 +1086,57 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   `state-changed:enabled` and `state-changed:sensitive`. It marked only the button's style, so set on
   the live button (a `Ref` write) it was never told — a caching AT-SPI client kept it enabled (seen
   live in WSL) — and through its owner's rebuild only when the layout refresh its patch brought came
-  due. No other control has an enabled state.
-- **A button named from its texts** has no name without them, and a tooltip is no name: an
-  icon-only button names itself (`AccessibleName`). One that drops its label in a narrow window
+  due.
+- **A button named from its texts** has none without them, and falls back to its tooltip (2026-12-22;
+  before, a tooltip reached no reader): an icon-only button names itself (`AccessibleName`), since a
+  tooltip often explains more than a name should. Elsewhere a tooltip is the description
+  (`AccessibilityTreeBuilder.ResolveDescription`). One that drops its label in a narrow window
   names itself as the labelled one reads, its count included, or a reader hears a button named ''
   there and every resize across the breakpoint renames it (Junction's compact chrome: eleven Name
   raises a crossing in the Commit view until plan 17 round 15 step 9).
+- **Headings** (2026-12-22, plan 25 step 1.5a) — `Heading(level)`, 1 to 9: UIA HeadingLevel (80051 to
+  80059; every other node answers 80050, none, as WinUI's do) on a Text control, AT-SPI role `heading`
+  with the object attribute `level`, Android's heading flag. The role alone is level 2 (ARIA's
+  default). A change is a HeadingLevel property change on UIA and `attributes-changed:level` on AT-SPI,
+  0 when the level is gone (on an empty value libatspi 2.60 tells a client that caches attributes none of
+  them again; seen live). A heading in the rich text
+  editor is no node but a run of its text: UIA's StyleId attribute (70001 to 70009, Normal 70012, and the
+  "mixed" value over several), as Word has it, and AT-SPI's `paragraph-style` with the style's name, as
+  LibreOffice has it. Android's editor is one node, so its headings are not told there.
+- **How rich text looks** (2026-12-28, docs/plans/16 stage 5) — the font, its size in points and weight,
+  italic, underline, strikethrough, the colours, the alignment and the kind of paragraph, as they are drawn:
+
+  | | UIA attribute | AT-SPI attribute |
+  |---|---|---|
+  | Font, size, weight | FontName, FontSize, FontWeight | `family-name`, `size`, `weight` |
+  | Italic | IsItalic | `style`: `italic` or `normal` |
+  | Lines | UnderlineStyle, StrikethroughStyle: 1 or 0 | `underline`: `single` or `none`; `strikethrough`: `true` or `false` |
+  | Colours | ForegroundColor, BackgroundColor | `fg-color`, `bg-color`: `r,g,b` |
+  | Alignment | HorizontalTextAlignment | `justification` |
+  | Kind of paragraph | StyleId and StyleName | `paragraph-style`, but for a plain one |
+
+  UIA's Format unit is a run of one format, and a heading is always one of its own. AT-SPI's names and
+  values are GTK's. Any other text (a label, a text area, the terminal) has no attributes of its own.
+- **A form's fields** (2026-12-22, plan 25 step 1.5b) — `LabelFor(ref)`, `AccessibleRequired`,
+  `AccessibleError`. The label's words are the field's name on every platform. The rest:
+
+  | | UIA | AT-SPI | Android |
+  |---|---|---|---|
+  | Label | LabeledBy, on the field | relations `labelled-by` and `label-for` | none: TalkBack would say the words twice |
+  | Required | IsRequiredForForm | state `required` | `setFieldRequired` from API 36, "Required" in the state description from 30 |
+  | Invalid | IsDataValidForForm false | state `invalid-entry` | `setContentInvalid` |
+  | Message | HelpText, before the description | the description, before the element's own | `setError` |
+
+  Every UIA node answers IsRequiredForForm and IsDataValidForForm, as WinUI's do. The message is in HelpText
+  and not behind DescribedBy, which NVDA does not read (plan 24, 7.4), and needs no element of its own that
+  way; so AT-SPI gets no `error-message` relation, which has to point at one. A change raises the property,
+  the state or Android's error change once; the HelpText once also when the description changed with it, since
+  NVDA reads out each on the focused field. A label's new words are its field's Name change. A change on a
+  field alone makes its one node again; a label's walks the elements in place, and builds no tree.
+  Not covered: a required or invalid field in a web page on Linux, which `CefAccessibleTree` does not map.
+  `Field.New(label, control)` (2026-12-23, step 2.2) draws all of it and sets it. Its message is a text of its own for a
+  reader that walks the page, and the control's `Error`. A new one is announced when the control has been left; on the
+  focused control NVDA and TalkBack read the change themselves.
 - **Acting through a pattern** (2026-10-22) — every pattern below that changes something
   queues the change for the UI thread (`AccessibilityActionRouter`) and makes it through the
   element's own handler, as the pointer, a key or a paste would: the same events, the same
@@ -1083,13 +1168,18 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   since 2026-10-24 (below), and its keystroke is a text change: it raised a UIA ValueValue and
   an AT-SPI accessible-value carrying its whole text on every keystroke (121,744 characters at
   2,000 lines), the rule the user approved for it in plan 17's round 3.
-- **IsPassword** — a `TextInputElement` with `Masked` set (2026-10-05). Its Value, through
-  both the property and the value pattern, is the bullets on screen, never the text: any
-  process in the session can ask UIA for it, not only a screen reader. On Linux the node
-  takes AT-SPI's `password text` role (40) and the same bullets, and masking or revealing a
-  field sends a `property-change:accessible-role` signal. Since 2026-12-07 the bullets are its
-  text too (UIA's text pattern, AT-SPI's Text), so a reader learns where its caret is; nothing
-  the bridges read holds the value.
+- **IsPassword** — a `TextInputElement` with `Masked` set (2026-10-05). Never the text: any
+  process in the session can ask UIA for it, not only a screen reader. On UIA, since
+  2026-12-18, its value answers as a Win32 password edit's (ES_PASSWORD) does: a ValueValue that
+  is not supported (UIA's reserved value) and an empty string from the value pattern, and a
+  keystroke told as a text change and a ValueValue change with no value, no caret move
+  (question 99 (a); from 2026-12-07 it gave the bullets as value). Its text pattern is a WPF
+  PasswordBox's: the bullets only, one a character, with their caret boxes, so NVDA's Backspace
+  reads the one it deletes and says it ("circle"), as for a PasswordBox; with no text pattern, as
+  a Win32 edit has none (round 22 step 10), it said nothing (round 22 step 24). On
+  Linux the node takes AT-SPI's `password text` role (40) and its bullets as text and value, as
+  GTK's password entry gives its invisible characters, and masking or revealing a field sends
+  a `property-change:accessible-role` signal; nothing the bridges read holds the value.
 - **SelectionItem** (`IsSelected` + `Select`) — list items (`VirtualListElement.SelectedIndex`).
   Each item node carries its selected state (2026-10-10), and setting `SelectedIndex` tells the
   window, so a move is an IsSelected change on the item that had the selection and the one
@@ -1121,6 +1211,19 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   Invoke/click sorts (`TableView<T>`, 2026-10-05); in External mode it asks the app, the name
   follows the app's answer (several keys: "sort key 1 of 2"), and the answer is announced once
   (2026-11-22).
+- **Tables** (plan 25, step 3.2, 2026-12-24) — the list a `TableView` makes has role `Table`, its items role
+  `Row`. Its columns are one object on its semantics (`AccessibleColumns`), which every bridge makes the cells from
+  when a client asks; the tree has no node for a cell, except in the row that holds the focus, whose elements have nodes
+  anyway.
+  - **UIA:** DataGrid (Grid, Table) > DataItem > Text (GridItem, TableItem, ScrollItem), as WPF's `ListView` with
+    columns has. The headers are the header cells' own nodes, beside the list. Row and cell providers are made for
+    each ask, with a runtime id of the row's id and the column's own number.
+  - **AT-SPI:** table (Table) > table row > table cell (TableCell), at the path `<row's id>_<column's number>`. A client
+    keeps what it reads, so the bridge remembers the cells it gave (`_cells`), takes them back when they go, and
+    publishes the rows a client holds again when the columns change, as libatspi sizes a row's list of children by that.
+  - **Android:** `GridView` with `CollectionInfo` of rows and columns; a row is one item across all the columns.
+  - **Changes:** another set of columns is `AccessibilityProperties.Columns` on the table. A width is no change:
+    a cell's box is worked out when it is asked for.
 - **Tabs** — per W3C Core-AAM 1.1 (2026-10-05). Role `TabList` is the strip: UIA `Tab`,
   AT-SPI `page tab list`. Role `Tab` is one tab: UIA `TabItem`, AT-SPI `page tab`; it is
   named from its content, as a button is. Role `TabPanel` is the content shown for a tab:
@@ -1140,7 +1243,23 @@ Elements expose these to UIA today (property/pattern → how to opt in):
   states. AT-SPI's `selected` used to come from `IsToggled`, which no radio or tab carried,
   so neither was ever announced as selected.
 - **IsOffscreen** — nodes (and virtual items) clipped out of the visible viewport,
-  from the scroll-adjusted bounds vs. the window ∩ ancestor scroll viewports.
+  from the scroll-adjusted bounds vs. the window ∩ ancestor scroll viewports ∩ the content
+  boxes of ancestors that hide their overflow.
+- **Bounds cut to what is drawn** (2026-12-18, plan 17 round 22) — a node's box is cut to the
+  content box of every ancestor that hides its overflow on either axis, as drawing and the
+  pointer's hit test cut its element, up to the nearest scroll view above (whose content moves
+  under them): the builder's walks keep the cut beside their `Place`, changed only where an
+  element hides its overflow or a scroll view starts, and the build, the refresh in place and
+  the open row's patch all cut the same way. A box without a node that neither scrolls nor hides
+  its overflow still ends the refresh's `MatchChild` in a plain call to its children: work after
+  that call (putting the cut back) cost the refresh of a 1,000-row tree 3–6 %. A node such a box hides entirely has a box of
+  no size at the box's edge and is offscreen. A scroll view's viewport cuts nothing, as before:
+  a row scrolled out keeps its whole box and is offscreen. Every
+  bridge reads the cut box (UIA's BoundingRectangle and ElementFromPoint, AT-SPI's extents,
+  Android's bounds and hit test). A panned line's box (`HorizontalPan`) is its cell's width plus
+  what there is to pan, so its rectangle ran past its cell by the offset on the left and by
+  what was left on the right: a reader's highlight covered the line numbers and the next
+  column, a click at its centre missed the line, and a point on a line number found the line.
 - **Scroll** — scroll views and virtualized lists; read scroll percent/view size
   and programmatically scroll (`SetScrollPercent`, `Scroll` by line/page). A scroll
   is the scroll view's own change (2026-10-08): the differ compares a node's bounds
@@ -1207,14 +1326,32 @@ providers), a UIA `ItemContainer` on virtualized lists.
     it is a line as drawn, which is what a word processor's reader means by one.
   - **Windows:** the text pattern, `ITextProvider2` and `ITextRangeProvider`, as native
     vtables like the other patterns. Units: character (a surrogate pair whole), word (a
-    run with the blanks after it), line, paragraph; format and page take the next larger
-    one, as UIA asks. Ranges never move onto the empty end. Selecting from a reader is
-    refused (`UIA_E_INVALIDOPERATION`). Text changes raise `Text_TextChanged`, caret and
-    selection moves `Text_TextSelectionChanged`.
+    run with the blanks after it), line, paragraph; format (but in a rich text, see
+    How rich text looks) and page take the next larger one, as UIA asks. Ranges never move onto the
+    empty end. `Select` (2026-12-22, plan 25 step 1.5a) selects the range in a field, or
+    places the caret at an empty one, read-only fields included, through the router as
+    TalkBack's does (`IUiaHostBridge.SetSelection`); a password, a disabled field, a
+    terminal and a canvas refuse it (`UIA_E_INVALIDOPERATION`). Text changes raise
+    `Text_TextChanged`, caret and selection moves `Text_TextSelectionChanged`.
   - **Linux:** `org.a11y.atspi.Text`, its answers in `AtSpiText` (plain functions,
     tested without a bus), and `TextChanged` insert/delete, `TextCaretMoved` and
     `TextSelectionChanged` signals. A sentence is a line; a paragraph granularity is a
-    paragraph. Not run against a real AT-SPI client yet.
+    paragraph. A client sets the caret and the selection too (2026-12-22): `SetCaretOffset`,
+    `AddSelection`, `SetSelection` and `RemoveSelection`, in an enabled field, read-only or
+    not, through the router as TalkBack's does (`IAccessibilityEditActions.SetSelection`); a
+    password, a disabled field, a terminal and a canvas answer false. One selection at a time,
+    by GTK's rules: a second is not added, and an index that names none is refused; removing
+    it leaves the caret where it is. The answer waits until the UI thread has selected (one
+    frame; the bus thread does not wait), because Orca reads the text back at once: its cut
+    from braille copies the selection it just made, and flat review says whether the caret
+    moved. Orca's source has it call all four (`ax_text.py`), for braille routing, cut and
+    panning, say all, flat review and its own selection commands. Checked with a pyatspi
+    client (`samples/AtSpiVerify/atspi_selection.py`), not with Orca itself. Offsets are in
+    characters (code points), as AT-SPI means them, in every answer, setter and signal
+    (2026-12-23); the text and the rest of the framework count UTF-16 units, and `AtSpiText`
+    turns one into the other from a list of the text's surrogate pairs
+    (`AccessibleText.SurrogatePairs`), empty for most texts, found once a text and kept while
+    only the caret or the selection moves.
   - **Who offers it:** the terminal, and the rich text editor (docs/plans/16, stage 5):
     its blocks as paragraphs, its drawn lines as lines, a picture as its words, a table's
     cells in reading order, made on the UI thread from its layout. Its boxes follow
@@ -1462,9 +1599,12 @@ its own; headless runs never show it. Junction's palette closed with 13–14 in 
   and what was typed there could not be reached. That row is now read through its elements, under
   its item's node, for as long as it holds the focus, and the items stay as they were. There is one
   such row at most, and it needs nothing from the app: every control in an item row is reached this
-  way, with Tab or a click, whichever list it is in. A focus move into a row builds the tree that has
-  its nodes and tells the focus then, as for an element that just appeared; a move out builds the
-  tree without them; a move inside it builds none. A change in the row is patched under the item
+  way, with Tab or a click, whichever list it is in. A focus move into a row patches its nodes in
+  under its item and tells the focus then, as for an element that just appeared; a move out takes
+  them away again; a move inside it changes neither (2026-12-18, plan 17 round 22 step 17: each built
+  the whole tree, a click on a line of Vesper's reader 22.5 KB against 9.8, on a code line of
+  Junction's Commit diff 460 against 444; a frame that walks or builds the tree anyway, an overlay
+  come or gone, and a list served on demand still build it). A change in the row is patched under the item
   (the window's way down the ancestors goes through the item's node, a child of the list's at the
   item's index), and the layout refresh walks the row in place. Every other row still builds nothing
   for what changes in it. A list over the limit its items are served on demand from has item nodes

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Lattice
+GenericName=Architecture Diagrams
+Comment=Architecture diagrams of .NET solutions, drawn from their built assemblies
+Exec=lattice %f
+Icon=org.hultui.Lattice
+Terminal=false
+StartupNotify=true
+StartupWMClass=org.hultui.Lattice
+Categories=Development;
+Keywords=dotnet;architecture;diagram;assembly;dependencies;solution;namespace;

@@ -5,6 +5,7 @@ using HultUI.Core.Dialogs;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
@@ -67,10 +68,12 @@ public sealed class CommandPalette
         _commands = commands ?? throw new ArgumentNullException(nameof(commands));
     }
 
-    public string Placeholder { get; init; } = "Search or run a command…";
+    /// <summary>In the empty search field. <see cref="HultUIStrings.PalettePlaceholder"/> when not set.</summary>
+    public string Placeholder { get => field ?? HultUIStrings.Current.PalettePlaceholder; init; }
 
-    /// <summary>What assistive technology calls the dialog.</summary>
-    public string AccessibleName { get; init; } = "Command palette";
+    /// <summary>What assistive technology calls the dialog. <see cref="HultUIStrings.PaletteName"/> when
+    /// not set.</summary>
+    public string AccessibleName { get => field ?? HultUIStrings.Current.PaletteName; init; }
 
     /// <summary>Keys that close the palette again, typically the ones that opened it. The first
     /// is shown in the query row; with none, Esc is.</summary>
@@ -124,6 +127,7 @@ public sealed class CommandPalette
         _selected = 0;
         _theme = host.ActiveTheme ?? Theme.Light;
         _look = _theme.Get<CommandPaletteTheme>();
+        _cardWidth = _look.Width;
 
         var shown = Dialog.Show<bool>(host, controller =>
         {
@@ -133,6 +137,7 @@ public sealed class CommandPalette
             // the dialog, and a role on the card inside as well announced two, the outer unnamed.
             var host = _view.Mount();
             host.AccessibleRole(AccessibilityRole.Dialog).AccessibleName(AccessibleName).AutomationId("palette");
+            _view.Panel = host;
             return host;
         }, new DialogOptions { ScrimColor = _look.Scrim, TopOffset = _look.TopOffset });
 
@@ -155,8 +160,9 @@ public sealed class CommandPalette
     public void Move(int delta)
     {
         if (_matches.Count == 0) return;
+        int was = _selected;
         _selected = Math.Clamp(_selected + delta, 0, Math.Min(_matches.Count, MaxRows) - 1);
-        _view?.Moved();
+        _view?.Moved(again: _selected == was);
     }
 
     /// <summary>Closes the palette and runs the chosen command.</summary>
@@ -279,7 +285,7 @@ public sealed class CommandPalette
     /// <summary>Brings the chosen row into view. The rows have fixed heights, so its band is
     /// known before layout — a reveal asked for before the list is laid out is held by the
     /// scroll view until it is.</summary>
-    private void RevealSelected(ScrollViewElement? scroll)
+    private void RevealSelected(ScrollViewElement? scroll, bool again = false)
     {
         if (scroll is null || _selected >= _matches.Count) return;
         float top = _look.ListPadding.Top;
@@ -288,6 +294,14 @@ public sealed class CommandPalette
         // The first row takes the list's top padding with it, so going back to it scrolls all
         // the way up rather than stopping a few pixels short.
         if (_selected == 0) { height += top; top = 0; }
+        // And the last one the line that says how many more there are, which no key goes to.
+        if (_selected == MaxRows - 1 && _matches.Count > MaxRows)
+        {
+            height += _moreHeight + _look.ListPadding.Bottom;
+            // With no room for both, Down once more shows the line.
+            float room = scroll.Layout.ContentBox.Height;
+            if (again && height > room) { top += height - room; height = room; }
+        }
         scroll.ScrollRangeIntoView(top, height);
     }
 
@@ -296,7 +310,9 @@ public sealed class CommandPalette
         foreach (var chord in ToggleKeys)
             if (chord.Matches(e)) { e.StopPropagation = true; Close(); return; }
         if (e.Modifiers is not (KeyModifiers.None or KeyModifiers.NumLock or KeyModifiers.CapsLock)) return;
-        int page = Math.Max(1, (int)((_look.MaxHeight - _look.HeaderHeight) / _look.RowHeight) - 1);
+        // The list's own height once it is laid out: a low window leaves it less than the theme does.
+        float room = _view?.ListHeight is > 0f and var laidOut ? laidOut : _look.MaxHeight - _look.HeaderHeight;
+        int page = Math.Max(1, (int)(Math.Min(room, _look.MaxHeight - _look.HeaderHeight) / _look.RowHeight) - 1);
         switch (e.Key)
         {
             case KeyCode.Down: Move(1); break;
@@ -322,6 +338,13 @@ public sealed class CommandPalette
             .CornerRadius(t.CornerRadius)
             .AutomationId("palette-card");
         card.On<KeyDownEvent>(OnKey);
+        // A window narrower than the theme's card: the rows are made for the width there is.
+        card.OnLayoutChanged(e =>
+        {
+            if (Math.Abs(e.Box.Width - _cardWidth) < 0.5f) return;
+            _cardWidth = e.Box.Width;
+            _view?.Changed(reveal: true);
+        });
 
         // The query row. The height is pinned so the row does not collapse to the empty field's
         // measured height; FlexBasis(0) lets the field take the rest of the width.
@@ -339,14 +362,14 @@ public sealed class CommandPalette
             .AutomationId("palette-input");
         if (t.Field is { } fieldStyle) field.Style(fieldStyle);
         header.AddChild(field);
-        header.AddChild(Kbd.New(ToggleKeys.Count > 0 ? ToggleKeys[0].ToString() : "Esc").FlexShrink(0));
+        header.AddChild(Kbd.New((ToggleKeys.Count > 0 ? ToggleKeys[0] : new KeyChord(KeyCode.Escape)).ToDisplayString()).FlexShrink(0));
         card.AddChild(header);
 
         // Sized to its rows, and shrinking once the card reaches its height: growing it filled the
         // card to its full height for a list of one.
         if (_matches.Count == 0)
         {
-            var nothing = Text.New(_query.Length == 0 ? "Nothing to run here" : $"No matches for \"{_query}\"")
+            var nothing = Text.New(_query.Length == 0 ? HultUIStrings.Current.PaletteEmpty : HultUIStrings.Current.PaletteNoMatches(_query))
                 .FontSize(t.MutedFontSize).TextColor(muted)
                 .Padding(new Thickness(12))
                 .AutomationId("palette-no-match");
@@ -390,11 +413,12 @@ public sealed class CommandPalette
         // list's selection without building the card again (View.Moved).
         var t = _look;
         var list = VirtualListElement<ListRow>.New()
-            .Items(new ListRows(_matches, shown))
+            .Items(new ListRows(_matches, shown, IsNarrow))
             .RowHeights(_listRowHeight ??= (row, _) => ListRowHeight(row))
             .RenderWith(_listRow ??= (row, _) => BuildListRow(row))
             .SelectedIndex(_selected)
-            .SelectionHighlight(t.SelectedBackground ?? _theme.Primary with { A = 36 }, t.RowCornerRadius)
+            .SelectionHighlight(t.SelectedBackground ?? _theme.ChosenRow, t.RowCornerRadius,
+                t.SelectedBorder ?? _theme.FocusRing, t.SelectedBorderWidth)
             .HoverHighlight(t.HoverBackground ?? _theme.SurfaceVariant, t.RowCornerRadius)
             .Height(height).FlexShrink(1);
         // Rows that are buttons, in a container that says it is a scroll view, as they were; the
@@ -405,6 +429,12 @@ public sealed class CommandPalette
         return list;
     }
 
+    /// <summary>The card's width: the theme's, or less in a narrow window.</summary>
+    private float _cardWidth;
+
+    /// <summary>A card this narrow has no room for a command's group beside its title and keys.</summary>
+    private bool IsNarrow => _cardWidth < 260f;
+
     private Func<ListRow, int, float>? _listRowHeight;
     private Func<ListRow, bool, Element>? _listRow;
 
@@ -414,13 +444,13 @@ public sealed class CommandPalette
 
     private static readonly Thickness MoreLinePadding = new(8, 10, 8, 10);
 
-    private static string MoreLine(int more) => $"{more} more — type to narrow them down";
+    private static string MoreLine(int more) => HultUIStrings.Current.PaletteMore(more);
 
     private float MoreLineHeight(string line)
     {
         var t = _look;
         const float cardBorders = 2f;
-        float width = t.Width - cardBorders - t.ListPadding.Left - t.ListPadding.Right
+        float width = _cardWidth - cardBorders - t.ListPadding.Left - t.ListPadding.Right
             - MoreLinePadding.Left - MoreLinePadding.Right;
         var style = _theme.ToResolvedStyle() with { FontSize = t.MutedFontSize };
         return TextMeasure.MeasureWrapped(line, style, width).Height + MoreLinePadding.Top + MoreLinePadding.Bottom;
@@ -477,7 +507,7 @@ public sealed class CommandPalette
             .AutomationId($"palette-row-{index}");
 
         var groupColor = t.Group ?? _theme.Secondary;
-        if (GroupStyle == PaletteGroupStyle.Leading && command.Group is { } leading)
+        if (GroupStyle == PaletteGroupStyle.Leading && command.Group is { } leading && !IsNarrow)
         {
             var column = Ellipsis(Text.New(leading).FontSize(t.GroupFontSize).TextColor(groupColor)
                 .Width(t.GroupWidth).FlexShrink(0));
@@ -496,7 +526,7 @@ public sealed class CommandPalette
             text.AddChild(Ellipsis(Text.New(detail).FontSize(t.DetailFontSize).TextColor(t.Detail ?? _theme.Secondary)));
         row.AddChild(text);
 
-        if (GroupStyle == PaletteGroupStyle.Trailing && command.Group is { } trailing)
+        if (GroupStyle == PaletteGroupStyle.Trailing && command.Group is { } trailing && !IsNarrow)
         {
             var tag = Text.New(trailing).FontSize(t.GroupFontSize).TextColor(groupColor);
             if (t.GroupFontFamily is { } family) tag.FontFamily(family);
@@ -525,18 +555,18 @@ public sealed class CommandPalette
     /// Compared by place, so kept rows never move among the others: moving them cost a reader more
     /// than making them.
     /// </summary>
-    private readonly record struct ListRow(PaletteCommand? Command, int Index, bool Last, int More);
+    private readonly record struct ListRow(PaletteCommand? Command, int Index, bool Last, int More, bool Narrow);
 
     /// <summary>The first <paramref name="shown"/> matches and, when there are others, the line
     /// that counts them, each made when the list asks for it. Its own snapshot of the matches: a
     /// list holds this until it is rebuilt, and the query may have moved on by then.</summary>
-    private sealed class ListRows(IReadOnlyList<PaletteCommand> matches, int shown) : IReadOnlyList<ListRow>
+    private sealed class ListRows(IReadOnlyList<PaletteCommand> matches, int shown, bool narrow) : IReadOnlyList<ListRow>
     {
         public int Count => matches.Count > shown ? shown + 1 : shown;
 
         public ListRow this[int index] => index < shown
-            ? new ListRow(matches[index], index, index == Count - 1, 0)
-            : new ListRow(null, index, true, matches.Count - shown);
+            ? new ListRow(matches[index], index, index == Count - 1, 0, narrow)
+            : new ListRow(null, index, true, matches.Count - shown, narrow);
 
         public IEnumerator<ListRow> GetEnumerator()
         {
@@ -561,17 +591,27 @@ public sealed class CommandPalette
         /// <summary>The choice moved. Only the list shows it, so the list on screen is told and
         /// the chosen row brought into view; the card is not built again. With no list on screen
         /// (nothing matched) it is.</summary>
-        public void Moved()
+        public void Moved(bool again)
         {
             if (_scroll.Current is VirtualListElement<ListRow> list)
             {
                 list.SelectedIndex = palette._selected;
-                palette.RevealSelected(list);
+                palette.RevealSelected(list, again);
             }
             else Changed(reveal: true);
         }
 
-        public override Element Build() => palette.BuildCard(_scroll);
+        /// <summary>The height the list shows its rows in; 0 before it is laid out.</summary>
+        public float ListHeight => _scroll.Current?.Layout.ContentBox.Height ?? 0f;
+
+        /// <summary>The dialog's panel, which has the palette's name.</summary>
+        public Element? Panel;
+
+        public override Element Build()
+        {
+            Panel?.AccessibleName(palette.AccessibleName);   // again: the app may have changed its language
+            return palette.BuildCard(_scroll);
+        }
 
         protected internal override void OnAfterBuild()
         {

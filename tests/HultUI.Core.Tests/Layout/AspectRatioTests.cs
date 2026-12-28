@@ -164,6 +164,68 @@ public class AspectRatioTests
         public string? AlternateText => null;
     }
 
+    /// <summary>
+    /// In a column that runs short, a picture with a width keeps the height that width makes,
+    /// whatever its pixels: made at the display's pixels, a still is 1.5 or 2 times as tall as its
+    /// box, and that height was its floor, so Reel's seek-bar card at 150 % and 200 % drew empty
+    /// scrim above and below its still (plan 17 round 22). A picture is a replaced box: its floor is
+    /// the smaller of the height its width makes and its content's (css-flexbox-1 §4.5), and its
+    /// content at that width is the picture drawn to fit it, that same height.
+    /// </summary>
+    [Theory]
+    [InlineData(0.5f)]
+    [InlineData(1f)]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void InAColumnThatRunsShort_APictureKeepsTheHeightItsWidthMakes_WhateverItsPixels(float scale)
+    {
+        var source = new Picture(new Size(176 * scale, 99 * scale));
+        var given = Image.New(source).Width(176).AspectRatio(16, 9);
+        var natural = Image.New(source).Width(176);                      // its own shape
+        var label = Box.New().Width(30).Height(17);
+        // As Reel's card: centred, and offered no height at all.
+        var card = Flex.Column(gap: 2).Width(184).Height(0).Padding(4).AlignItems(AlignItems.Center)
+            .Children(given, natural, label);
+        var stretched = Image.New(source).AspectRatio(16, 9);           // the column's width
+        var strip = Flex.Column(gap: 0).Width(176).Height(10).Children(stretched);
+        Layout(Flex.Row(gap: 0).AlignItems(AlignItems.FlexStart).Children(card, strip));
+
+        AssertSize(given, 176, 99);
+        AssertSize(natural, 176, 99);
+        AssertSize(stretched, 176, 99);
+        Assert.Equal(99 + 2, natural.Layout.Y - given.Layout.Y, 0.01f);  // what follows sits under it
+    }
+
+    /// <summary>A crop of a sheet (a trickplay tile, as Aperture's scrubber draws) is the same:
+    /// 320 × 180 pixels drawn 176 wide are 99 tall, in a column with room or without.</summary>
+    [Fact]
+    public void ACropOfASheet_KeepsTheHeightItsWidthMakes()
+    {
+        var sheet = new Picture(new Size(1600, 360));
+        var tile = Image.New(sheet).Width(176).AspectRatio(16, 9);
+        tile.SourceRect = new Rect(320, 0, 320, 180);
+        var roomy = Image.New(sheet).Width(176).AspectRatio(16, 9);
+        roomy.SourceRect = new Rect(320, 0, 320, 180);
+        var shortColumn = Flex.Column(gap: 0).Width(184).Height(0).AlignItems(AlignItems.Center).Children(tile);
+        var column = Flex.Column(gap: 0).Width(184).AlignItems(AlignItems.Center).Children(roomy);
+        Layout(Flex.Row(gap: 0).AlignItems(AlignItems.FlexStart).Children(shortColumn, column));
+
+        AssertSize(tile, 176, 99);
+        AssertSize(roomy, 176, 99);
+    }
+
+    /// <summary>A box with a ratio is not a picture: content taller than its ratio's height still
+    /// grows it in a column that runs short, as before.</summary>
+    [Fact]
+    public void InAColumnThatRunsShort_ABoxWithARatio_StillGrowsToItsContent()
+    {
+        var panel = Box.New().Width(176).AspectRatio(16, 9).Children(Box.New().MinHeight(150));
+        var column = Flex.Column(gap: 0).Width(184).Height(0).AlignItems(AlignItems.Center).Children(panel);
+        Layout(Flex.Column(gap: 0).AlignItems(AlignItems.FlexStart).Children(column));
+
+        AssertSize(panel, 176, 150);
+    }
+
     [Fact]
     public void AnAbsoluteBoxWithAWidth_TakesItsHeightFromIt()
     {

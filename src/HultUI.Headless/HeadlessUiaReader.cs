@@ -113,6 +113,9 @@ public sealed class HeadlessUiaReader : IDisposable
     /// <summary>The tree the bridge has applied.</summary>
     public AccessibilityNode? Tree => _bridge.RootNode;
 
+    /// <summary>The bridge itself, for tests that call a provider's every property and pattern.</summary>
+    internal WindowsAccessibilityBridge Bridge => _bridge;
+
     /// <summary>The node of <paramref name="id"/> in the applied tree, or null (an item served on demand has none).</summary>
     public AccessibilityNode? Node(ElementId id) => _bridge.RootNode is { } root ? Find(root, id) : null;
 
@@ -198,6 +201,8 @@ public sealed class HeadlessUiaReader : IDisposable
         public void NotifyFocusChanged(AccessibilityNode? focused, AccessibilityNode? previous) => inner.NotifyFocusChanged(focused, previous);
         public void NotifyChangesApplied(AccessibilityNode root) => inner.NotifyChangesApplied(root);
         public void NotifyWindowActivated() => inner.NotifyWindowActivated();
+        public void NotifyWindowDeactivated() => inner.NotifyWindowDeactivated();
+        public void NotifyWindowTitleChanged() => inner.NotifyWindowTitleChanged();
         public void Announce(AccessibilityNode? source, string text, AnnouncementPoliteness politeness) => inner.Announce(source, text, politeness);
     }
 

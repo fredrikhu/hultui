@@ -181,7 +181,7 @@ public sealed partial class ApertureApp
             .AccessibleName($"{series.Name}: {line.Replace(" · ", ", ")}, not in your library, {aired}")
             .AutomationId("out-season-" + series.Id)
             .Tooltip($"{series.Name} — not in your library yet");
-        MarkCursor(element, cursorIndex, series);
+        MarkCursor(element, cursorIndex, () => Open(series), series);
 
         var art = Artwork(series, width, height, Halide.Radius2, picture);
         art.AddChild(NewSeasonMark("Not in library", quiet: true));
@@ -195,7 +195,6 @@ public sealed partial class ApertureApp
             caption.AddChild(Ui.Line(aired, 11.5f, Halide.TextFaint));
             element.AddChild(caption);
         }
-        element.OnClick(_ => Open(series));
         return element;
     }
 

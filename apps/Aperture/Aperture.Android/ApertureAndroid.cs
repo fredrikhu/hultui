@@ -6,6 +6,7 @@ using Aperture.Core.Downloads;
 using Aperture.Core.Testing;
 using Aperture.Theme;
 using HultUI;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -60,6 +61,7 @@ internal static class ApertureAndroid
         using var app = new Application("Aperture", 412, 915, WindowStyle.Borderless,
             renderer: RendererKind.Vulkan);
         app.Theme = Halide.ToHultTheme();
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
         // A phone's card sizes, on a screen whose shorter side is under 600 DIP; a tablet keeps the
         // desktop's. Before anything is built: the sizes are read as it is.
         var window = app.PrimaryWindow;
@@ -68,6 +70,7 @@ internal static class ApertureAndroid
         Func<IMediaBackend>? backends = MpvBackend.IsAvailable ? () => new MpvBackend() : null;
         var settings = new ApertureSettings(CredentialStore.Default);
         var context = global::Android.App.Application.Context;
+        WebLink.Opener = (url, _) => OpenInBrowser(context, url);
         IDownloadPlatform? downloads = IsTelevision(context) ? null : AndroidDownloads.Get(context);
         var aperture = new ApertureApp(app, app.PrimaryWindow, settings, Demo ? DemoLibrary.Make(DemoServer) : null,
             backends, downloads: downloads);
@@ -76,6 +79,22 @@ internal static class ApertureAndroid
         app.Run();
         _app = null;
         if (aperture.DisposeKeepingDownloads() is { } kept) Keep(kept);
+    }
+
+    /// <summary>A web page in the phone's browser, or in the app that owns the address. Null when it was
+    /// handed over.</summary>
+    private static string? OpenInBrowser(Context context, Uri url)
+    {
+        try
+        {
+            context.StartActivity(new Intent(Intent.ActionView, global::Android.Net.Uri.Parse(url.AbsoluteUri))
+                .AddFlags(ActivityFlags.NewTask));
+            return null;
+        }
+        catch (ActivityNotFoundException)
+        {
+            return "nothing on this device opens web pages";
+        }
     }
 
     /// <summary>A TV downloads nothing: the remote has no use for it, and the box has little room.</summary>

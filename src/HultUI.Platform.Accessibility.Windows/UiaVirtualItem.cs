@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Platform.Accessibility.Windows;
@@ -79,6 +80,8 @@ internal sealed class UiaVirtualItem(WindowsAccessibilityBridge bridge, ElementI
             UiaInterop.UIA_NamePropertyId when bridge.GetVirtualItemLabel(listId, index) is { } name
                 => UiaVariant.FromBStr(name),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(bridge.ServedItemControlType(listId)),
+            UiaInterop.UIA_CulturePropertyId when UiaInterop.LocaleOf(bridge.LanguageOf(listId) ?? Strings.Language) is { } locale
+                => UiaVariant.FromInt(locale),
             UiaInterop.UIA_IsEnabledPropertyId => UiaVariant.FromBool(bridge.GetVirtualItemEnabled(listId, index)),
             UiaInterop.UIA_IsOffscreenPropertyId => UiaVariant.FromBool(bridge.GetVirtualItemOffscreen(listId, index)),
             // As an item node's wrapper answers it, from the state its events told.
@@ -115,7 +118,11 @@ internal sealed class UiaVirtualItem(WindowsAccessibilityBridge bridge, ElementI
                 => bridge.NativeVirtualItem(listId, index + 1),
             UiaInterop.NavigateDirection_PreviousSibling when index > 0
                 => bridge.NativeVirtualItem(listId, index - 1),
-            _ => IntPtr.Zero, // items have no children
+            // A table's row has its cells. A list's item has no children: Zero, which a cell of no table is.
+            UiaInterop.NavigateDirection_FirstChild => bridge.NativeCell(listId, index, 0, NativeProvider.As.Fragment),
+            UiaInterop.NavigateDirection_LastChild => bridge.NativeCell(listId, index,
+                (bridge.TableOf(listId)?.Columns?.Count ?? 0) - 1, NativeProvider.As.Fragment),
+            _ => IntPtr.Zero,
         };
         return 0;
     }

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 
 namespace HultUI;
@@ -21,10 +22,10 @@ public static class CredentialStore
     /// Credential Manager", "your desktop's keyring"), or null where it keeps none.</summary>
     public static string? DefaultName => Default switch
     {
-        WindowsCredentialStore => "the Windows Credential Manager",
-        SecretServiceCredentialStore { Unavailable: null } => "your desktop's keyring",
+        WindowsCredentialStore => HultUIStrings.Current.WindowsCredentialManager,
+        SecretServiceCredentialStore { Unavailable: null } => HultUIStrings.Current.DesktopKeyring,
         NoCredentialStore or SecretServiceCredentialStore => null,
-        _ => "this device's secure storage",
+        _ => HultUIStrings.Current.DeviceSecureStorage,
     };
 
     private static readonly ICredentialStore BuiltIn =

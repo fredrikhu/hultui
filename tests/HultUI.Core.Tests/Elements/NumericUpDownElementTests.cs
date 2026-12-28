@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Core.Tests.Elements;
@@ -16,6 +17,7 @@ public class NumericUpDownElementTests
         Assert.Equal(2.5, NumericUpDown.New(2.4, 0, 10, step: 0.5).Value);
     }
 
+    [UseCulture("")]
     [Fact]
     public void DisplayText_ShowsAsManyDecimalsAsTheStep()
     {

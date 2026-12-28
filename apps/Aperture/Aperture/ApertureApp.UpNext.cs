@@ -121,12 +121,24 @@ public sealed partial class ApertureApp
         // Quarter-second ticks: the number on screen only changes once a second, but a
         // tick that lands just after a second boundary would show it a beat late.
         _upNextTimer = new System.Threading.Timer(
-            _ => _app.Post(UpNextTick), null, 250, 250);
+            _ => _app.Post(UpNextTick), null, UpNextTickMs, UpNextTickMs);
     }
+
+    private const int UpNextTickMs = 250;
+    private long? _upNextLeftWhenPaused;
 
     private void UpNextTick()
     {
         if (_upNext is null || _upNextDeadline is null) { StopUpNextTimer(); return; }
+        // Over the credits the film can be paused, and one that is starts no other by itself: what was left
+        // when it was paused is left when it goes on. By the clock, as ticks come late.
+        if (_upNextOver is not null && _player is { State: PlaybackState.Paused })
+        {
+            _upNextLeftWhenPaused ??= _upNextDeadline - Environment.TickCount64;
+            _upNextDeadline = Environment.TickCount64 + _upNextLeftWhenPaused;
+            return;
+        }
+        _upNextLeftWhenPaused = null;
         if (UpNextSecondsLeft <= 0) PlayUpNext();
         else Rerender();
     }
@@ -144,6 +156,7 @@ public sealed partial class ApertureApp
     {
         if (_upNext is not { } next) return;
         _autoPlayedInARow = deliberate ? 0 : _autoPlayedInARow + 1;
+        _watchedToTheEnd = true;
         DismissUpNext();
 
         // Inside a queue, "next" means the next row — advancing keeps the place, where
@@ -156,8 +169,16 @@ public sealed partial class ApertureApp
         Play(next, next.ResumePosition ?? TimeSpan.Zero, countsAsDeliberate: false);
     }
 
+    /// <summary>The next one starts because this one is over, though its credits may be running
+    /// (ApertureApp.Skip.cs): <see cref="StopPlayback"/> tells the server it stopped at its end.</summary>
+    private bool _watchedToTheEnd;
+
     /// <summary>A new file is opening, so the last one's ending is history.</summary>
-    private void ForgetPlaybackEnding() => _endHandledFor = null;
+    private void ForgetPlaybackEnding()
+    {
+        _endHandledFor = null;
+        _watchedToTheEnd = false;
+    }
 
     /// <summary>Takes the prompt down without playing anything. The picture stays where it
     /// ended; Escape still stops.</summary>
@@ -165,6 +186,8 @@ public sealed partial class ApertureApp
     {
         _upNext = null;
         _upNextDeadline = null;
+        _upNextOver = null;
+        _upNextLeftWhenPaused = null;
         StopUpNextTimer();
         Rerender();
     }
@@ -189,32 +212,48 @@ public sealed partial class ApertureApp
     /// </summary>
     private Element BuildUpNextCard(MediaItem next)
     {
-        var card = Flex.Row(gap: Halide.S4)
-            .Padding(new Thickness(Halide.S4))
+        // In a narrow window the words and the buttons stand over each other. In a low one the buttons
+        // stand side by side, and the card is as low as two lines of text.
+        bool low = PlayerFitsIn(PlayerHeight).LowCard;
+        var card = (Halide.Narrow ? Flex.Column(gap: Halide.S2).Width(_window.LayoutWidth - Halide.S3 * 2)
+                : Flex.Row(gap: Halide.S4).AlignItems(AlignItems.Center))
+            .Padding(low ? new Thickness(6f, Halide.S3, 6f, Halide.S3) : new Thickness(Halide.Narrow ? Halide.S3 : Halide.S4))
             .CornerRadius(Halide.Radius2)
             .Background(Halide.Alpha(Halide.Surface, 0.96))
             .BorderColor(Halide.Border).BorderWidth(1f)
-            .AlignItems(AlignItems.Center)
             .AccessibleRole(AccessibilityRole.Dialog)
             .AccessibleName(UpNextIsAsking ? "Still watching?" : "Up next")
             .AutomationId("up-next");
         card.Position.Type = PositionType.Absolute;
-        card.Position.Right = Dimension.Px(Halide.S5);
-        card.Position.Bottom = Dimension.Px(Halide.S6 + Halide.S5);
+        card.Position.Right = Dimension.Px(Halide.Narrow || low ? Halide.S3 : Halide.S5);
+        if (low) card.MaxWidth(Dimension.Percent(94));   // of the sheet: a camera's cutout takes some of the window's width
+        // Over the player's controls, which are two or three rows on a phone: the card lay on them.
+        card.Position.Bottom = Dimension.Px(UpNextCardBottom);
         card.ZIndex(10);
 
-        card.AddChild(Artwork(next, ImageKind.Primary, 142f, 80f, Halide.Radius1));
+        // The still only where it fits: a phone held upright showed the right half of it.
+        if (!low && (!Halide.Phone || _window.LayoutWidth >= 480f)) card.AddChild(Artwork(next, ImageKind.Primary, 142f, 80f, Halide.Radius1));
 
         var text = Flex.Column(gap: Halide.S1).FlexShrink(1);
-        text.AddChild(Ui.Line(UpNextIsAsking ? "Still watching?" : "Up next", 11.5f, Halide.Accent300));
-        text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
+        string what = UpNextIsAsking ? "Still watching?" : "Up next";
         var sub = next.Kind == MediaKind.Episode && next.SeriesName is { Length: > 0 } series
             ? $"{series} · {next.SubLine}"
             : next.SubLine;
-        if (sub.Length > 0) text.AddChild(Ui.Line(sub, 11.5f, Halide.TextMuted));
+        if (low)
+        {
+            // One text, which ends in an ellipsis: beside "Still watching?" the series had no width left.
+            text.MinWidth(0).AddChild(Ui.Line(sub.Length > 0 ? $"{what} · {sub}" : what, 11.5f, Halide.Accent300));
+            text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
+        }
+        else
+        {
+            text.AddChild(Ui.Line(what, 11.5f, Halide.Accent300));
+            text.AddChild(Ui.Line(next.Name, 14f, Halide.Text));
+            if (sub.Length > 0) text.AddChild(Ui.Line(sub, 11.5f, Halide.TextMuted));
+        }
         card.AddChild(text);
 
-        var actions = Flex.Column(gap: Halide.S2).FlexShrink(0);
+        var actions = (low ? Flex.Row(gap: Halide.S2) : Flex.Column(gap: Halide.S2)).FlexShrink(0);
         if (UpNextIsAsking)
         {
             // No countdown here: the whole point is that nothing happens until someone

@@ -1,6 +1,9 @@
 using HultUI.Core.Accessibility;
+using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
+using HultUI.Core.Styling;
 using HultUI.Platform.Accessibility.Linux;
 using Xunit;
 
@@ -45,6 +48,72 @@ public class AtSpiTextTests
         Assert.Equal("$ ", AtSpiText.GetText(Screen, 18, -1));
     }
 
+    private static (string? Style, int Start, int End) StyleRun(AccessibleText text, int offset)
+    {
+        var (attributes, start, end) = AtSpiText.GetAttributeRun(text, offset, includeDefaults: true);
+        return (attributes.FirstOrDefault(a => a.Name == "paragraph-style").Value, start, end);
+    }
+
+    /// <summary>A heading's paragraph has the name of its style, in the app's language, as LibreOffice's
+    /// has; the text up to the next heading has none, and text with no formatting is one run.</summary>
+    [Fact]
+    public void AHeading_IsARunWithAParagraphStyle()
+    {
+        var doc = new RichDocument([RichBlock.Heading(1, "Meeting"), RichBlock.Paragraph("Body"), RichBlock.Heading(2, "Next")]);
+        var text = AccessibilityTreeBuilder.Build(RichTextEditorElement.New(doc)).CurrentText!;
+        Assert.Equal(("Heading 1", 0, 8), StyleRun(text, 0));
+        Assert.Equal((null, 8, 13), StyleRun(text, 9));
+        Assert.Equal(("Heading 2", 13, 17), StyleRun(text, 17));
+        Assert.Equal(("Heading 1", 0, 8), StyleRun(text, -1));   // -1 is the start, as elsewhere here
+        Assert.Equal((null, 0, Screen.Length), StyleRun(Screen, 12));
+        Assert.Empty(AtSpiText.GetAttributeRun(Screen, 12, includeDefaults: true).Attributes);
+        Assert.Empty(AtSpiText.GetDefaultAttributes(Screen));
+        Assert.Null(AtSpiText.GetAttributeValue(Screen, 12, "weight"));
+    }
+
+    /// <summary>The names and values are GTK's, which are what Orca knows: a size in points, a colour as three
+    /// numbers. Without the defaults, a run has only what sets it apart from a plain paragraph.</summary>
+    [Fact]
+    public void AMarkedRun_HasItsFontAndColours_AsGtkNamesThem()
+    {
+        var doc = new RichDocument(
+        [
+            RichBlock.Paragraph("a bold word", new RichSpan(2, 4, new RichMarks(InlineStyle.Bold | InlineStyle.Italic))),
+            RichBlock.Paragraph("red", new RichSpan(0, 3, new RichMarks(InlineStyle.Strike, Color: new Color(200, 16, 32), Highlight: new Color(255, 240, 0)))),
+            RichBlock.Of(BlockKind.BulletItem, "item"),
+        ]);
+        var editor = RichTextEditorElement.New(doc).Style(new TextInputStyle { Background = Color.White })
+            .FontFamily("Inter, sans-serif").FontSize(16).TextColor(new Color(17, 34, 51));
+        StyleResolver.Resolve(editor, Theme.Light);
+        var text = AccessibilityTreeBuilder.Build(editor).CurrentText!;
+
+        (string, string)[] plain =
+        [
+            ("family-name", "Inter"), ("size", "12"), ("weight", "400"), ("style", "normal"), ("underline", "none"),
+            ("strikethrough", "false"), ("fg-color", "17,34,51"), ("bg-color", "255,255,255"),
+            ("justification", "left"),
+        ];
+        Assert.Equal(plain, AtSpiText.GetDefaultAttributes(text));
+        Assert.Equal((0, 2), RunOf(text, 0, defaults: true, plain));
+        Assert.Equal((0, 2), RunOf(text, 0, defaults: false));
+        Assert.Equal((2, 6), RunOf(text, 3, defaults: false, ("weight", "700"), ("style", "italic")));
+        Assert.Equal((6, 12), RunOf(text, 11, defaults: false));   // with the line break after it
+        Assert.Equal((12, 16), RunOf(text, 12, defaults: false,
+            ("strikethrough", "true"), ("fg-color", "200,16,32"), ("bg-color", "255,240,0")));
+        Assert.Equal((16, 20), RunOf(text, 16, defaults: false, ("paragraph-style", "Bulleted list")));
+
+        Assert.Equal("700", AtSpiText.GetAttributeValue(text, 3, "weight"));
+        Assert.Equal("400", AtSpiText.GetAttributeValue(text, 8, "weight"));   // a default asked for by name is told
+        Assert.Null(AtSpiText.GetAttributeValue(text, 3, "paragraph-style"));
+    }
+
+    private static (int Start, int End) RunOf(AccessibleText text, int offset, bool defaults, params (string, string)[] expected)
+    {
+        var (attributes, start, end) = AtSpiText.GetAttributeRun(text, offset, defaults);
+        Assert.Equal(expected, attributes);
+        return (start, end);
+    }
+
     [Fact]
     public void BeforeAndAfter_AreTheNeighbouringUnits()
     {
@@ -67,10 +136,10 @@ public class AtSpiTextTests
     [Fact]
     public void AChange_IsOneDeletionAndOneInsertion_WhereTheTextsDiffer()
     {
-        Assert.Equal((null, (4, "X")), AtSpiText.Difference("$ ls", "$ lsX"));
-        Assert.Equal(((2, "ls"), null), AtSpiText.Difference("$ ls", "$ "));
-        Assert.Equal(((2, "a"), (2, "bc")), AtSpiText.Difference("$ a!", "$ bc!"));
-        Assert.Equal((null, null), AtSpiText.Difference("same", "same"));
+        Assert.Equal((null, (4, "X")), AtSpiText.Difference("$ ls", "$ lsX", []));
+        Assert.Equal(((2, "ls"), null), AtSpiText.Difference("$ ls", "$ ", []));
+        Assert.Equal(((2, "a"), (2, "bc")), AtSpiText.Difference("$ a!", "$ bc!", []));
+        Assert.Equal((null, null), AtSpiText.Difference("same", "same", []));
     }
 
     [Fact]
@@ -81,7 +150,7 @@ public class AtSpiTextTests
         input.Text = "hello";
         root.AddChild(input);
         var tree = AccessibilityTreeBuilder.Build(root);
-        var acc = AtSpiAccessible.From(tree.Children[0], isRoot: false, AtSpiConstants.RootPath, 0, 1f);
+        var acc = AtSpiAccessible.From(tree.Children[0], isWindow: false, AtSpiConstants.WindowPath, 0, 1f);
         Assert.DoesNotContain(AtSpiConstants.ValueInterface, acc.Interfaces);
     }
 }

@@ -155,7 +155,7 @@ sealed partial class CursorRowsView(List<PairRowItem> rows, bool keepRows) : Com
         row.AddChild(Text.New(item.RightTime).FontSize(10.5f).TextColor(Ui.Muted).GridColumn(4));
         row.AddChild(Text.New($"{item.RightSize:N0}").FontSize(10.5f).TextColor(Ui.Muted).TextAlign(TextAlign.Right).GridColumn(5));
         row.AddChild(Text.New(item.Path).FontSize(11.5f).TextAlign(TextAlign.Right).MaxLines(1).TextOverflow(TextOverflow.Ellipsis).GridColumn(6));
-        row.OnClick(_ => Cursor = rows.IndexOf(item));
+        row.On<ClickEvent>(_ => Cursor = rows.IndexOf(item));
         return row;
     }
 

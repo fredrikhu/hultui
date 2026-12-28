@@ -93,6 +93,8 @@ public class SliderElement : Element, IRangeValueElement
     public SliderElement()
     {
         IsFocusable = true;
+        ExtendsHitArea = true;
+        ShowsFocusVisual = false;   // draws its own
         Inherited.Cursor = CursorType.Pointer;
         // Each handler is static and finds its slider as the event's current target: one delegate
         // for every slider, not one a slider. Twelve handlers that each held their slider cost
@@ -234,7 +236,7 @@ public class SliderElement : Element, IRangeValueElement
         var st = theme.Get<SliderTheme>();
         _fillColor = st.FillColor ?? theme.Primary;
         _focusRingColor = theme.FocusRing;
-        _trackColor = st.TrackColor ?? theme.Border;
+        _trackColor = st.TrackColor ?? theme.ControlBorder;
         _thumbColor = st.ThumbColor ?? Color.White;
         _thumbBorderColor = st.ThumbBorderColor ?? _fillColor;
         _thumbBorderWidth = st.ThumbBorderWidth;
@@ -312,7 +314,7 @@ public class SliderElement : Element, IRangeValueElement
     }
 
     /// <summary>The thumb's centre: along the track by the value, which is clamped to the range.</summary>
-    private float ThumbX(in Rect box)
+    private protected float ThumbX(in Rect box)
     {
         double range = _max - _min;
         float t = range > 0 ? (float)((_value - _min) / range) : 0f;

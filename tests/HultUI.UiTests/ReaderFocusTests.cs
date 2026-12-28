@@ -202,7 +202,8 @@ public sealed class ReaderFocusTests(ITestOutputHelper output)
             }
             catch (Exception ex) { heard.Enqueue($"<{ex.GetType().Name}>"); }
         });
-        string[] ours = ["Home", "Personalization", "Gallery", "File", "View", "Help", "Menu bar"];
+        // The bar's UI Automation name is a Win32 menu bar's ("Application"): a focus on it is heard by it.
+        string[] ours = ["Home", "Personalization", "Gallery", "File", "View", "Help", "Application"];
         List<string> Heard()
         {
             var list = new List<string>();

@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Animation;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -20,12 +21,22 @@ namespace HultUI.Core.Elements;
 /// nothing to service and a build that stops asking for the spinner stops the tween.
 /// Dots rather than a rotated arc because the render context draws rounded rectangles
 /// and nothing rotates them: eight circles need no transform and no arc primitive.
+/// <para>For a user who asked the desktop for less motion (<see cref="Animate.ReducedMotion"/>) it does not
+/// turn: the whole ring fades slowly down and up.</para>
+/// <para>It is named "Loading" to a screen reader until the app says what is loading
+/// (<see cref="Element.AccessibleName"/>), and the name is spoken once it has turned for a second:
+/// a wait shorter than that is over before the words would be.</para>
 /// </remarks>
-public class SpinnerElement : Element, IRangeValueElement
+public class SpinnerElement : Element, IRangeValueElement, IWindowClaimant
 {
     private bool _spinning;
+    private bool _pulsing;
     private float _phase;
     private TweenHandle _tween;
+    private TweenHandle _say;
+    private const float SaySeconds = 1f;
+    // The window asked to say when the spinner leaves it while it turns.
+    private IWindowClaimHost? _goneHost;
     private float? _requestedSize;
 
     /// <summary>Diameter of the ring; null takes the theme's size.</summary>
@@ -37,13 +48,15 @@ public class SpinnerElement : Element, IRangeValueElement
     /// <summary>Alpha of the dot furthest behind the leading one, 0..1.</summary>
     public float TailAlpha { get; set; } = 0.15f;
 
-    /// <summary>Where the leading dot is, 0..1 of a turn. For tests.</summary>
+    /// <summary>Where the leading dot is, 0..1 of a turn, or of a pulse. For tests.</summary>
     public float Phase => _phase;
 
     public SpinnerElement()
     {
         Role = AccessibilityRole.ProgressBar;
     }
+
+    internal override string? DefaultAccessibleName => HultUIStrings.Current.Loading;
 
     protected internal override void ApplyTheme(Theme theme)
     {
@@ -64,25 +77,58 @@ public class SpinnerElement : Element, IRangeValueElement
 
     private void Start()
     {
-        if (_spinning || PeriodSeconds <= 0f) return;
+        if (_spinning || PeriodSeconds <= 0f || LeavingPicture.Drawing is not null) return;
         _spinning = true;
+        Turn();
+        _say = Animate.After(SaySeconds, () => { if (_spinning && IsHosted) Announce(AccessibleName ?? DefaultAccessibleName!); });
+        // A closed overlay and a closed window keep their host, so the tick never sees those go.
+        if (RootHost is IWindowClaimHost host)
+        {
+            _goneHost = host;
+            host.TellWhenGone(this, true);
+        }
+    }
+
+    private void Turn()
+    {
+        _tween.Cancel();
+        _pulsing = Animate.ReducedMotion;
         _tween = Animate.Value(0f, 1f, v =>
             {
                 if (!IsHosted) { Stop(); return; }
+                if (_pulsing != Animate.ReducedMotion) { Turn(); v = 0f; }
                 _phase = v;
                 MarkPaintDirty();
             })
-            .Duration(PeriodSeconds)
+            .Duration(_pulsing ? BusyPulse.Seconds : PeriodSeconds)
             .Ease(Easing.Linear)
             .Loop()
             .Start();
     }
 
+    /// <summary>Where it stopped: how the picture of one that fades out stands.</summary>
+    private float _phaseLeft;
+
     private void Stop()
     {
         _tween.Cancel();
+        _say.Cancel();
         _spinning = false;
+        if (_phase != 0f) _phaseLeft = _phase;
         _phase = 0f;
+        if (_goneHost is { } host)
+        {
+            _goneHost = null;
+            host.TellWhenGone(this, false);
+        }
+    }
+
+    /// <summary>Its overlay or its window closed, or <c>SetRoot</c> replaced its tree: it stops,
+    /// and turns again from its next paint if it is shown again.</summary>
+    void IWindowClaimant.LeftWindow()
+    {
+        _goneHost = null;   // the window has let go of it already
+        Stop();
     }
 
     protected override void OnUnmounted()
@@ -101,7 +147,8 @@ public class SpinnerElement : Element, IRangeValueElement
     {
         Start();
         var box = Layout.AbsoluteContentBox;
-        SpinnerRingPainter.Draw(ctx, box.X + box.Width / 2, box.Y + box.Height / 2, Size, Color, DotCount, _phase, TailAlpha);
+        float phase = LeavingPicture.Drawing is null ? _phase : _phaseLeft;
+        SpinnerRingPainter.Draw(ctx, box.X + box.Width / 2, box.Y + box.Height / 2, Size, Color, DotCount, phase, TailAlpha, _pulsing);
     }
 
     // ── IRangeValueElement: an indeterminate progress bar reports no value ──

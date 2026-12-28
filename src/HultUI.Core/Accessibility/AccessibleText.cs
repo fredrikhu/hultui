@@ -1,5 +1,6 @@
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 
 namespace HultUI.Core.Accessibility;
 
@@ -13,8 +14,9 @@ namespace HultUI.Core.Accessibility;
 /// <para>Paragraphs are the text's <c>'\n'</c>-separated runs. Lines are what a reader moves
 /// through by line and what <see cref="LineAt"/> answers: the paragraphs, unless the element
 /// says where its text wraps (<c>lineStarts</c>), and then the lines it draws — as a word
-/// processor's reader means a line. Offsets count UTF-16 code units, as both platforms do;
-/// moving by character steps over a surrogate pair whole.</para>
+/// processor's reader means a line. Offsets count UTF-16 code units, as UIA and Android do; AT-SPI
+/// counts characters (code points), and its bridge turns every offset into the other. Moving by
+/// character steps over a surrogate pair whole.</para>
 /// <para>Words are the framework's own (the same as a double-click selects): letters, digits
 /// and underscores, blanks, and everything else are three kinds, and a word runs to the start of
 /// the next one, so it includes the blanks after it — what a reader means by "next word".</para>
@@ -33,7 +35,8 @@ public sealed class AccessibleText
     /// say, and then only the element's own box is known.</param>
     /// <param name="visibleStart">The first character on screen; 0 for all of it.</param>
     /// <param name="visibleEnd">Past the last character on screen; -1 for the end.</param>
-    /// <param name="isReadOnly">Whether nothing the reader does may change the text.</param>
+    /// <param name="isReadOnly">Whether nothing the user types there changes the text. Narrator takes Tab
+    /// for itself in a text that says so (plan 24, 7.9).</param>
     /// <param name="lineStarts">Where each drawn line starts, for text that wraps; null when the
     /// lines are the paragraphs. Every paragraph's start is a line's start whether listed or not.</param>
     public AccessibleText(string text, int caret = -1, int selectionStart = -1, int selectionEnd = -1,
@@ -73,6 +76,9 @@ public sealed class AccessibleText
         VisibleStart = source.VisibleStart;
         VisibleEnd = source.VisibleEnd;
         IsReadOnly = source.IsReadOnly;
+        _formats = source._formats;
+        _look = source._look;
+        _surrogatePairs = source._surrogatePairs;
         _paragraphStarts = source._paragraphStarts;
         _lineStarts = source._lineStarts;
     }
@@ -121,6 +127,52 @@ public sealed class AccessibleText
 
     public bool IsReadOnly { get; }
     public AccessibleTextGeometry? Geometry { get; }
+
+    /// <summary>The document a rich text is of, and the look it is drawn in: what <see cref="Formats"/> are
+    /// found in.</summary>
+    internal (RichDocument Document, RichTextLook Look) RichText { init => (_formats, _look) = (value.Document, value.Look); }
+
+    /// <summary>The runs of one format in a rich text; null for text that has no formatting of its own. Worked
+    /// out the first time a reader asks, on any thread: an editor makes one of these texts a keystroke, and few
+    /// are asked. Two threads that ask at once make the same.</summary>
+    internal RichTextFormats? Formats => Volatile.Read(ref _formats) switch
+    {
+        RichDocument document => Found(new RichTextFormats(document, _look!, Text)),
+        var found => (RichTextFormats?)found,
+    };
+
+    // The document until then, and what was found in it from then on.
+    private object? _formats;
+    private readonly RichTextLook? _look;
+
+    private RichTextFormats Found(RichTextFormats formats)
+    {
+        Volatile.Write(ref _formats, formats);
+        return formats;
+    }
+
+    // ──── Surrogate pairs ────
+
+    /// <summary>Where each character of two UTF-16 units (an emoji) starts, in order; empty for most
+    /// texts. For a bridge whose platform counts characters: AT-SPI's. Found when one first asks, on
+    /// any thread; two threads that ask at once find the same.</summary>
+    internal int[] SurrogatePairs => _surrogatePairs ??= FindSurrogatePairs(Text);
+    private int[]? _surrogatePairs;
+
+    internal static int[] FindSurrogatePairs(string text)
+    {
+        List<int>? pairs = null;
+        AddSurrogatePairs(text, 0, ref pairs);
+        return pairs?.ToArray() ?? [];
+    }
+
+    /// <summary>Adds the pairs of <paramref name="text"/>, which starts at <paramref name="start"/>. A
+    /// vectorized search from one to the next. Half a pair on its own is none.</summary>
+    internal static void AddSurrogatePairs(string text, int start, ref List<int>? pairs)
+    {
+        for (int at = 0, i; (i = text.AsSpan(at).IndexOfAnyInRange('\uD800', '\uDBFF')) >= 0; at += i + 1)
+            if (at + i + 1 < text.Length && char.IsLowSurrogate(text[at + i + 1])) (pairs ??= []).Add(start + at + i);
+    }
 
     // ──── Lines ────
 
@@ -330,6 +382,17 @@ internal abstract class AccessibleTextVersion
     /// holds its string (a text area's) hands it over without making the tables of its lines and
     /// paragraphs. Any thread.</summary>
     public virtual string Characters => Text.Text;
+
+    /// <summary>The text's <see cref="AccessibleText.SurrogatePairs"/>, without making the text: what
+    /// AT-SPI's offset of the caret is counted with. UI thread.</summary>
+    public int[] SurrogatePairs => _surrogatePairs ??= FindSurrogatePairs();
+    private int[]? _surrogatePairs;
+
+    protected virtual int[] FindSurrogatePairs() => AccessibleText.FindSurrogatePairs(Characters);
+
+    /// <summary>A version taken before this one with the same text, or null: what it found is not
+    /// looked for again. A caret move in a long document must not read the document.</summary>
+    public AccessibleTextVersion? SurrogatePairsFrom { init => _surrogatePairs = value?._surrogatePairs; }
 
     /// <summary>The element's value with this text (UIA's ValueValue), made on first ask; any thread.</summary>
     public abstract string? Value { get; }

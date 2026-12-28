@@ -7,7 +7,8 @@ Build your first HultUI desktop application from scratch.
 - [.NET 11.0 SDK](https://dotnet.microsoft.com/download) or later (the repository's `global.json`
   asks for 11.0.100 or a later 11.0 SDK)
 - A GPU with OpenGL 3.3+ support
-- Linux (X11 or Wayland), Windows, or macOS
+- Windows or Linux (X11 or Wayland). An Android app is another kind of project: [ANDROID.md](ANDROID.md).
+  macOS is untested and not supported
 
 ## Create a New Project
 
@@ -165,7 +166,9 @@ Text properties like `FontSize`, `FontWeight`, and `TextColor` are inherited by 
 
 ## Handling Events
 
-Attach event handlers with `.OnClick()`, `.OnPointerEnter()`, and `.OnPointerLeave()`.
+Attach event handlers with `.Pressable()`, `.OnPointerEnter()`, and `.OnPointerLeave()`. `Pressable` makes a box a button:
+a click, Enter or Space presses it, Tab reaches it, and a screen reader is told what it is. `Button.New("Save").OnClick(...)`
+is a button with the theme's look.
 
 ```csharp
 using HultUI;
@@ -182,12 +185,11 @@ var button = Box.New()
     .CornerRadius(8f)
     .TextColor(Color.White)
     .FontWeight(FontWeight.Bold)
-    .Cursor(CursorType.Pointer)
     .Children(Text.New("Hover me"));
 
 button.OnPointerEnter(_ => button.BackgroundColor = hoverColor);
 button.OnPointerLeave(_ => button.BackgroundColor = baseColor);
-button.OnClick(_ => Console.WriteLine("Clicked!"));
+button.Pressable(() => Console.WriteLine("Clicked!"));
 
 var root = Flex.Column(gap: 16).Padding(24).Children(button);
 
@@ -197,6 +199,10 @@ app.Run();
 ```
 
 When you mutate an element's property (like `BackgroundColor`), the framework automatically marks it dirty and re-renders only what changed.
+
+A handler that throws ends the application, unless you listen to `app.UnhandledException` and go on: see
+[When your code throws](ERRORS.md). To let one part fail while the rest goes on, wrap it in an
+[`ErrorBoundary`](ERRORS.md#a-part-that-may-fail).
 
 ## Theme Switching
 
@@ -226,7 +232,6 @@ var toggle = Box.New()
     .CornerRadius(8f)
     .TextColor(Color.White)
     .FontWeight(FontWeight.Bold)
-    .Cursor(CursorType.Pointer)
     .Children(label);
 
 var root = Flex.Column(gap: 16).Padding(24).Children(
@@ -237,7 +242,7 @@ var root = Flex.Column(gap: 16).Padding(24).Children(
 using var app = new Application("Theme Demo", 800, 600);
 app.SetRoot(root);
 
-toggle.OnClick(_ =>
+toggle.Pressable(() =>
 {
     isDark = !isDark;
     app.Theme = isDark ? Theme.Dark : Theme.Light;
@@ -256,6 +261,12 @@ Press **F12** at any time while your app is running to toggle the DevTools overl
 - A performance HUD with FPS, style/layout/render/present timing, and element count
 
 This is built into every HultUI application. No extra setup required.
+
+## Hot Reload
+
+Start the app with `dotnet watch` instead of `dotnet run`, and a change to a component shows in the running window when you
+save, with its state kept. The trees in this guide are made in `Program.cs`, outside any component, so a change to them
+restarts the app instead. What shows at once and what needs a restart is in [Hot reload](HOT-RELOAD.md).
 
 ## Next Steps
 

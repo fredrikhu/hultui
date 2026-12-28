@@ -141,6 +141,9 @@ public static class ElementExtensions
         el.Inherited.CursorImage = image;
         return el;
     }
+    /// <summary>Lets a small target take the pointer up to 24 × 24 round its centre, drawn and laid out as it
+    /// is. See <see cref="Element.ExtendsHitArea"/>.</summary>
+    public static T ExtendsHitArea<T>(this T el, bool value = true) where T : Element { el.ExtendsHitArea = value; return el; }
 
     // ──── Text properties ────
     public static T TextOverflow<T>(this T el, TextOverflow overflow) where T : TextElement { el.Overflow = overflow; return el; }
@@ -160,8 +163,9 @@ public static class ElementExtensions
     /// <summary>Per-range text colors (syntax highlighting); see <see cref="TextElement.Spans"/>.</summary>
     public static T Spans<T>(this T el, IReadOnlyList<Rendering.TextSpan>? spans) where T : TextElement { el.Spans = spans; return el; }
 
-    /// <summary>Clickable ranges within the text, and what to do when one is clicked.
-    /// Style them separately with <see cref="TextElement.Spans"/>; see <see cref="TextElement.Links"/>.</summary>
+    /// <summary>The links in the text, and what to do when one is followed: by a click, by Enter with the
+    /// keyboard on it, or by a screen reader. Underlined, unless <see cref="TextElement.Spans"/> gives them
+    /// a look; see <see cref="TextElement.Links"/>.</summary>
     public static T Links<T>(this T el, IReadOnlyList<TextLink>? links, Action<string> onActivate) where T : TextElement
     { el.Links = links; el.LinkActivated = onActivate; return el; }
 
@@ -195,6 +199,10 @@ public static class ElementExtensions
     /// <see cref="TextInputKind.Number"/>, <c>@</c> for <see cref="TextInputKind.Email"/>. Sets
     /// <see cref="TextInputElement.InputKind"/>; <see cref="Password{T}"/> wins over it.</summary>
     public static T Kind<T>(this T el, TextInputKind kind) where T : TextInputElement { el.InputKind = kind; return el; }
+    /// <summary>The value can be selected and copied, not changed; see <see cref="TextInputElement.ReadOnly"/>.</summary>
+    public static T ReadOnly<T>(this T el, bool value = true) where T : TextInputElement { el.ReadOnly = value; return el; }
+    /// <summary>The most characters the user can put in the field; see <see cref="TextInputElement.MaxLength"/>.</summary>
+    public static T MaxLength<T>(this T el, int? length) where T : TextInputElement { el.MaxLength = length; return el; }
     /// <summary>A reusable look for this field, layered over the theme's; see <see cref="TextInputStyle"/>.</summary>
     public static T Style<T>(this T el, TextInputStyle? style) where T : TextInputElement { el.Style = style; return el; }
 
@@ -204,6 +212,8 @@ public static class ElementExtensions
     public static TextAreaElement Style(this TextAreaElement el, TextInputStyle? style) { el.Style = style; return el; }
     public static TextAreaElement OnTextChanged(this TextAreaElement el, Action<string> handler) { el.TextChanged = handler; return el; }
     public static TextAreaElement ReadOnly(this TextAreaElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The most characters the user can put in the area; see <see cref="TextAreaElement.MaxLength"/>.</summary>
+    public static TextAreaElement MaxLength(this TextAreaElement el, int? length) { el.MaxLength = length; return el; }
     public static TextAreaElement Spans(this TextAreaElement el, IReadOnlyList<TextSpan>? spans) { el.Spans = spans; return el; }
     /// <summary>Sets <see cref="TextAreaElement.Highlights"/>: backgrounds over the spans, such as
     /// find matches.</summary>
@@ -224,8 +234,7 @@ public static class ElementExtensions
 
     // ──── ToggleSwitch properties ────
     public static T OnToggled<T>(this T el, Action<bool> handler) where T : ToggleSwitchElement { el.OnChanged = handler; return el; }
-    /// <summary>Off: dimmed, unfocusable, and neither a click, Space nor a reader toggles it — but its tooltip still shows.</summary>
-    public static ToggleSwitchElement Enabled(this ToggleSwitchElement el, bool enabled = true) { el.IsEnabled = enabled; return el; }
+
 
     // ──── ProgressBar properties ────
     public static ProgressBarElement Value(this ProgressBarElement el, double value) { el.Value = value; return el; }
@@ -239,12 +248,22 @@ public static class ElementExtensions
     public static NumericUpDownElement Range(this NumericUpDownElement el, double min, double max) { el.Minimum = min; el.Maximum = max; return el; }
     public static NumericUpDownElement Step(this NumericUpDownElement el, double step) { el.Step = step; return el; }
     public static NumericUpDownElement LargeStep(this NumericUpDownElement el, double step) { el.LargeStep = step; return el; }
+    /// <summary>The culture whose decimal separator and minus it uses, in place of the current one.</summary>
+    public static NumericUpDownElement Culture(this NumericUpDownElement el, System.Globalization.CultureInfo culture) { el.Culture = culture; return el; }
     /// <summary>How the value is written: <c>.Format(v => $"{v:0.#} pt")</c>. Typing still
     /// parses a plain number.</summary>
     public static NumericUpDownElement Format(this NumericUpDownElement el, Func<double, string> format) { el.Formatter = format; return el; }
     public static NumericUpDownElement OnValueChanged(this NumericUpDownElement el, Action<double> handler) { el.OnChanged = handler; return el; }
 
-    // ──── The dropdown-shaped fields' style ────
+    // ──── The dropdown-shaped fields ────
+    /// <summary>The value can be read, not changed; see <see cref="NumericUpDownElement.ReadOnly"/>.</summary>
+    public static NumericUpDownElement ReadOnly(this NumericUpDownElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The date can be read, not changed; see <see cref="DatePickerElement.ReadOnly"/>.</summary>
+    public static DatePickerElement ReadOnly(this DatePickerElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The time can be read, not changed; see <see cref="TimePickerElement.ReadOnly"/>.</summary>
+    public static TimePickerElement ReadOnly(this TimePickerElement el, bool value = true) { el.ReadOnly = value; return el; }
+    /// <summary>The colour can be read, not changed; see <see cref="ColorPickerElement.ReadOnly"/>.</summary>
+    public static ColorPickerElement ReadOnly(this ColorPickerElement el, bool value = true) { el.ReadOnly = value; return el; }
     /// <summary>A reusable look for this field, laid over the theme's; see <see cref="DropdownStyle"/>.</summary>
     public static DropdownElement Style(this DropdownElement el, DropdownStyle? style) { el.Style = style; return el; }
     /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
@@ -253,6 +272,14 @@ public static class ElementExtensions
     public static DatePickerElement Style(this DatePickerElement el, DropdownStyle? style) { el.Style = style; return el; }
     /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
     public static TimePickerElement Style(this TimePickerElement el, DropdownStyle? style) { el.Style = style; return el; }
+    /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
+    public static ColorPickerElement Style(this ColorPickerElement el, DropdownStyle? style) { el.Style = style; return el; }
+
+    // ──── The colour pickers ────
+    /// <summary>The colour can be see-through; see <see cref="ColorPanelElement.AllowAlpha"/>.</summary>
+    public static ColorPickerElement AllowAlpha(this ColorPickerElement el, bool value = true) { el.AllowAlpha = value; return el; }
+    /// <inheritdoc cref="AllowAlpha(ColorPickerElement, bool)"/>
+    public static ColorPanelElement AllowAlpha(this ColorPanelElement el, bool value = true) { el.AllowAlpha = value; return el; }
 
     // ──── Slider properties ────
     public static SliderElement Value(this SliderElement el, double value) { el.Value = value; return el; }
@@ -267,8 +294,12 @@ public static class ElementExtensions
     public static T Variant<T>(this T el, ButtonVariant variant) where T : ButtonElement { el.Variant = variant; return el; }
     /// <summary>A reusable look for this button, layered over its variant's; see <see cref="ButtonStyle"/>.</summary>
     public static T Style<T>(this T el, ButtonStyle? style) where T : ButtonElement { el.Style = style; return el; }
-    /// <summary>Off: dimmed, unfocusable, and its click goes nowhere — but its tooltip still shows.</summary>
-    public static T Enabled<T>(this T el, bool enabled = true) where T : ButtonElement { el.IsEnabled = enabled; return el; }
+
+
+    // ──── Enabled ────
+    /// <summary>Off (false): the element and everything in it takes no input, is passed by Tab, dimmed and
+    /// told to readers as unavailable; its tooltip still shows. See <see cref="Element.IsEnabled"/>.</summary>
+    public static T Enabled<T>(this T el, bool enabled = true) where T : Element { el.IsEnabled = enabled; return el; }
 
     // ──── Identity ────
     /// <summary>
@@ -284,6 +315,19 @@ public static class ElementExtensions
     public static T AccessibleRole<T>(this T el, AccessibilityRole role) where T : Element { el.Role = role; return el; }
     public static T AccessibleName<T>(this T el, string name) where T : Element { el.AccessibleName = name; return el; }
     public static T AccessibleDescription<T>(this T el, string desc) where T : Element { el.AccessibleDescription = desc; return el; }
+    /// <summary>
+    /// Makes the element a heading of <paramref name="level"/>, 1 for the page's title down to 9: a
+    /// screen reader says so and moves between headings. It changes nothing drawn. See
+    /// <see cref="Element.HeadingLevel"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="level"/> is less than 0 or more than
+    /// 9; 0 is no heading.</exception>
+    public static T Heading<T>(this T el, int level) where T : Element { el.HeadingLevel = level; return el; }
+    /// <summary>The language of the element's words and of everything inside it, as a tag ("fr", "pt-BR"),
+    /// where it is not the app's: a screen reader can then speak it as it is spoken. See
+    /// <see cref="Element.Language"/>.</summary>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> is no language tag ("fr_FR").</exception>
+    public static T Language<T>(this T el, string? tag) where T : Element { el.Language = tag; return el; }
     public static T AutomationId<T>(this T el, string id) where T : Element { el.AutomationId = id; return el; }
     public static T AccessibleExpanded<T>(this T el, bool expanded) where T : Element { el.AccessibleExpanded = expanded; return el; }
     /// <summary>Selected or not, for one of a set — a tab; see <see cref="Element.AccessibleSelected"/>.</summary>
@@ -291,9 +335,56 @@ public static class ElementExtensions
     /// <summary>Enabled or not, as assistive technology reads it — a custom button drawn disabled;
     /// see <see cref="Element.AccessibleEnabled"/>. It changes only what a reader reads and can do.</summary>
     public static T AccessibleEnabled<T>(this T el, bool enabled) where T : Element { el.AccessibleEnabled = enabled; return el; }
+    /// <summary>A field that has to be filled in, as a screen reader says it; see
+    /// <see cref="Element.AccessibleRequired"/>. It checks nothing and draws nothing.</summary>
+    public static T AccessibleRequired<T>(this T el, bool required = true) where T : Element { el.AccessibleRequired = required; return el; }
+    /// <summary>What is wrong with what the field holds, as a screen reader says it, or null when nothing
+    /// is; see <see cref="Element.AccessibleError"/>. It draws nothing.</summary>
+    public static T AccessibleError<T>(this T el, string? error) where T : Element { el.AccessibleError = error; return el; }
 
     // ──── Events ────
+    /// <summary>Hears the clicks that reach this element, its descendants' too. On a box it is the mouse's
+    /// alone, though a screen reader is told of a button: for a box that acts as one use
+    /// <see cref="Pressable{T}(T, Action)"/>.</summary>
     public static T OnClick<T>(this T el, Action<ClickEvent> handler) where T : Element { el.On(handler); return el; }
+
+    /// <summary>
+    /// Makes a box a button: a click, Enter or Space on it runs <paramref name="action"/>, Tab stops at
+    /// it, it wears the focus ring and the hand cursor, and a screen reader is told it is a button, named
+    /// by the text in it. For a card, a chip or a row that <see cref="ButtonElement"/>'s look does not
+    /// fit; with nothing but a glyph in it, give it an <c>AccessibleName</c>.
+    /// <para>In a list that takes the arrow keys itself, leave the rows to <c>OnClick</c>, or each is a Tab
+    /// stop of its own. docs/FOCUS.md, "A box that is a button".</para>
+    /// </summary>
+    public static T Pressable<T>(this T el, Action action) where T : BoxElement => el.Pressable(_ => action());
+
+    /// <summary><see cref="Pressable{T}(T, Action)"/>, with the click: its modifiers, and its place, which for a key is
+    /// just under the box's bottom left corner, where a menu it opens belongs.</summary>
+    public static T Pressable<T>(this T el, Action<ClickEvent> action) where T : BoxElement
+    {
+        el.On(action);
+        el.IsFocusable = true;
+        el.Inherited.Cursor ??= CursorType.Pointer;
+        el.OnPassive(PressOnKey);
+        return el;
+    }
+
+    /// <summary>One handler for every pressable box, which reads the box it is on from the event: one that
+    /// closed over the box would press the build's copy, not the one on screen. Passive, as an arrow on a
+    /// focused chip that moves nothing would draw a frame of the same pixels.</summary>
+    private static readonly Action<KeyDownEvent> PressOnKey = static e =>
+    {
+        // Its own keys: one pressed on a button inside it is that button's.
+        if (e.Handled || !ReferenceEquals(e.Target, e.CurrentTarget) || e.CurrentTarget is not BoxElement box
+            || e.Key is not (KeyCode.Enter or KeyCode.NumpadEnter or KeyCode.Space)
+            || (e.Modifiers & (KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
+        var bounds = box.WindowBorderBox;
+        EventDispatcher.DispatchDirect(new ClickEvent { Position = new Point(bounds.X, bounds.Bottom) }, box);
+        e.Handled = true;
+        e.StopPropagation = true;
+        // The frame that a handler's click gets, which may have changed something without marking it.
+        box.MarkPaintDirty();
+    };
     public static T OnPointerDown<T>(this T el, Action<PointerDownEvent> handler) where T : Element { el.On(handler); return el; }
     public static T OnPointerUp<T>(this T el, Action<PointerUpEvent> handler) where T : Element { el.On(handler); return el; }
     /// <summary>The press ended without a release (the system took the touch, or a gesture
@@ -365,6 +456,10 @@ public static class ElementExtensions
         el.AddTransition(property, ms / 1000f, easing ?? Animation.Easing.EaseOutCubic);
         return el;
     }
+    /// <summary>The animation the element comes with, <c>Motion.Fade(0.12f)</c>; see <see cref="Element.Enter"/>.</summary>
+    public static T Enter<T>(this T el, Animation.Motion motion) where T : Element { el.Enter = motion; return el; }
+    /// <summary>The animation the element goes with, once it is out of the tree; see <see cref="Element.Exit"/>.</summary>
+    public static T Exit<T>(this T el, Animation.Motion motion) where T : Element { el.Exit = motion; return el; }
 
     // ──── Transform ──── (rotate/scale/translate pivot on the element's center; helpers merge)
     public static T Transform<T>(this T el, Transform2D transform) where T : Element { el.Transform = transform; return el; }

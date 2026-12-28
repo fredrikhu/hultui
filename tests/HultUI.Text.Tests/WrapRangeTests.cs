@@ -34,8 +34,8 @@ public class WrapRangeTests
         var wrapped = pipeline.Layout(Ideographs, Style, 70f, null);
         Assert.Equal(2, wrapped.Lines.Count);
         Assert.True(pipeline.KeptWrapRange(Ideographs, Style, null, out float from, out float below));
-        Assert.Equal(70f, from);
-        Assert.Equal(natural, below);
+        Assert.Equal(70f - TextPipeline.OneLineFitTolerance, from);
+        Assert.Equal(natural - TextPipeline.OneLineFitTolerance, below);
 
         Assert.Same(wrapped, pipeline.Layout(Ideographs, Style, 75.5f, null));
         LayoutAssert.Same(reference.Layout(Ideographs, Style, 75.5f, null), wrapped, "75.5 px");
@@ -53,8 +53,8 @@ public class WrapRangeTests
     {
         // The application team's label (TextPipeline.OneLineFitTolerance): sized to its text, its width can
         // come back a float error short of its own, and one line holds it whole there. Wrapped once a little
-        // narrower (a resize), its wrap is kept up to the text's own width; with its shaping let go of, that
-        // wrap is asked first and must leave those widths to the one line, as a fresh layout does.
+        // narrower (a resize), its wrap is kept up to there; with its shaping let go of, that wrap is asked
+        // first and must leave those widths to the one line, as a fresh layout does.
         const string label = "SAME DAY";
         var style = Style with { FontSize = 11f, LetterSpacing = 0.4f };
         var fonts = new StubFontCollection(charWidth: 6.5f);
@@ -63,12 +63,12 @@ public class WrapRangeTests
         float own = pipeline.Layout(label, style, float.PositiveInfinity, null).Size.Width;
         Assert.Equal(2, pipeline.Layout(label, style, own - 2 * TextPipeline.OneLineFitTolerance, null).Lines.Count);
         Assert.True(pipeline.KeptWrapRange(label, style, null, out float from, out float below));
-        Assert.Equal(own, below);
 
-        // The narrowest width the one-line fit holds, by its own test.
+        // The narrowest width the one-line fit holds, by its own test: the kept wrap's end.
         float edge = own - TextPipeline.OneLineFitTolerance;
         while (own <= MathF.BitDecrement(edge) + TextPipeline.OneLineFitTolerance) edge = MathF.BitDecrement(edge);
         while (!(own <= edge + TextPipeline.OneLineFitTolerance)) edge = MathF.BitIncrement(edge);
+        Assert.Equal(edge, below);
         Assert.True(from < edge);
 
         // What a 12 px padding added and taken off again gives back for it, a few ulps short, and the edge.

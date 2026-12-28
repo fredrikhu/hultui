@@ -1,4 +1,5 @@
 using HultUI.Core.Accessibility;
+using HultUI.Core.Localization;
 
 namespace HultUI.Platform.Accessibility.Android;
 
@@ -48,6 +49,8 @@ internal static class AndroidNodeMapper
     /// Search field (a Galaxy S25). A toggle's content change carried its name, and TalkBack spoke
     /// that, not its new state: a double tap on Aperture's Favourites chip said "Favourites", not
     /// "On" (TalkBack 15 on the emulator, and the S25).</para>
+    /// <para>The focus on a list or a table says its name, which is its container's title and no text:
+    /// Tab into one with nothing chosen was silent.</para>
     /// </summary>
     public static string? EventWords(AndroidNode node, AndroidEventType type) => type switch
     {
@@ -55,8 +58,15 @@ internal static class AndroidNodeMapper
         AndroidEventType.WindowContentChanged when node.LiveRegion == AndroidLiveRegion.None => null,
         _ => Nonempty(node.Text)
             ?? (node.ClassName == AndroidClasses.EditText ? Nonempty(node.HintText) : null)
-            ?? Nonempty(node.ContentDescription),
+            ?? Nonempty(node.ContentDescription)
+            ?? (type == AndroidEventType.ViewFocused && node.Collection is not null ? Nonempty(node.ContainerTitle) : null),
     };
+
+    /// <summary>The node's state in words: its own, and that it is required where the platform has no other
+    /// way to say so (<paramref name="hasRequired"/>: Android 16 has).</summary>
+    public static string? StateWords(AndroidNode node, bool hasRequired) =>
+        node.Has(AndroidNodeFlags.Required) && !hasRequired
+            ? Join(node.StateDescription, HultUIStrings.Current.StateRequired) : node.StateDescription;
 
     /// <summary>A control with a name, which says what is drawn inside it; or an alert with one.
     /// The Fluent sample's InfoBars name themselves by their title and message, and TalkBack read
@@ -74,8 +84,9 @@ internal static class AndroidNodeMapper
     /// <param name="accessibilityFocused">Whether TalkBack's focus is on it.</param>
     /// <param name="servedIndex">For an item of a list served on demand, made with no parent: its
     /// index, its row in the list. -1 for any other node, whose place its parent's children say.</param>
+    /// <param name="servedBy">That list.</param>
     public static AndroidNode Map(AccessibilityNode node, int id, int parentId, int[] children, PixelBox bounds,
-        bool accessibilityFocused, int servedIndex = -1)
+        bool accessibilityFocused, int servedIndex = -1, AccessibilityNode? servedBy = null)
     {
         var role = node.Role;
         bool enabled = node.IsEnabled;
@@ -95,7 +106,9 @@ internal static class AndroidNodeMapper
         if (accessibilityFocused) flags |= AndroidNodeFlags.AccessibilityFocused;
         if (visible) flags |= AndroidNodeFlags.VisibleToUser;
         if (node.IsPassword) flags |= AndroidNodeFlags.Password;
-        if (role == AccessibilityRole.Heading) flags |= AndroidNodeFlags.Heading;
+        if (node.HeadingLevel > 0) flags |= AndroidNodeFlags.Heading;   // Android has no levels
+        if (node.IsRequired) flags |= AndroidNodeFlags.Required;
+        if (node.Error is not null) flags |= AndroidNodeFlags.Invalid;
         // Not for a menu item or a radio button (SelectedIsChecked): their selected state is told as
         // checked, or not at all.
         bool selected = node.IsSelected == true && !SelectedIsChecked(role);
@@ -119,7 +132,7 @@ internal static class AndroidNodeMapper
         if (role is AccessibilityRole.Dialog or AccessibilityRole.Menu) actions |= AndroidActions.Dismiss;
         if (enabled && focusable) actions |= node.IsFocused ? AndroidActions.ClearFocus : AndroidActions.Focus;
         if (enabled && node.Expanded is { } expanded) actions |= expanded ? AndroidActions.Collapse : AndroidActions.Expand;
-        if (enabled && node.IsSelected == false && role is AccessibilityRole.ListItem or AccessibilityRole.Tab
+        if (enabled && node.IsSelected == false && role is AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.Tab
                 or AccessibilityRole.TreeItem or AccessibilityRole.RadioButton)
             actions |= AndroidActions.Select;
 
@@ -142,13 +155,12 @@ internal static class AndroidNodeMapper
         // from 11): a switch "On" or "Off", a check box or a radio button "Checked" or "Not checked".
         // TalkBack says that, and says it again when it changes: it read Aperture's Favourites chip
         // as "Favourites. Switch", neither on nor off (TalkBack 15 on the emulator), and the Fluent
-        // sample's check boxes, toggled, gave their sound and no words (a Galaxy S25). English, as
-        // HultUI's other spoken words are for now.
+        // sample's check boxes, toggled, gave their sound and no words (a Galaxy S25).
         if (state is null)
             state = ClassOf(node) switch
             {
-                AndroidClasses.Switch => IsChecked(node) ? "On" : "Off",
-                AndroidClasses.CheckBox or AndroidClasses.RadioButton => IsChecked(node) ? "Checked" : "Not checked",
+                AndroidClasses.Switch => IsChecked(node) ? HultUIStrings.Current.StateOn : HultUIStrings.Current.StateOff,
+                AndroidClasses.CheckBox or AndroidClasses.RadioButton => IsChecked(node) ? HultUIStrings.Current.StateChecked : HultUIStrings.Current.StateNotChecked,
                 _ => null,
             };
 
@@ -168,7 +180,7 @@ internal static class AndroidNodeMapper
         if (role == AccessibilityRole.TextInput)
         {
             var current = node.CurrentText;
-            bool editable = enabled && !(current?.IsReadOnly ?? false);
+            bool editable = enabled && !node.IsReadOnly && !(current?.IsReadOnly ?? false);
             if (editable)
             {
                 flags |= AndroidNodeFlags.Editable;
@@ -200,6 +212,9 @@ internal static class AndroidNodeMapper
             ContentDescription = contentDescription,
             HintText = hint,
             StateDescription = state,
+            Error = node.Error,
+            Language = node.Language ?? Strings.Language,
+            TextLanguage = role is AccessibilityRole.TextInput or AccessibilityRole.Document ? node.Language : node.Language ?? Strings.Language,
             PaneTitle = paneTitle,
             ContainerTitle = containerTitle,
             Expanded = role == AccessibilityRole.ComboBox ? null : node.Expanded,
@@ -209,7 +224,7 @@ internal static class AndroidNodeMapper
             Range = range,
             Collection = CollectionOf(node),
             CollectionItem = servedIndex >= 0
-                ? new AndroidCollectionItem(servedIndex, 0, false, selected)
+                ? new AndroidCollectionItem(servedIndex, 0, false, selected, ColumnsOf(servedBy))
                 : CollectionItemOf(node),
             Granularities = granularities,
             SelectionStart = selectionStart,
@@ -229,6 +244,7 @@ internal static class AndroidNodeMapper
         AccessibilityRole.Label or AccessibilityRole.Heading => AndroidClasses.TextView,
         AccessibilityRole.Image => AndroidClasses.ImageView,
         AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu => AndroidClasses.ListView,
+        AccessibilityRole.Table => AndroidClasses.GridView,
         AccessibilityRole.ScrollView => IsSideways(node) ? AndroidClasses.HorizontalScrollView : AndroidClasses.ScrollView,
         AccessibilityRole.Slider => AndroidClasses.SeekBar,
         AccessibilityRole.Checkbox => AndroidClasses.CheckBox,
@@ -241,21 +257,20 @@ internal static class AndroidNodeMapper
     };
 
     /// <summary>
-    /// The role, spoken, for the roles no widget class names: as Compose names a tab. English, as
-    /// HultUI's other spoken words are for now; TalkBack's own role words (button, check box) are
-    /// its own and follow the phone's language.
+    /// The role, spoken, for the roles no widget class names: as Compose names a tab. In the app's
+    /// language; TalkBack's own role words (button, check box) are its own and follow the phone's.
     /// </summary>
     public static string? RoleDescriptionOf(AccessibilityRole role) => role switch
     {
-        AccessibilityRole.Link => "Link",
-        AccessibilityRole.Tab => "Tab",
-        AccessibilityRole.MenuItem => "Menu item",
-        AccessibilityRole.Menu => "Menu",
-        AccessibilityRole.MenuBar => "Menu bar",
-        AccessibilityRole.TreeItem => "Tree item",
+        AccessibilityRole.Link => HultUIStrings.Current.RoleLink,
+        AccessibilityRole.Tab => HultUIStrings.Current.RoleTab,
+        AccessibilityRole.MenuItem => HultUIStrings.Current.RoleMenuItem,
+        AccessibilityRole.Menu => HultUIStrings.Current.RoleMenu,
+        AccessibilityRole.MenuBar => HultUIStrings.Current.RoleMenuBar,
+        AccessibilityRole.TreeItem => HultUIStrings.Current.RoleTreeItem,
         // No word for a column header: it is a header item of its table's collection, which
         // TalkBack says "column header" for. With one of ours too it said it twice (a Galaxy S25).
-        AccessibilityRole.SpinButton => "Spin button",
+        AccessibilityRole.SpinButton => HultUIStrings.Current.RoleSpinButton,
         _ => null,
     };
 
@@ -292,7 +307,7 @@ internal static class AndroidNodeMapper
                 // Cancel button), and TalkBack said only "Cancel. Button", never the title (seen on
                 // the emulator).
                 return (null, null, description, name, name);
-            case AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
+            case AccessibilityRole.List or AccessibilityRole.Table or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
                 or AccessibilityRole.TabList or AccessibilityRole.TabPanel or AccessibilityRole.Group
                 or AccessibilityRole.ScrollView or AccessibilityRole.Document or AccessibilityRole.Application:
                 return (null, null, description, null, name);
@@ -351,7 +366,7 @@ internal static class AndroidNodeMapper
 
     private static bool IsClickableRole(AccessibilityRole role) => role is AccessibilityRole.Button or AccessibilityRole.Link
         or AccessibilityRole.Checkbox or AccessibilityRole.RadioButton or AccessibilityRole.Switch or AccessibilityRole.Tab
-        or AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem
+        or AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem
         or AccessibilityRole.ColumnHeader or AccessibilityRole.ComboBox;
 
     /// <summary>A check box, a switch, a radio button, a button that toggles.</summary>
@@ -387,14 +402,17 @@ internal static class AndroidNodeMapper
         return (offset.Y > 0.5f, offset.Y < maxY - 0.5f, offset.X > 0.5f, offset.X < maxX - 0.5f);
     }
 
-    private static bool IsItemRole(AccessibilityRole role) => role is AccessibilityRole.ListItem or AccessibilityRole.TreeItem
-        or AccessibilityRole.MenuItem or AccessibilityRole.Tab;
+    private static bool IsItemRole(AccessibilityRole role) => role is AccessibilityRole.ListItem or AccessibilityRole.Row
+        or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem or AccessibilityRole.Tab;
 
-    /// <summary>A list's, a tree's, a menu's or a tab strip's items, counted: TalkBack says "in list,
-    /// 12 items" as it enters one.</summary>
+    /// <summary>How many columns a table shows; 1 for a list, or a table that does not say.</summary>
+    private static int ColumnsOf(AccessibilityNode? list) => Math.Max(1, list?.Columns?.Count ?? 1);
+
+    /// <summary>A list's, a table's, a tree's, a menu's or a tab strip's items, counted: TalkBack says "in
+    /// list, 12 items" as it enters one. A table by its rows and its columns.</summary>
     public static AndroidCollection? CollectionOf(AccessibilityNode node)
     {
-        if (node.Role is not (AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.TabList))
+        if (node.Role is not (AccessibilityRole.List or AccessibilityRole.Table or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.TabList))
             return null;
         int count = 0;
         bool selectable = false;
@@ -415,10 +433,11 @@ internal static class AndroidNodeMapper
             : selectable || node.IsVirtualItemContainer ? AndroidSelectionMode.Single : AndroidSelectionMode.None;
         return node.Role == AccessibilityRole.TabList
             ? new AndroidCollection(1, count, false, mode)
-            : new AndroidCollection(count, 1, node.Role == AccessibilityRole.Tree, mode);
+            : new AndroidCollection(count, ColumnsOf(node), node.Role == AccessibilityRole.Tree, mode);
     }
 
-    /// <summary>An item's place in its list (row) or its tab strip (column).</summary>
+    /// <summary>An item's place in its list (row) or its tab strip (column). A table's row is one stop with
+    /// all it says, so it is one item across all of the table's columns.</summary>
     public static AndroidCollectionItem? CollectionItemOf(AccessibilityNode node)
     {
         bool header = node.Role == AccessibilityRole.ColumnHeader;
@@ -433,7 +452,8 @@ internal static class AndroidNodeMapper
         bool across = parent.Role == AccessibilityRole.TabList || header;
         // A menu item's selected state is the menu's cursor, which TalkBack is not told (Map).
         bool selected = node.IsSelected == true && !SelectedIsChecked(node.Role);
-        return new AndroidCollectionItem(across ? 0 : index, across ? index : 0, header, selected);
+        return new AndroidCollectionItem(across ? 0 : index, across ? index : 0, header, selected,
+            node.Role == AccessibilityRole.Row ? ColumnsOf(parent) : 1);
     }
 
     /// <summary>

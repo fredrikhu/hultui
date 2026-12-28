@@ -15,7 +15,7 @@ namespace HultUI.Core.Styling;
 /// </summary>
 public sealed class SliderTheme : IThemeExtension<SliderTheme>
 {
-    /// <summary>The unfilled part of the track. Falls back to <see cref="Theme.Border"/>.</summary>
+    /// <summary>The unfilled part of the track. Falls back to <see cref="Theme.ControlBorder"/>.</summary>
     public Color? TrackColor { get; init; }
 
     /// <summary>The filled part, left of the thumb. Falls back to <see cref="Theme.Primary"/>.</summary>

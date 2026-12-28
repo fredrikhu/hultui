@@ -8,8 +8,8 @@
 /// <para><see cref="Calls"/> records every request in order
 /// (<c>GetItems(parent=movies)</c>, <c>ReportProgress(00:01:30)</c>…), which is how the
 /// playback-reporting tests assert on what the server would have been told.
-/// <see cref="FailWith"/> scripts a failure for the next call, so the failure copy can be
-/// tested without unplugging anything.</para>
+/// <see cref="FailWith"/> scripts a failure for the next call, and <see cref="FailEveryCallWith"/>
+/// one for every call, so the failure copy can be tested without unplugging anything.</para>
 /// </summary>
 public sealed class FakeMediaLibrary : IMediaLibrary
 {
@@ -26,11 +26,32 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     public ServerInfo Server { get; }
     public SignedInUser User { get; }
 
-    /// <summary>Every call made, in order, for a test to assert on.</summary>
-    public List<string> Calls { get; } = [];
+    /// <summary>Every call made, in order, for a test to assert on. The app's loads ask from several
+    /// threads at once.</summary>
+    public CallLog Calls { get; } = [];
 
     /// <summary>When set, the next call fails with this and clears it.</summary>
     public ApertureFailure? FailWith { get; set; }
+
+    /// <summary>When set, every call that <see cref="FailWith"/> can fail fails with this, until it is
+    /// cleared: a token the server has revoked, which every request meets from then on. Which call is
+    /// "the next one" for <see cref="FailWith"/> is a race when the app makes several at once, from
+    /// loaders whose producers run side by side: F5 asks for Home's rows and a new-seasons look
+    /// together, and a look that fails is quiet.</summary>
+    public ApertureFailure? FailEveryCallWith { get; set; }
+
+    /// <summary>The failure this call meets, if any: <see cref="FailEveryCallWith"/>, or
+    /// <see cref="FailWith"/>, which it takes.</summary>
+    private ApertureFailure? Failure()
+    {
+        if (FailEveryCallWith is { } always) return always;
+        if (FailWith is { } once)
+        {
+            FailWith = null;
+            return once;
+        }
+        return null;
+    }
 
     /// <summary>Items the user is part-way through, in the order the home screen shows them.</summary>
     public List<string> ResumeIds { get; } = [];
@@ -306,10 +327,83 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     public Task<ApertureResult<MediaItem>> GetItemAsync(string itemId, CancellationToken ct = default)
     {
         Calls.Add($"GetItem({itemId})");
-        if (FailWith is { } f) { FailWith = null; return Task.FromResult(ApertureResult<MediaItem>.Fail(f)); }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<MediaItem>.Fail(f));
         return Task.FromResult(_items.TryGetValue(itemId, out var item)
             ? ApertureResult<MediaItem>.Success(item)
             : ApertureResult<MediaItem>.Fail(ApertureFailureKind.NotFound, "No such item"));
+    }
+
+    /// <summary>What the Metadata page shows of an item beyond the item itself, by item id; unset shows
+    /// the item alone.</summary>
+    public Dictionary<string, ItemMetadata> Metadata { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public Task<ApertureResult<ItemMetadata>> GetMetadataAsync(string itemId, CancellationToken ct = default)
+    {
+        Calls.Add($"GetMetadata({itemId})");
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<ItemMetadata>.Fail(f));
+        if (!_items.TryGetValue(itemId, out var item))
+            return Task.FromResult(ApertureResult<ItemMetadata>.Fail(ApertureFailureKind.NotFound, "No such item"));
+        return Task.FromResult(ApertureResult<ItemMetadata>.Success(
+            Metadata.TryGetValue(itemId, out var set) ? set with { Item = item } : new ItemMetadata { Item = item }));
+    }
+
+    /// <summary>Whether the user is the server's administrator, who alone may refresh metadata.</summary>
+    public bool IsAdministrator { get; set; }
+
+    /// <summary>The segments a server's plugin has marked, by item id. None are, unless a test says so.</summary>
+    public Dictionary<string, IReadOnlyList<MediaSegment>> Segments { get; } = [];
+
+    /// <summary>The items whose segments were asked for. Not in Calls: asked beside the calls a test of
+    /// playback looks at.</summary>
+    public List<string> SegmentAsks { get; } = [];
+
+    public Task<ApertureResult<IReadOnlyList<MediaSegment>>> GetSegmentsAsync(string itemId, CancellationToken ct = default)
+    {
+        lock (SegmentAsks) SegmentAsks.Add(itemId);
+        return Task.FromResult(ApertureResult<IReadOnlyList<MediaSegment>>.Success(Segments.GetValueOrDefault(itemId) ?? []));
+    }
+
+    /// <summary>How many times the app asked whether the user is one. Not recorded in Calls, as
+    /// CanDownloadAsync is not: asked once as the library opens, beside the calls a test looks at.</summary>
+    public int AdministratorAsks { get; private set; }
+
+    /// <summary>How many of those asks fail before one is answered.</summary>
+    public int AdministratorAsksToFail { get; set; }
+
+    public Task<ApertureResult<bool>> CanRefreshMetadataAsync(CancellationToken ct = default) =>
+        Task.FromResult(AdministratorAsks++ < AdministratorAsksToFail
+            ? ApertureResult<bool>.Fail(ApertureFailureKind.Timeout, "No answer")
+            : ApertureResult<bool>.Success(IsAdministrator));
+
+    /// <summary>Every refresh asked for, in order.</summary>
+    public List<(string ItemId, MetadataRefresh Refresh)> Refreshes { get; } = [];
+
+    private readonly Dictionary<string, int> _stamps = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Takes the refresh and changes nothing, as the server does: it is done when a test says so
+    /// (<see cref="FinishRefresh"/>).</summary>
+    public Task<ApertureResult<bool>> RefreshMetadataAsync(string itemId, MetadataRefresh refresh, CancellationToken ct = default)
+    {
+        Calls.Add($"RefreshMetadata({itemId}, {refresh.Kind})");
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<bool>.Fail(f));
+        if (!IsAdministrator)
+            return Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "Administrators only", 403));
+        Refreshes.Add((itemId, refresh));
+        return Task.FromResult(ApertureResult<bool>.Success(true));
+    }
+
+    /// <summary>The server has got to a refresh: the item as it found it, saved, so its stamp moves.</summary>
+    public void FinishRefresh(MediaItem item)
+    {
+        Update(item);
+        lock (_stamps) _stamps[item.Id] = _stamps.GetValueOrDefault(item.Id) + 1;
+    }
+
+    public Task<ApertureResult<string?>> GetMetadataStampAsync(string itemId, CancellationToken ct = default)
+    {
+        Calls.Add($"GetMetadataStamp({itemId})");
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<string?>.Fail(f));
+        lock (_stamps) return Task.FromResult(ApertureResult<string?>.Success("stamp-" + _stamps.GetValueOrDefault(itemId)));
     }
 
     // The size goes into the URL as the real server's does, so a test can see what size the
@@ -334,7 +428,7 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     {
         Calls.Add($"StartPlayback({itemId}, at={startPosition:g}"
             + (maxBitrateBps is { } bps ? $", max={bps}" : "") + ")");
-        if (FailWith is { } f) { FailWith = null; return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(f)); }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(f));
         if (!_items.TryGetValue(itemId, out var item))
             return Task.FromResult(ApertureResult<PlaybackTarget>.Fail(ApertureFailureKind.NotFound, "No such item"));
         // A ceiling is what makes a server transcode, so a capped start reports one, at the HLS
@@ -430,8 +524,8 @@ public sealed class FakeMediaLibrary : IMediaLibrary
     /// <summary>The size each download reports, by item id; unset reports none.</summary>
     public Dictionary<string, long> DownloadSizes { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    // Neither is recorded in Calls: the download queue asks from its own thread, and Calls is the UI
-    // thread's list.
+    // Neither is recorded in Calls: the download queue asks when it gets to it, so its calls would come
+    // at any place among those a test looks at.
     public Task<ApertureResult<bool>> CanDownloadAsync(CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<bool>.Success(AllowDownloads));
 
@@ -525,11 +619,7 @@ public sealed class FakeMediaLibrary : IMediaLibrary
 
     private Task<ApertureResult<T>> Result<T>(T value)
     {
-        if (FailWith is { } f)
-        {
-            FailWith = null;
-            return Task.FromResult(ApertureResult<T>.Fail(f));
-        }
+        if (Failure() is { } f) return Task.FromResult(ApertureResult<T>.Fail(f));
         return Task.FromResult(ApertureResult<T>.Success(value));
     }
 }

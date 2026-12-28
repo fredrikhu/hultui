@@ -107,6 +107,10 @@ session.PumpFrame(TimeSpan.FromMilliseconds(600)); // past ShowDelay (0.5 s)
 Assert.NotEmpty(window.OverlayContents);           // tooltip is open
 ```
 
+- **A dialog, popover or menu that has closed** is out of `OverlayContents` at once, but fades for 0.12 s in what
+  `CapturePixels` and `RenderLog` hold ([ANIMATIONS.md](ANIMATIONS.md#enter-and-exit)). Pump past it, or use
+  `HeadlessOptions.ReducedMotion`.
+
 **`AsyncLoader` is deterministic under a session.** Its thread-pool hop becomes a queue the pump drains at the top of each frame: a load requested during frame N's build runs its producer at the start of frame N+1 and its value is applied in that same frame — one frame later, every run, regardless of machine load. So a chain of loads needs exactly one `PumpFrame()` per stage (tree → selection → content is three pumps), and no `PumpUntil`. The producer is *not* run inline during `Load` — that was tried and broke code that depends on the value arriving on a later frame. The producers a frame drains run concurrently on the thread pool, as they would in an app (an app opening five views waits for the slowest load, not all five in a row), and the drain waits for all of them; their values are applied in the order the loads were requested, not the order they finished. A producer is therefore never on the test thread: one that touches UI state fails headless as it would in the app.
 
 **The one escape from determinism:** `PumpUntil(condition)` / `PumpUntilCompleted(task)` pump repeatedly with a *real-time* timeout (default 5 s), yielding briefly between pumps so background work the session does not control (raw `Task.Run`, real I/O posting back with `InvokeOnMainThread`) can finish. Use them exactly at those boundaries; keep everything else — `AsyncLoader` included — on explicit pumps.
@@ -170,6 +174,18 @@ opens. Time the double tap with `PumpFrame(TimeSpan)` between the taps, as for a
 
 Events enter through the same single funnel as real SDL input, so hit-testing, capture, hover enter/leave, focus-on-click, drag thresholds, and click synthesis all exercise production code paths. `window.Clipboard` and `window.TextInputHost` are in-memory recorders — Ctrl+C lands in `Clipboard.Text`, and `TextInputHost.IsTextInputActive` asserts the IME was armed on focus. `TextInputHost.StartCount` and `StopCount` count the starts and stops, for a test that the input method is not restarted, and `CompositionClearCount` the compositions cancelled. A window's `RequestActivationToken` answers `headless-activation-1`, `-2`, … and `ActivationTokenRequests` lists what each was for.
 
+What a host asks of the window, such as a game that shows it over its own picture, is asked on the window itself.
+`SendInput` takes the place of the driver for that input: do not send the same one both ways.
+
+```csharp
+Assert.False(window.Window.HasUiAt(new Point(390, 290)));   // the game's
+bool used = window.Window.SendInput(
+    new InputEvent.KeyInput(KeyCode.Escape, KeyModifiers.None, IsDown: true, IsRepeat: false));
+```
+
+A new control that takes keys gets a line in `HostInputTests.Controls`: that test sends every key to every control and
+fails for one that changes what is drawn and is not marked as used (`tests/Shared/KeyUse.cs`).
+
 By default text always arrives, armed or not, which a real window does not do: SDL sends no
 text while text input is off, and a key typed then reads `Text == ""`. A test of what is armed
 sets `window.RequireArmedTextInput = true`; then
@@ -190,6 +206,21 @@ time shown at once, a click held until a handler subscribes), moves scheduled on
 the session's clock passes them, `Click(tag)` raises `Activated` at the next frame, and
 `Press(tag, buttonId)` raises `ButtonPressed` there. [NOTIFICATIONS.md](NOTIFICATIONS.md) has an
 example.
+
+A `TrayIcon` needs no fake handed in: the session has a tray of its own.
+
+```csharp
+var tray = Assert.Single(session.TrayIcons);
+Assert.Equal("Junction, 3 changes", tray.Tooltip);
+tray.Click();                             // Activated
+tray.Press("Pause", "One hour");          // opens the menu and presses an item, here in a submenu
+session.PumpFrame();                      // what they run is posted, as on a desktop
+
+session.TrayIsSupported = false;          // GNOME: TrayIcon.IsSupported is false, and no icon shows
+```
+
+`Press` throws for an item that is not there or is disabled, and `OpenMenu()` gives the items to look
+at. A hidden window (`Window.Hide`) draws nothing here either: `PumpFrame` returns false for it.
 
 ## Queries
 
@@ -231,12 +262,13 @@ Expect(session.GetByLabel("Email"), TimeSpan.FromSeconds(1)).ToHaveValue("a@b.c"
 - **Matching.** `GetByRole(role, name?, exact?)` and `GetByText(text, exact?)` match a name (or,
   for text, a value) as a case-insensitive, whitespace-normalised substring; `exact: true` is
   ordinal equality. `GetByLabel` finds a control (field, checkbox, combo, slider, button) whose
-  accessible name matches, or the first control after a matching label among its siblings —
-  HultUI has no label-for association, so the "label, then field" row is the convention.
+  label matches (`Field.New(label, control)`, `LabelFor`), also when the control has a name of its own, or
+  whose accessible name does, or the first control after a matching label among its siblings, for the
+  "label, then field" row where nothing ties the two. A screen reader does not hear that last kind.
   Only the **nearest** label before a control counts, matching or not: an error line such as
   "Enter the user name and the password." does not label the password field or the button
-  after it. A hint between a label and its field hides the field from that label; name the
-  field with `AccessibleName`. Buttons, and checkboxes, radios and switches with text of their
+  after it. A hint between a label and its field hides the field from that label; point the
+  label at the field with `LabelFor`. Buttons, and checkboxes, radios and switches with text of their
   own, match only by their own name, never by a label before them.
   `GetByTestId` is the `AutomationId`. The window's root node is searched too. On a
   `HeadlessWindow` the text form is `GetByText(text, exact)` — the one-argument
@@ -331,6 +363,8 @@ window.RenderLog.Ops;                         // RenderOp { Name, Args, Depth }
 
 **Determinism.** `DeterministicRecording()` also swaps in `FixedMetricsMeasureContext`, which derives text geometry from font size alone (0.5× width, 1.2× height) instead of real font data. Baselines then match across operating systems — at the cost of positions no longer reflecting real rendering. Use it for layout/paint regression baselines committed to a repo that CI runs on another OS. Use plain `new HeadlessOptions { RecordDrawCalls = true }` to keep real metrics when a test is pinned to one platform.
 
+**Numbers, dates and times follow the machine's culture**, as they do in the app: a number field shows "1.5" on one computer and "1,5" on another, and a time field has AM/PM or not. A test that says what one shows sets `CultureInfo.CurrentCulture` first and puts it back after. HultUI's own use `[UseCulture("")]` (`tests/Shared/UseCultureAttribute.cs`), where `""` is the invariant culture: a decimal point and 24 hours. Give a golden image's controls a `Culture`.
+
 **Element attribution is not implemented** — ops carry no element identity, so "what did *this* element draw?" means matching on coordinates or text.
 
 **A selectable or linked label logs as `DrawParagraph`, not `DrawText`.** It keeps the paragraph it hit-tests clicks against and draws from it, so its op reads `DrawParagraph "text" at x,y width=w …` with the content box's corner and width. A query for a selectable label's text asks for both: `Named("DrawText").Concat(Named("DrawParagraph"))`.
@@ -344,6 +378,51 @@ using var image = window.CapturePixels();   // SKImage, layout size × scale
 The image is in Skia's native byte order, **BGRA** on Windows, Linux and macOS (`SkiaRasterRenderSurface.PixelColorType`), because Skia's CPU rasterizer is only fast into that order (into RGBA a frame cost two to eight times as much; docs/DECISIONS.md, 2026-11-17). Read a colour with `image.PeekPixels().GetPixelColor(x, y)`, or `ReadPixels` into an RGBA bitmap; don't index its bytes as RGBA. Comparing two frames' bytes for equality is fine in either order.
 
 Sessions support DPI testing: `HeadlessSession.Create(scale: 2f)` or `window.SetScale(1.5f)`.
+
+## Accessibility Audit
+
+```csharp
+Assert.Empty(session.Window.AuditAccessibility());
+```
+
+`AuditAccessibility()` checks what the window shows now against the parts of WCAG 2.2 AA a program can measure. A finding names the element, what was measured, the limit and what to do:
+
+```text
+TextContrast: The text "Draft" in Label "Draft" at (24, 24, 34 x 21.3) has 2.84 to 1 (#999999 on #FFFFFF). At 16 px it needs 4.5 to 1.
+```
+
+| Rule | Finds | WCAG |
+|---|---|---|
+| `Name` | A control or picture with no name, and a dropdown or picker named only by what is chosen in it | 4.1.2, 1.1.1 |
+| `LabelInName` | A control whose `AccessibleName` leaves out the text it shows | 2.5.3 |
+| `TextContrast` | Text under 4.5 to 1, or 3 to 1 from 24 px (18.66 px in bold) | 1.4.3 |
+| `ControlContrast` | A field's outline or fill, the box and tick of a checkbox, a slider's track, an icon alone in a button: under 3 to 1 | 1.4.11 |
+| `TargetSize` | A target under 24 × 24 px with another target too close: a 24 px circle on its centre touches the other's box, or the circle of another small one. Not a link in a text, which is as tall as its line | 2.5.8 |
+| `Keyboard` | A click handler that takes no focus, a link in text that Tab does not reach (`IsFocusable = false` on its label), a scroll view with a negative `TabIndex` and nothing in it to focus | 2.1.1 |
+| `WindowTitle` | No title, or the framework's own | 2.4.2 |
+
+**It looks at one state.** Open the menu, move the mouse over the row or focus the field first, and audit again. Try each theme the app has.
+
+**Contrast is measured on pixels.** The audit draws the window again on a surface of its own, with and without its text. Opacity, gradients, pictures and highlights count as they show. Soft edges do not: a letter is compared in its full colour, as WCAG defines it. Pressing is measured the same way, by asking the window what a press beside the control would hit, so an enlarged pointer area counts (ELEMENTS.md, "Small targets").
+
+**What is left out.** While a modal dialog is open, only the dialog is checked. Disabled controls need a name and nothing else. So does whatever a popup covers.
+
+**Leaving something out yourself.** Give the reason. An exemption names a rule, an element with all that is in it, or both:
+
+```csharp
+session.Window.AuditAccessibility(
+    new AuditExemption("a logo: WCAG leaves logotypes out")
+    { Rule = AccessibilityRule.TextContrast, Element = e => e.AutomationId == "logo" });
+```
+
+**What it cannot tell you:**
+
+- Whether a name is a good one, the order of the focus is sensible, or a click handler's keyboard twin works.
+- Whether the focus shows, which takes two frames to see. `AccessibilityGalleryTests` has a test of that to copy.
+- The contrast and size of what a control paints itself and does not tell a screen reader about: a number field's arrows, a time picker's parts, a scroll view's own scrollbars.
+- That a list's rows can be reached, where the focus is in a field and a key handler above the list moves its `SelectedIndex`. The audit takes the handler's word for it.
+
+An audit takes 2 to 4 ms for a 480 × 360 window, and 20 to 40 ms for an app's at 1400 × 900. HultUI's own controls are audited in every state and theme by `AccessibilityGalleryTests`. It lists what is still wrong with them, and the step of the plan that puts it right.
 
 ## Simulated Monitors
 
@@ -364,6 +443,7 @@ session.PumpFrame();                                          // MonitorsChanged
 - **Hot-plug like an OS.** `SetMonitors` moves windows off a monitor that went (onto the nearest remaining one), re-fills maximized and full-screen ones, and raises `MonitorsChanged` from the next `PumpFrame`'s event pump — not from inside `SetMonitors`.
 - **Windows-like windows, opt-in.** `HeadlessOptions.WindowsFrame = new()` makes the windows behave as HultUI's SDL3 window does on Windows, so placement code that breaks on real monitors breaks headless too: `Placement` is the outer rectangle, and a borderless window's content (`HeadlessWindow.ContentBounds`) is inset by the invisible resize borders round its sides and bottom (`ResizeBorders`, default Windows 11's: 8 px at 100 %, 11 at 150 %); `Maximize`/`Restore` of a borderless window are posted and land on the next pump, while a placement set on a shown maximized window restores it at once and moves it (as `SDL3Window` does since 2026-11-17: the posted restore landed after the move and undid it); a move onto a monitor at another scale changes the window's scale and raises `Resized` on the next frame; `SetFullscreen` on a shown window draws its first frame at the new size inside the call, as the custom frame's `SetWindowPos` does on Windows, and the next frame raises `Resized` and draws again (since plan 17's round 16: what an app writes after the call is missing from that first frame, as on a real window); `HeadlessWindow.Moved` is raised from the pump after a move, and `HeadlessWindow.MoveByUser` stands in for the person dragging the window. See `HeadlessWindowsFrame`.
 - **The desktop's colour scheme.** `HeadlessOptions.ColorScheme` is the light or dark preference the session starts with (`NoPreference` by default), what `Application.DesktopColorScheme` reads; `session.SetColorScheme(ColorScheme.Dark)` changes it and raises `Application.DesktopSettingsChanged` from the next `PumpFrame`'s event pump, as a desktop change is. Setting the value it already has raises nothing.
+- **The desktop's other preferences** go the same way: `HeadlessOptions.ReducedMotion`, `Contrast` and `TextScale` are what the session starts with (the usual by default, whatever the computer the tests run on says), and `session.SetReducedMotion()`, `SetContrast(new(true))` and `SetTextScale(1.5f)` change them. After `SetReducedMotion()` tweens go to their end, as on a real desktop ([ANIMATIONS.md](ANIMATIONS.md#less-motion)). A text size draws the windows larger, as there ([THEMES.md](THEMES.md#the-desktops-text-size)): one that has not drawn a frame grows, up to its simulated monitor's work area, and one that has keeps its pixels and lays out in fewer units. `UserScale` is the app's own and stays 1.
 - `HeadlessMonitors.Row` stands monitors side by side, top edges aligned, the first primary (with the optional task bar); `HeadlessMonitors.Create` makes one anywhere, at any scale.
 - **The app lifecycle.** A session starts in the foreground.
   - `session.EnterBackground()` raises `Application.EnteringBackground` at once, on the test thread, as SDL does on Android. Until `session.EnterForeground()`, `PumpFrame` draws nothing and returns false, while posted work still runs.

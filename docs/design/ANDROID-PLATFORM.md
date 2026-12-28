@@ -60,7 +60,9 @@ public abstract class HultUIActivity : Org.Libsdl.App.SDLActivity
     /// <summary>SDL's recommended set: SDL handles these itself, and an activity Android
     /// re-created on rotation would start a second SDL. Constants, so they fit the attribute.</summary>
     public const ConfigChanges ConfigurationChanges = /* orientation, screen size and layout,
-        keyboard, navigation, UI mode, density, font scale, locale, layout direction */;
+        keyboard, navigation, UI mode, density, font scale, locale, layout direction; since
+        2026-12-23 also font weight, grammatical gender and asset paths, which the package's
+        targets file writes into the manifest (docs/ANDROID.md) */;
 
     /// <summary>One activity per task (added 2026-12-01). With the default launch mode, a
     /// launch by another intent than the one that started the task stacks a second activity, and

@@ -76,6 +76,53 @@ public class EventTests
     }
 
     [Fact]
+    public void AHeadingsChange_IsToldAsTheNodesOwn()
+    {
+        var title = Button.New("Sales").AccessibleRole(AccessibilityRole.Button);
+        using var h = Page(title);
+        int id = h.Id(title);
+
+        title.HeadingLevel = 2;
+        h.Apply();
+
+        Assert.Equal([Content(id, AndroidContentChange.Undefined)], Told(h));
+        Assert.True(h.Bridge.Node(id)!.Has(AndroidNodeFlags.Heading));
+    }
+
+    [Fact]
+    public void APartsChangeOfLanguage_IsToldByWhatIsInIt()
+    {
+        var quote = Text.New("Bonjour");
+        var part = Flex.Column().Children(quote);
+        using var h = Page(part);
+        int id = h.Id(quote);
+
+        part.Language = "fr";
+        h.Apply();
+
+        Assert.Equal([Content(id, AndroidContentChange.Undefined)], Told(h));
+        Assert.Equal("fr", h.Bridge.Node(id)!.TextLanguage);
+    }
+
+    [Fact]
+    public void AFieldThatTurnsWrong_OrRequired_IsToldAsThat()
+    {
+        var input = TextInput.New("").AccessibleName("Age");
+        using var h = Page(input);
+        int id = h.Id(input);
+
+        input.AccessibleError = "Enter your age.";
+        h.Apply();
+        Assert.Equal([Content(id, AndroidContentChange.Error)], Told(h));
+        Assert.Equal("Enter your age.", h.Bridge.Node(id)!.Error);
+
+        h.Sink.Clear();
+        input.AccessibleRequired = true;
+        h.Apply();
+        Assert.Equal([Content(id, AndroidContentChange.StateDescription)], Told(h));
+    }
+
+    [Fact]
     public void AChildAdded_IsToldAsTheParentsSubtreeChange()
     {
         var list = Box.New().Children(Text.New("one"));

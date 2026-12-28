@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.*" />
+    <PackageReference Include="xunit" Version="2.*" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.*">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\HultUI.Charts\HultUI.Charts.csproj" />
+    <!-- Headless apps for hover, keys and the accessibility tree, and golden images. -->
+    <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
+    <!-- The 11 schemes, to check the series palette's contrast in each. -->
+    <ProjectReference Include="..\..\src\HultUI.Themes\HultUI.Themes.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A made-up language, to find text that is not from a string table. -->
+    <Compile Include="..\Shared\MarkedStrings.cs" Link="Shared\MarkedStrings.cs" />
+    <Compile Include="..\Shared\MarkedScene.cs" Link="Shared\MarkedScene.cs" />
+    <!-- Every key a control acts on is one SendInput says was used. -->
+    <Compile Include="..\Shared\KeyUse.cs" Link="Shared\KeyUse.cs" />
+    <Compile Include="..\Shared\UseCultureAttribute.cs" Link="Shared\UseCultureAttribute.cs" />
+  </ItemGroup>
+
+</Project>

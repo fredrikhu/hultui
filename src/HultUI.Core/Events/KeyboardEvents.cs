@@ -69,6 +69,11 @@ public sealed class KeyDownEvent : ElementEvent
     /// </summary>
     public void SuppressText() => TextSuppressed = true;
 
+    /// <summary>Set by an element that acts on the key and has never said so (a selectable label's Ctrl+A
+    /// and Ctrl+C). Only a host is told (<c>Window.SendInput</c>): <see cref="ElementEvent.Handled"/>, set
+    /// there now, would take the key from an app's handler that checks it.</summary>
+    internal bool UsedUnmarked { get; set; }
+
     /// <summary>Whether a handler called <see cref="SuppressText"/>.</summary>
     internal bool TextSuppressed { get; private set; }
 
@@ -148,6 +153,10 @@ public sealed class FocusEvent : ElementEvent
     /// starts at its first stop for <see cref="FocusReason.Next"/> and its last for
     /// <see cref="FocusReason.Previous"/>.</summary>
     public FocusReason Reason { get; init; }
+
+    /// <summary>What had the focus before, if anything did: where a part that goes away again (a
+    /// toast) gives it back.</summary>
+    internal Elements.Element? Previous { get; init; }
 }
 
 /// <summary>Why an element gained focus.</summary>

@@ -29,14 +29,23 @@
     <!-- TerminalElement registers element-owned handlers (OnOwn), keeps its controller across
          rebuilds (PatchFrom) and arms text input and the IME while focused (WantsTextInput). -->
     <InternalsVisibleTo Include="HultUI.Terminal" />
+    <!-- The chart elements register element-owned handlers (OnOwn), keep their transient state across
+         rebuilds (PatchFrom) and measure from their data (MeasureContent). -->
+    <InternalsVisibleTo Include="HultUI.Charts" />
+    <!-- The diagram surface: the same, and it owns its children (ManagesOwnChildren), patching each
+         node's element with TreeDiffer.TryPatch as Tabs patches its panel. -->
+    <InternalsVisibleTo Include="HultUI.Diagrams" />
     <!-- RendererSelection: the renderer choice lives here so Core.Tests can cover it, and
          the SDL3 platform is what acts on it. -->
     <InternalsVisibleTo Include="HultUI.Platform.SDL3" />
+    <InternalsVisibleTo Include="HultUI.WinForms" />
     <InternalsVisibleTo Include="HultUI.Platform.SDL3.Tests" />
     <!-- The AT-SPI bridge reads a text's caret and selection from the version of it the tree
          carries (AccessibleTextVersion), without making the text, as the differ compares them,
-         and a list's owner slot (AccessibleOwnerSlots), which its items' ids pack (VirtualItemId.ForSlot). -->
+         and a list's owner slot (AccessibleOwnerSlots), which its items' ids pack (VirtualItemId.ForSlot).
+         It routes a client's caret and selection through IAccessibilityEditActions, which its tests stand in for. -->
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Linux" />
+    <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Linux.Tests" />
     <!-- Both bridges read what a list whose items are served on demand carries for them: how many
          there are and which are selected (AccessibilityNode.Served), and where one is. -->
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Windows" />
@@ -46,11 +55,18 @@
          (AccessibilityFocus). Its tests build trees as the window does (AccessibilityTreeBuilder). -->
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Android" />
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Android.Tests" />
+    <!-- The bridge to Godot's accessibility, a borrower of the window's diff too: a list's items served on demand, a
+         node's box in its scroll view's content, and where a reader's focus is. -->
+    <InternalsVisibleTo Include="HultUI.Godot" />
+    <InternalsVisibleTo Include="HultUI.Godot.Tests" />
     <!-- The perf suite's UIA and AT-SPI rigs stand in front of the bridges and, as they do, keep
          nothing of a diff past the call (ITreeDiffBorrower): the window lends them its diff. -->
     <InternalsVisibleTo Include="HultUI.Samples.PerfSuite" />
     <!-- A faded image draws itself at its alpha, without an offscreen group, through a context
-         that can (IFadingImageContext): the Skia renderer is that context. -->
+         that can (IFadingImageContext): the Skia renderer is that context. It also reads a
+         CanvasPath's commands and keeps its native copy in the path's own slot (CanvasPath.Verbs,
+         Points, Arcs, RendererCopy), so a path's public API stays the drawing calls
+         (docs/design/CANVAS-PATHS.md). -->
     <InternalsVisibleTo Include="HultUI.Rendering.Skia" />
     <!-- A Vulkan window's swapchain follows the pictures on screen (PictureRange): mpv says whether
          its video is HDR, the Skia surface hears it from each sink it draws, and its tests check

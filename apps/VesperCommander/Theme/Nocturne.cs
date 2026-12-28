@@ -38,7 +38,7 @@ public static class Nocturne
     public static void Use(string? themeId, int accentIndex)
     {
         _p = Palette.For(ThemeCatalog.ById(themeId), accentIndex);
-        HultUI.Syntax.SyntaxHighlighter.SetTheme(_p.Theme.SyntaxTheme);
+        HultUI.Syntax.SyntaxHighlighter.SetTheme(_p.Theme.SyntaxTheme, _p.Bg);
     }
 
     // ── Ground / surfaces ────────────────────────────────────────────────

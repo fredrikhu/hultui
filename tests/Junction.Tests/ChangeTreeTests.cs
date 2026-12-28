@@ -173,9 +173,9 @@ public class ChangeTreeTests
             session.PumpFrames(2);
             Assert.Equal(rows.Count, CommitRows(app).Count);
 
-            // A reader still finds the folders as tree items, open, in a scroll view.
+            // A reader still finds the folders as tree items, open, in a tree.
             var tree = Walk(session.Window.AccessibilityTree).Single(n => n.Children.Any(c => c.Name == "160 FILES CHANGED"));
-            Assert.Equal(HultUI.Core.Accessibility.AccessibilityRole.ScrollView, tree.Role);
+            Assert.Equal(HultUI.Core.Accessibility.AccessibilityRole.Tree, tree.Role);
             Assert.Contains(tree.Children, c => c.Role == HultUI.Core.Accessibility.AccessibilityRole.TreeItem && c.Expanded == true);
             Assert.Contains(tree.Children, c => c.Name == "A file000.cs");   // added, the status letter first
         });

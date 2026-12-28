@@ -381,15 +381,19 @@ public class LoopWakeTests
         using var run = new Run();
         var window = run.Session.Window.Window;
         window.ResizeThrottleMs = 1000;
-        window.PlatformWindow.LastResizeRenderTick = Environment.TickCount64;
+        long resized = Environment.TickCount64;
+        window.PlatformWindow.LastResizeRenderTick = resized;
         window.PlatformWindow.ResizePending = true;
 
         long at = long.MaxValue;
         var kind = IdleDeadline.None;
         window.NextDeadline(ref at, ref kind);
+        // The throttle runs on the system's clock, which goes on while a busy machine holds this
+        // thread up: what is left of the second is the second less that.
+        long since = Environment.TickCount64 - resized;
 
         Assert.Equal(IdleDeadline.Resize, kind);
-        Assert.InRange((at - run.Now) * 1000.0 / run.Session.Time.TimestampFrequency, 900, 1000);
+        Assert.InRange((at - run.Now) * 1000.0 / run.Session.Time.TimestampFrequency, 1000 - since, 1000);
         window.PlatformWindow.ResizePending = false;
     }
 

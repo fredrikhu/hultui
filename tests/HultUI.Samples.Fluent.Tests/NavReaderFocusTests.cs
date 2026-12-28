@@ -69,7 +69,7 @@ public sealed class NavReaderFocusTests : IDisposable
     }
 
     /// <summary>
-    /// NVDA read "Personalization, not selected, 2 of 5" and nothing more as the click switched the page:
+    /// NVDA read "Personalization, not selected, 2 of 5" (of 6 since) and nothing more as the click switched the page:
     /// the press's frame told the focus, before the click selected the item. Told at the release now, once,
     /// on the item, which answers selected; nothing at the press.
     /// </summary>
@@ -83,7 +83,7 @@ public sealed class NavReaderFocusTests : IDisposable
         Assert.Equal([personalization.Id], atRelease);
         Assert.Equal(personalization.Id, _reader!.GetFocus());
         Assert.Equal(true, _reader.IsSelected(personalization.Id));
-        Assert.Equal((2, 5), _reader.Place(personalization.Id));
+        Assert.Equal((2, 6), _reader.Place(personalization.Id));
         Assert.Equal("Personalization", _reader.Name(personalization.Id));
         Assert.Equal(false, _reader.IsSelected(Nav("Home").Id));
     }

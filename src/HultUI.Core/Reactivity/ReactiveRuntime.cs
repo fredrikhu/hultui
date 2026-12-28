@@ -1,3 +1,4 @@
+using HultUI.Core.Events;
 using HultUI.Core.Threading;
 
 namespace HultUI.Core.Reactivity;
@@ -76,7 +77,8 @@ public static class ReactiveRuntime
     public static void EndBatch()
     {
         _batchDepth--;
-        if (_batchDepth == 0)
+        // Every event ends here, nearly always with nothing to run.
+        if (_batchDepth == 0 && _pendingEffects.Count > 0)
             Flush();
     }
 
@@ -143,22 +145,33 @@ public static class ReactiveRuntime
             int iterations = 0;
             while (_pendingEffects.Count > 0)
             {
-                if (++iterations > MaxIterations)
-                {
-                    _pendingEffects.Clear();
-                    throw new InvalidOperationException(
-                        $"Reactive effect loop exceeded {MaxIterations} iterations. " +
-                        "This likely indicates a circular dependency between effects.");
-                }
+                if (++iterations > MaxIterations) throw GiveUp();
 
                 var effect = _pendingEffects.Dequeue();
                 effect.Execute();
             }
         }
+        // The loop above giving up; what an effect threw has been told already.
+        catch (Exception e) when (UnhandledExceptions.Catches(e))
+        {
+            _isFlushing = false; // over: what the application's answer writes has a flush of its own
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.Effect)) throw;
+        }
         finally
         {
             _isFlushing = false;
         }
+    }
+
+    /// <summary>Effects set each other off for ever: takes the waiting ones out of the queue. The next
+    /// change schedules them again.</summary>
+    private static InvalidOperationException GiveUp()
+    {
+        foreach (var waiting in _pendingEffects) waiting.Unschedule();
+        _pendingEffects.Clear();
+        return new InvalidOperationException(
+            $"Reactive effect loop exceeded {MaxIterations} iterations. " +
+            "This likely indicates a circular dependency between effects.");
     }
 
     /// <summary>

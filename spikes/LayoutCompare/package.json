@@ -1,0 +1,15 @@
+{
+  "name": "layout-compare",
+  "private": true,
+  "description": "Plan 23 spike: graph layout engines compared on the same HultUI graphs (README.md)",
+  "type": "module",
+  "scripts": {
+    "layout": "node run.mjs",
+    "report": "node report.mjs"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^1.1.4",
+    "@hpcc-js/wasm-graphviz": "^1.7.0",
+    "elkjs": "^0.10.0"
+  }
+}

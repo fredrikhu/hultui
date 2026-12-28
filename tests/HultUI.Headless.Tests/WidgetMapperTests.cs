@@ -83,6 +83,27 @@ public sealed class WidgetMapperTests
     }
 
     [Fact]
+    public void AfterAPressOnADrawnCheckBox_WhatIsSaid_IsThatBoxsNewDescription_FoundByItsAction()
+    {
+        // The update replaces the pressed row, so the screen reader hears its new state through this.
+        var tree = WidgetMapper.Map(Widget.Column(
+            Widget.Check("Read", true, WidgetAction.Background("toggle", "read")),
+            Widget.Check("Walk", false, Toggle),
+            Widget.Button("Walk", WidgetAction.Background("toggle", "walk-later")),
+            Widget.Text("Walk").OnTap(WidgetAction.Open("toggle", "walk"))), 29);
+
+        Assert.Equal("Walk, not ticked", WidgetMapper.DrawnCheckDescription(tree, "toggle", "walk"));
+        Assert.Equal("Read, ticked", WidgetMapper.DrawnCheckDescription(tree, "toggle", "read"));
+        // Not a drawn box's action, or no box with it: nothing to say.
+        Assert.Null(WidgetMapper.DrawnCheckDescription(tree, "toggle", "walk-later"));
+        Assert.Null(WidgetMapper.DrawnCheckDescription(tree, "toggle", "gone"));
+        Assert.Null(WidgetMapper.DrawnCheckDescription(tree, "toggle", null));
+        // From 12 the box is real, and the screen reader hears the launcher flip it.
+        var real = WidgetMapper.Map(Widget.Check("Walk", false, Toggle), 31);
+        Assert.Null(WidgetMapper.DrawnCheckDescription(real, "toggle", "walk"));
+    }
+
+    [Fact]
     public void AButtonOrCheckBoxsOwnActionWins_OverATapSetOnIt_ElseATapIsAClick()
     {
         var open = WidgetAction.Open("today");

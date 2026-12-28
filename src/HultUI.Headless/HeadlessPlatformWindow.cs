@@ -69,6 +69,7 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
         Style = style;
         _layoutWidth = width;
         _layoutHeight = height;
+        _asked = new(width, height);
         _scale = scale;
         PinnedText = options?.PinnedText == true;
         Text = text;
@@ -119,8 +120,40 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
     /// </summary>
     public bool IsFullscreen { get; private set; }
 
-    /// <summary>True after the first presented frame revealed the window (mirrors the real platform's hidden-until-first-frame behavior).</summary>
+    /// <summary>True after the first presented frame revealed the window (mirrors the real platform's hidden-until-first-frame behavior),
+    /// and again after the frame that follows a <see cref="Show"/>.</summary>
     public bool IsShown { get; private set; }
+
+    private bool _hidden;
+    private bool _raiseWhenShown;
+
+    /// <inheritdoc/>
+    public bool IsHidden => _hidden || Owner is { IsHidden: true };
+
+    /// <inheritdoc/>
+    public void Hide()
+    {
+        if (_hidden) return;
+        // The keyboard goes to another window, as a real one's does; nothing had it before the first show.
+        if (IsShown) DeactivatedPending = true;
+        _hidden = true;
+        IsShown = _raiseWhenShown = false;
+    }
+
+    /// <inheritdoc/>
+    public void Show()
+    {
+        if (!_hidden) return;
+        _hidden = false;
+        IsMinimized = false;
+        _raiseWhenShown = !ShowWithoutActivation;
+    }
+
+    /// <summary>The task bar progress the framework last gave the window.</summary>
+    public double? Progress { get; private set; }
+
+    /// <inheritdoc/>
+    public void SetProgress(double? value) => Progress = value;
 
     /// <summary>The last cursor the framework asked for — assertable in tests (e.g. the text I-beam over an input).</summary>
     public CursorType LastCursor { get; private set; } = CursorType.Default;
@@ -135,9 +168,11 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
 
     // The client's pixel size is what stays fixed under a zoom, as it is on a real window:
     // zooming in makes everything bigger and leaves fewer layout units on screen.
-    public float LayoutWidth => _layoutWidth / _userScale;
-    public float LayoutHeight => _layoutHeight / _userScale;
-    public float DisplayScale => _scale * _userScale;
+    public float LayoutWidth => _layoutWidth / Zoom;
+    public float LayoutHeight => _layoutHeight / Zoom;
+    public float DisplayScale => _scale * Zoom;
+    private float Zoom => WindowZoom.Of(_userScale, _textScale);
+
     /// <summary>0, unknown, unless <see cref="HeadlessWindow.RefreshRate"/> set it: no display,
     /// and a pump draws whenever it is asked.</summary>
     public float RefreshRate { get; set; }
@@ -150,13 +185,45 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
         get => _userScale;
         set
         {
-            float clamped = Math.Clamp(value, 0.5f, 3f);
+            float clamped = Math.Clamp(value, WindowZoom.Min, WindowZoom.Max);
             if (Math.Abs(clamped - _userScale) < 0.0001f) return;
             _userScale = clamped;
             _surface.Resize(PixelWidth, PixelHeight, DisplayScale);
             ResizePending = true;
         }
     }
+
+    private float _textScale = 1f;
+
+    /// <inheritdoc/>
+    /// <remarks>As the real window does it: larger until the first frame shows it, by its work area at
+    /// most when there are simulated monitors, and the same size after that.</remarks>
+    public float TextScale
+    {
+        get => _textScale;
+        set
+        {
+            if (Math.Abs(value - _textScale) < 0.0001f) return;
+            _textScale = value;
+            if (!IsShown && _placement is null && !IsMaximized && !IsFullscreen)
+            {
+                float grown = WindowZoom.Of(1f, value);
+                (_layoutWidth, _layoutHeight) = (_asked.Width * grown, _asked.Height * grown);
+                if (CurrentMonitor is { } monitor)
+                {
+                    int b = Border(_scale);
+                    _layoutWidth = Math.Min(_layoutWidth, (monitor.WorkArea.Width - 2 * b) / _scale);
+                    _layoutHeight = Math.Min(_layoutHeight, (monitor.WorkArea.Height - b) / _scale);
+                }
+            }
+            _surface.Resize(PixelWidth, PixelHeight, DisplayScale);
+            ResizePending = true;
+        }
+    }
+
+    /// <summary>The size the window was made with or given (<see cref="SetClientSize"/>), before the
+    /// text size.</summary>
+    private Size _asked;
 
     public int PixelWidth => (int)MathF.Round(_layoutWidth * _scale);
     public int PixelHeight => (int)MathF.Round(_layoutHeight * _scale);
@@ -195,6 +262,7 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
                 $"Client size must be positive ({layoutWidth}x{layoutHeight}).");
         _layoutWidth = layoutWidth;
         _layoutHeight = layoutHeight;
+        _asked = new(layoutWidth, layoutHeight);
         _surface.Resize(PixelWidth, PixelHeight, DisplayScale);
     }
 
@@ -208,7 +276,13 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
 
     public void MakeCurrent() { }
 
-    public void EnsureShown() => IsShown = true;
+    public void EnsureShown()
+    {
+        IsShown = true;
+        if (!_raiseWhenShown) return;
+        _raiseWhenShown = false;
+        ActivatedPending = true;
+    }
 
     public void SwapBuffers() { }
 

@@ -1,0 +1,44 @@
+# Refuses a release of a commit that main's tests have not passed on. Every workflow that publishes
+# on a tag calls this, and its publishing jobs need it.
+#
+# On a tag it looks for a green full run of ci.yml on the tagged commit, waits up to an hour while
+# one is going, and fails when there is none (scripts/ci/main_runs.py release-gate). On anything
+# but a tag there is no release, and it passes at once.
+#
+# To release without one, run the workflow by hand on the tag with the override (docs/CI.md):
+#
+#   gh workflow run <workflow>.yml --ref <tag> -f release_without_green_main=true
+
+name: Release gate
+
+on:
+  workflow_call:
+    inputs:
+      override:
+        description: Release without a green full run
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+
+      - name: Look for a green full test run of this commit
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERRIDE: ${{ inputs.override && '--override' || '' }}
+        run: python3 scripts/ci/main_runs.py release-gate $OVERRIDE

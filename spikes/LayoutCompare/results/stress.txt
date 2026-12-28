@@ -1,0 +1,8 @@
+  elk-layered          d: elk-layered d 4208.4 ms (cold 4449.2) (8.8 s wall, two runs + start)
+  elk-layered-spline   d: elk-layered-spline d 4248.2 ms (cold 4539.6) (9.0 s wall, two runs + start)
+  elk-layered-aspect   d: elk-layered-aspect d 4244.6 ms (cold 4416.9) (8.9 s wall, two runs + start)
+  elk-layered-wrap     d: elk-layered-wrap d 4244.6 ms (cold 4537.1) (8.9 s wall, two runs + start)
+  dagre                d: dagre d 26949.2 ms (cold 26338.8) (53.5 s wall, two runs + start)
+  graphviz-dot         d: graphviz-dot d 4150.8 ms (cold 4239.6) (8.5 s wall, two runs + start)
+  graphviz-fdp         d: graphviz-fdp d 33457.1 ms (cold 34043.1) (67.6 s wall, two runs + start)
+  graphviz-osage       d: graphviz-osage d 360.3 ms (cold 427.5) (0.9 s wall, two runs + start)

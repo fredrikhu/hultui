@@ -16,7 +16,7 @@ namespace HultUI.Platform.SDL3;
 /// surfaces, driven by SDL's event queue.
 /// </summary>
 public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, IAppLifecycleSource,
-    IAppFonts
+    IAppFonts, ITrayPlatform
 {
     // The event type Wake pushes. SDL hands types out from a counter it never
     // rewinds, so this is registered once per process and shared by every
@@ -79,7 +79,10 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     /// <param name="timerResolutionClock">What the timer resolution's hold is counted on (see
     /// <see cref="SdlTimerResolution"/>): a test's own clock, so that whether the hold is out at a
     /// wait is the test's to say. The waits themselves are SDL's, in real time.</param>
-    internal SdlWindowingPlatform(RendererKind renderer, bool displayColorEvents, TimeProvider timerResolutionClock)
+    /// <param name="preferences">Makes the reader of the desktop's preferences, given what it wakes the
+    /// loop with: the system's when null, or a test's.</param>
+    internal SdlWindowingPlatform(RendererKind renderer, bool displayColorEvents, TimeProvider timerResolutionClock,
+        Func<Action, IDesktopPreferences?>? preferences = null)
     {
         _timerResolution = new SdlTimerResolution(timerResolutionClock);
         SDL3Window.RequestRenderer(renderer);
@@ -88,19 +91,25 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
         // No SDL_Init needed: registering a type only claims a number.
         if (_wakeEventType == 0)
             _wakeEventType = SDL_RegisterEvents(1);
+
+        _preferences = (preferences ?? IDesktopPreferences.Create)(Wake);
     }
 
     public TimeProvider TimeProvider => TimeProvider.System;
 
     public IPlatformWindow CreateWindow(string title, int width, int height, WindowStyle style)
     {
+        // The portal answers while the window is made.
+        if (OperatingSystem.IsLinux()) _preferences?.Start();
         var window = new SDL3Window(title, width, height, style,
             _text ??= WithAppFonts(SDL3Window.TakePreloadedText() ?? new SkiaTextServices()));
+        DestroyWaitWindow();
         // After the first window, which is what initializes SDL.
         if (!_self.IsAllocated)
         {
             _self = GCHandle.Alloc(this);
             SDL_AddEventWatch(&LifecycleWatch, GCHandle.ToIntPtr(_self));
+            _preferences?.Start();
         }
         return window;
     }
@@ -117,6 +126,47 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     {
         foreach (var face in _appFonts) text.Register(face);
         return text;
+    }
+
+    // ──── The tray (docs/design/DESKTOP-INTEGRATION.md §4) ────
+
+    private readonly List<SdlTray> _trays = [];
+    private LinuxTrayPanel? _panel;
+
+    /// <summary>For tests: the bus the Linux panel is looked for on, as <see cref="LinuxTrayPanel"/> takes it.</summary>
+    internal string? TrayBus { get; init; }
+
+    /// <inheritdoc/>
+    public bool IsTraySupported => OperatingSystem.IsWindows()
+        || OperatingSystem.IsLinux() && (_panel ??= new LinuxTrayPanel(Wake, TrayBus)).IsThere;
+
+    ITrayIcon ITrayPlatform.CreateTrayIcon(ITrayIconSource source)
+    {
+        var tray = new SdlTray(this, source);
+        _trays.Add(tray);
+        Wake();   // the next pump makes it
+        return tray;
+    }
+
+    internal void Remove(SdlTray tray) => _trays.Remove(tray);
+
+    /// <summary>Calls back from a worker, and wakes the pump, when the Linux panel has answered
+    /// (<see cref="LinuxTrayPanel.WhenItAnswers"/>).</summary>
+    internal void WhenTrayPanelAnswers(TimeSpan after, Action then) => _panel?.WhenItAnswers(after, () => { then(); Wake(); });
+
+    private void UpdateTrays(bool displaysChanged)
+    {
+        if (_trays.Count == 0) return;
+        bool supported = IsTraySupported, panelChanged = false;
+        if (_panel is { } panel) (supported, panelChanged) = panel.Update();
+        // By index: on Linux an icon asks the app for its menu as it is made, and that may add or dispose one.
+        for (int i = 0; i < _trays.Count; i++)
+        {
+            var tray = _trays[i];
+            if (panelChanged) tray.PanelChanged();
+            if (displaysChanged) tray.DisplaysChanged();
+            if (supported) tray.Update();
+        }
     }
 
     // ──── App lifecycle (docs/design/APP-LIFECYCLE.md) ────
@@ -246,6 +296,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             // a new closure and delegate on every pass of the loop, idle ones included: 88 B
             // (72 B on NativeAOT), 5.7 KB/s in an idle window and 3–4 MB/s while animating.
             bool running = SDL3Window.PollAllEvents(onWindowClose);
+            UpdateTrays(SDL3Window.DisplaysChanged);
             if (SDL3Window.DisplaysChanged)
             {
                 // A plug, unplug, rotation or scale change usually arrives as several events in one
@@ -254,7 +305,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
                 _monitors = null;
                 MonitorsChanged?.Invoke();
             }
-            if (SDL3Window.DesktopSettingsChanged)
+            if ((_preferences?.Update() ?? false) | SDL3Window.DesktopSettingsChanged)
             {
                 SDL3Window.DesktopSettingsChanged = false;
                 Changed?.Invoke();
@@ -291,10 +342,25 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     /// portal's <c>org.freedesktop.appearance</c> <c>color-scheme</c>).</remarks>
     public ColorScheme ColorScheme => SDL3Window.ToColorScheme(SDL_GetSystemTheme());
 
+    // What SDL does not read. Null on a system without a reader.
+    private readonly IDesktopPreferences? _preferences;
+
+    /// <summary>For tests, which make no window to start it.</summary>
+    internal IDesktopPreferences? Preferences => _preferences;
+
+    /// <inheritdoc/>
+    public bool ReducedMotion => _preferences?.ReducedMotion ?? false;
+
+    /// <inheritdoc/>
+    public ContrastPreference Contrast => _preferences?.Contrast ?? default;
+
+    /// <inheritdoc/>
+    public float TextScale => _preferences?.TextScale ?? 1f;
+
     /// <inheritdoc/>
     /// <remarks>On Linux SDL reads the portal's change signal only as it pumps events, and
-    /// <see cref="WaitForEvents"/> waits on the display connection alone: an idle app is told with
-    /// the window's next event.</remarks>
+    /// <see cref="WaitForEvents"/> waits on the display connection alone: a change of the colour
+    /// scheme wakes the loop through <see cref="LinuxDesktopPreferences"/>, which hears it too.</remarks>
     public event Action? Changed;
 
     /// <summary>
@@ -330,6 +396,15 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     /// </remarks>
     public void WaitForEvents(int timeoutMs)
     {
+        // An application of a tray icon alone (ExitMode.OnQuit). SDL waits for the system's messages with a
+        // window, hidden or not; with none it looks once a millisecond.
+        if (_waitWindow == null && !SDL3Window.Any)
+        {
+            SDL3Window.EnsureSDLInitialized();
+            _waitWindow = SDL_CreateWindow((byte*)null, 1, 1, SDL_WindowFlags.SDL_WINDOW_HIDDEN);
+            // What SDL tells of the new window would end the wait. No window of ours is there to miss any.
+            SDL_FlushEvents((uint)SDL_EventType.SDL_EVENT_WINDOW_FIRST, (uint)SDL_EventType.SDL_EVENT_WINDOW_LAST);
+        }
         if (OperatingSystem.IsWindows())
         {
             int releaseIn = _timerResolution.BeforeWait(timeoutMs);
@@ -348,6 +423,14 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             }
         }
         SDL_WaitEventTimeout(null, timeoutMs);
+    }
+
+    private SDL_Window* _waitWindow;
+
+    private void DestroyWaitWindow()
+    {
+        if (_waitWindow != null) SDL_DestroyWindow(_waitWindow);
+        _waitWindow = null;
     }
 
     // Windows' timer resolution: 1 ms while the loop paces frames, the default while it rests.
@@ -377,6 +460,9 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             SDL_RemoveEventWatch(&LifecycleWatch, GCHandle.ToIntPtr(_self));
             _self.Free();
         }
+        _preferences?.Dispose();
+        _panel?.Dispose();
+        DestroyWaitWindow();
         _text?.Dispose();
         _text = null;
         SDL3Window.ShutdownSDL();

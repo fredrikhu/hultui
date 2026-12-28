@@ -1,0 +1,101 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://Main.cs" id="1_main"]
+[ext_resource type="Script" path="res://Arena.cs" id="2_arena"]
+[ext_resource type="Script" path="res://GameUi.cs" id="3_ui"]
+
+[sub_resource type="Environment" id="sky"]
+background_mode = 1
+background_color = Color(0.36, 0.52, 0.7, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.66, 0.7, 0.8, 1)
+ambient_light_energy = 0.8
+
+[sub_resource type="StandardMaterial3D" id="grass"]
+albedo_color = Color(0.25, 0.45, 0.31, 1)
+
+[sub_resource type="BoxMesh" id="ground"]
+material = SubResource("grass")
+size = Vector3(24, 0.4, 16)
+
+[sub_resource type="StandardMaterial3D" id="red"]
+albedo_color = Color(0.86, 0.25, 0.22, 1)
+roughness = 0.4
+
+[sub_resource type="SphereMesh" id="ball"]
+material = SubResource("red")
+radius = 0.6
+height = 1.2
+
+[sub_resource type="StandardMaterial3D" id="white"]
+albedo_color = Color(0.97, 0.95, 0.9, 1)
+
+[sub_resource type="TorusMesh" id="stripe"]
+material = SubResource("white")
+inner_radius = 0.5
+outer_radius = 0.62
+
+[sub_resource type="StandardMaterial3D" id="gold"]
+albedo_color = Color(0.98, 0.75, 0.14, 1)
+metallic = 0.5
+roughness = 0.3
+emission_enabled = true
+emission = Color(0.45, 0.3, 0, 1)
+
+[sub_resource type="CylinderMesh" id="coin"]
+material = SubResource("gold")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.1
+
+[node name="Main" type="Node3D"]
+process_mode = 3
+script = ExtResource("1_main")
+
+[node name="Arena" type="Node3D" parent="."]
+process_mode = 1
+script = ExtResource("2_arena")
+
+[node name="Environment" type="WorldEnvironment" parent="Arena"]
+environment = SubResource("sky")
+
+[node name="Camera" type="Camera3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 16.5, 10)
+current = true
+fov = 55.0
+
+[node name="Sun" type="DirectionalLight3D" parent="Arena"]
+transform = Transform3D(0.819152, -0.40558, 0.40558, 0, 0.707107, 0.707107, -0.573576, -0.579228, 0.579228, 0, 10, 0)
+shadow_enabled = true
+
+[node name="Ground" type="MeshInstance3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.2, 0)
+mesh = SubResource("ground")
+
+[node name="Ball" type="Node3D" parent="Arena"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Arena/Ball"]
+mesh = SubResource("ball")
+
+[node name="Stripe" type="MeshInstance3D" parent="Arena/Ball"]
+mesh = SubResource("stripe")
+
+[node name="Coin" type="Node3D" parent="Arena"]
+visible = false
+
+[node name="Mesh" type="MeshInstance3D" parent="Arena/Coin"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+mesh = SubResource("coin")
+
+[node name="Layer" type="CanvasLayer" parent="."]
+
+[node name="Ui" type="Control" parent="Layer"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_ui")

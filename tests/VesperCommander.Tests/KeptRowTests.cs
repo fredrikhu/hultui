@@ -377,7 +377,9 @@ public class KeptRowTests
 
             var docs = t.Rows('L').Single(e => e.Name == "docs");
             t.Invoke("StartDirSize", docs);
-            t.Session.PumpUntil(() => SizeText(Rows(t, 'L')["docs"]) != before, System.TimeSpan.FromSeconds(10));
+            // While the walk runs the row counts up, with "…" after the number: wait for the total.
+            t.Session.PumpUntil(() => SizeText(Rows(t, 'L')["docs"]) is var now && now != before && !now.EndsWith('…'),
+                System.TimeSpan.FromSeconds(10));
             Assert.Equal("2.9 K", SizeText(Rows(t, 'L')["docs"]));
         }
         finally { settings.ShowSize = size; }

@@ -58,7 +58,7 @@ exposes a tree of virtual views, each an `AccessibilityNodeInfo` made on request
 | password | `password` |
 | range | `RangeInfo`, `ACTION_SET_PROGRESS` |
 | list counts, served items | `CollectionInfo` and `CollectionItemInfo` |
-| heading | `heading` |
+| heading, or a level on any role | `heading` (Android has no levels) |
 | text and its selection | `text`, `textSelection`, `ACTION_SET_TEXT`, `ACTION_SET_SELECTION`, the movement-granularity actions |
 | invoke, toggle | `ACTION_CLICK` |
 | a scroll view, a list | `ACTION_SCROLL_FORWARD`/`BACKWARD` and the directional scroll actions, through the scroller's existing scroll |
@@ -389,3 +389,117 @@ refresh of a hidden subtree, `MatchChild`, has none that reaches it). On the emu
 TalkBack 15 says "Off. Favourites. Switch", then "On" after a double tap, and "Editing. Edit box.
 Search" as Search opens, and typing still reaches the field. The phone is the only check for the
 keyboard view: the emulator never lost that race.
+
+## A form's fields (2026-12-22, plan 25 step 1.5b)
+
+- **The error** is the node's `setError` with `setContentInvalid`, and a change of it an event with
+  `CONTENT_CHANGE_TYPE_ERROR` and `CONTENT_CHANGE_TYPE_CONTENT_INVALID` (API 34; undefined before).
+- **Required** is `setFieldRequired` from API 36, which TalkBack adds to the state. Before, "Required" is the
+  last word of our state description. Android 10 has no state description: nothing is said there.
+- **The label's words are the field's hint**, as its name was before, and the label is not set with
+  `setLabeledBy`: TalkBack would add "for Age" to a field it has just called "Age" (its public source,
+  github.com/google/talkback, of 2026-03-18).
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-fields-check.ps1` (`-e sample fields`):
+
+| | TalkBack says |
+|---|---|
+| A required field with a label and a description | "Required. Edit box. Age, In years." |
+| A letter typed in it makes it wrong | "x. Invalid input Enter only digits." |
+| Back at the field | "Required. Editing. x. Edit box. Error: Enter only digits.. Age, In years." |
+| A required check box, wrong until checked | "Not checked, Required. Terms. Check box. Error: Accept the terms." |
+| The same, checked | "Checked, Required. Terms. Check box" |
+
+Not heard: `setFieldRequired`, which needs an Android 16 image.
+
+## Links in a text (2026-12-23, plan 25 step 2.3)
+
+- **Each link is a virtual view** under its text's, with a click, the class of a plain view and the role
+  description "Link". A text with links is not focusable to TalkBack, which would else read text and links
+  as one stop.
+- **A finger is on a link where its words are.** A link that wraps has a box a line, and what is beside them is
+  the text's (`AccessibilityNode.Covers`).
+- **The keyboard's Tab** sends `TYPE_VIEW_FOCUSED` from the link. The bridge tells a move at once, before the
+  frame that patches the tree, so the window writes the link into the text's node first. Without that
+  TalkBack read the whole text, then the link.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-links-check.ps1` (`-e sample links`):
+
+| | TalkBack says |
+|---|---|
+| A finger on a link | "terms of use. Link. Double-tap to activate" |
+| On the second line of one that wraps | "what we wrote in the privacy policy. Link" |
+| Beside its first line | "You accept the terms of use, and what we wrote in the privacy policy, by signing up." |
+| Tab, from link to link | "terms of use. Link", "what we wrote in the privacy policy. Link" |
+
+A double tap opens the link, and so does Enter.
+
+## The language of text (2026-12-24, plan 25 step 3.4)
+
+- **A `LocaleSpan` on the text, the content description, the hint and the error** says the language: the element's
+  (`.Language("fr")`), or else the app's (`Strings.Language`). With neither the words are plain, and TalkBack uses
+  the voice the user chose.
+- **What a field holds has only the element's**, since the user may have written it.
+- **TalkBack's own words stay in the phone's language.** It says "Bonne nuit" with a French voice and "Edit box" with
+  its own.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-language-check.ps1` (`-e sample language`,
+an app that says it is in English). TalkBack logs the language it gives its speech engine:
+
+| | Language |
+|---|---|
+| A text | en |
+| A text in French | fr |
+| A field that says no language | none: the user's voice |
+| A field in French | fr |
+
+The French itself could not be heard there: the speech engine of that image crashes as it loads its French voice
+(Google's `libtts_android.so`).
+
+## A table (2026-12-25, plan 25 step 3.2)
+
+- **A row is one stop,** with each cell after its column's title. A cell is no stop of its own.
+- **The table is a grid** with its number of rows and columns, and a row says its place in it.
+- **Fixed: a row chosen by a double tap says "Selected"** also where rows are served on demand (over 2,000 items). It was
+  chosen in silence there, in a list as in a table: such a row has no node, and the choice is told as a change of the
+  list's.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-table-check.ps1` (`-e sample table`, 40 rows,
+and `table-long`, 3,000 rows):
+
+| | TalkBack says |
+|---|---|
+| A finger on a row | "File 3, Size 22 KB, Kind Picture. Row 3. In grid Files. 3000 rows. 3 columns" |
+| A swipe to the next | "File 4, Size 29 KB, Kind Text. Row 4" |
+| A double tap on a row | "Selected" |
+| Back on that row | "selected. File 3, Size 22 KB, Kind Picture. Row 3" |
+| Swipes past the last row in sight | the list scrolls, and the next row is read |
+| A double tap on the Size header | "Size, sorted ascending", "Sorted by Size, ascending" |
+| Back on that header | "Size, sorted ascending. Heading" |
+
+- **A scroll with two fingers** that takes TalkBack's row off the screen moves TalkBack to the first row in sight, as in
+  Android's Settings. Once in eight such drags TalkBack went to the page's title some seconds later. Why is not known.
+- **By a keyboard:** Tab says "Files", and the arrow keys, Home and End say the row they go to ("selected. File 2, Size
+  15 KB, Kind Text. Row 2"). TalkBack's log has more words before those; each is cut off within 50 ms.
+- **Not heard:** a phone.
+
+## A choice (2026-12-25)
+
+- **What TalkBack is on, chosen, says "Selected" and nothing else.** Its name came with it, before or after, as TalkBack
+  says the name of a `TYPE_VIEW_SELECTED` event's source. That event is no longer sent for it.
+- **Another one that is chosen says its name,** with that event: a search field keeps the keyboard while its arrow keys
+  choose in the list below it.
+- **A row that a sort moves was not chosen,** and says nothing. TalkBack said its name before how the table was sorted. The
+  bridge knows it by its words, which changed together with its state: an item's id is its place in the list.
+- **The focus on a list or a table with nothing chosen says its name.** Tab into one was silent.
+- **Not told:** in a list of over 2,000 items, a choice made from elsewhere, such as from a search field.
+
+**Heard** on the API 35 emulator with `spikes/AndroidHello/scripts/talkback-selected-check.ps1` (`-e sample selected`, and
+both tables by keyboard):
+
+| | TalkBack says |
+|---|---|
+| A double tap on a tab or a swatch | "Selected" |
+| A double tap on a button that chooses the swatch Green | "Green" |
+| Down, in a field over a list | "Paris" |
+| Tab into a table with no row chosen | "Files" |

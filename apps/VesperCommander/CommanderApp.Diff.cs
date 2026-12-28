@@ -975,6 +975,9 @@ public partial class CommanderApp
         // rather than zig-zagging between the two. The window owns the group drag and the
         // Ctrl+C that copies it.
         mono.Selectable().SelectionGroup(selectionGroup, rowIndex);
+        // Out of the Tab order: a selectable label is a Tab stop, and Tab walked both files a
+        // half-line a Tab, scrolling to each (plan 17 round 22). A click still focuses it.
+        mono.TabIndex = -1;
 
         // Filling the cell rather than sitting centred in it. Centring left a few pixels of
         // slack above and below that belonged to the box, not the line — so a press near the

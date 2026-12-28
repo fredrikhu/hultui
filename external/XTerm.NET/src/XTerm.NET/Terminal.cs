@@ -1039,8 +1039,14 @@ public class Terminal : IDisposable
 
         // Resize buffers
         if (_normalBuffer is not null)
+        {
             _normalBuffer.ReflowCursorLine = Options.ReflowCursorLine;
-        _normalBuffer?.Resize(cols, rows);
+            _normalBuffer.ResizeAsConPty = Options.ResizeAsConPty;
+        }
+        if (_altBuffer is not null)
+            _altBuffer.ResizeAsConPty = Options.ResizeAsConPty;
+        if (!(_usingAltBuffer && Options.ResizeAsConPty))
+            _normalBuffer?.Resize(cols, rows);
         _altBuffer?.Resize(cols, rows);
 
         // One row always, only ever as wide as the screen. It is not part of the grid, so the row
@@ -1171,6 +1177,7 @@ public class Terminal : IDisposable
         // Reset to normal buffer
         if (_usingAltBuffer)
         {
+            ResizeNormalBuffer();
             _buffer = _normalBuffer!;
             _usingAltBuffer = false;
             _inputHandler.SetBuffer(_buffer);
@@ -1186,7 +1193,13 @@ public class Terminal : IDisposable
         if (_altBuffer is not null)
         {
             for (var i = 0; i < _altBuffer.Lines.Length; i++)
-                _altBuffer.Lines[i]?.Fill(global::XTerm.Buffer.BufferCell.Space, 0, Cols);
+            {
+                if (_altBuffer.Lines[i] is not { } line)
+                    continue;
+                line.Fill(global::XTerm.Buffer.BufferCell.Space, 0, Cols);
+                line.IsWrapped = false;
+                line.ClearMarks();
+            }
         }
 
         // Replies go back to 7-bit. S8C1T is a choice a program made about this session, and
@@ -1312,6 +1325,10 @@ public class Terminal : IDisposable
             {
                 line.Fill(BufferCell.Space);
                 line.LineAttribute = LineAttribute.Normal;
+                // Nothing goes on from a row that is gone. Left set, the mark joined whatever was written on
+                // the two rows next, in a wider window and in a copy. Nor is there a prompt on it any more.
+                line.IsWrapped = false;
+                line.ClearMarks();
             }
         }
 
@@ -2022,6 +2039,20 @@ public class Terminal : IDisposable
     }
 
     /// <summary>
+    /// Gives the normal buffer the size it did not get while the alternate one was up.
+    /// </summary>
+    /// <remarks>
+    /// Behind ConPTY only (<see cref="TerminalOptions.ResizeAsConPty"/>). The console host resizes its main
+    /// screen once, as the full-screen program ends. Each size on the way there would drop rows from
+    /// this screen that the host still has: a window made smaller and larger again is no change to it.
+    /// </remarks>
+    private void ResizeNormalBuffer()
+    {
+        if (_normalBuffer is { } normal && (normal.Cols != Cols || normal.Rows != Rows))
+            normal.Resize(Cols, Rows);
+    }
+
+    /// <summary>
     /// Switches to the normal buffer.
     /// </summary>
     public void SwitchToNormalBuffer()
@@ -2043,6 +2074,7 @@ public class Terminal : IDisposable
 
         var x = _buffer.X;
         var y = _buffer.Y;
+        ResizeNormalBuffer();
         _buffer = _normalBuffer!;
         _usingAltBuffer = false;
         _buffer.SetCursor(x, y);
@@ -2085,6 +2117,8 @@ public class Terminal : IDisposable
                 // The motion lives with CHT, which is n of these -- see InputHandler.Tab.
                 // They were separate and drifted twice, most recently over the phantom
                 // column, where only this one checked for a pending wrap.
+                // A tab is text where a line begins, though it writes nothing.
+                _inputHandler.PrintAfterLineFeed();
                 _inputHandler.Tab();
                 break;
 
@@ -2113,6 +2147,10 @@ public class Terminal : IDisposable
     /// </summary>
     private void LineFeed()
     {
+        // Guarded here: most line feeds are on the last row, and scroll.
+        if (_buffer.Y < Rows - 1)
+            _inputHandler.LineFeedLeavesRow();
+
         if (_buffer.Y == _buffer.ScrollBottom)
         {
             // A cursor OUTSIDE the left/right margins is outside the region: a line feed there

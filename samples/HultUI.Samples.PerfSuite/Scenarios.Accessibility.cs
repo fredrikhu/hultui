@@ -634,6 +634,14 @@ static partial class Scenarios
             "Wheel 3 notches through 1,000 rows with the UIA bridge, each frame 120 ms apart so each rebuilds: bounds over ~130 rows on screen",
             ctx => WheelRows(ctx, UiaRig.Install(ctx.Window)));
 
+        yield return new Scenario("a11y/table 1,500 rows sort, UIA",
+            "table/TableView sort over 1,500 rows of four columns with the UIA bridge: every place's row is another",
+            ctx => TableSort(ctx, UiaRig.Install(ctx.Window)));
+
+        yield return new Scenario("a11y/table 1M rows wheel, UIA",
+            "Wheel 3 notches through a 1,000,000-row TableView with the UIA bridge, each frame 120 ms apart so each refreshes what a reader has: rows served on demand, and no cell among them",
+            ctx => TableWheel(ctx, UiaRig.Install(ctx.Window)));
+
         yield return new Scenario("a11y/selection walk 1,000 rows, UIA",
             "virtual/selection walk with the UIA bridge: every Down a rebuild over the list's 1,000 item nodes, its wrapper upkeep and events",
             ctx =>
@@ -855,6 +863,29 @@ static partial class Scenarios
         return new Op
         {
             Run = step => ctx.Window.TypeText(((char)('a' + step % 26)).ToString()),
+            Check = Applied(rig),
+        };
+    }
+
+    private static Op TableSort(Ctx ctx, IBridgeRig rig)
+    {
+        var table = new TableBench(Models(ctx.Rng, 1_500));
+        ctx.Mount(table.Mount());
+        return new Op
+        {
+            Run = step => table.Table.SortBy("label", step % 2 == 0 ? SortDirection.Ascending : SortDirection.Descending),
+            Check = Applied(rig),
+        };
+    }
+
+    private static Op TableWheel(Ctx ctx, IBridgeRig rig)
+    {
+        var table = new TableBench(new SyntheticRows(ctx.Rng, 1_000_000), sort: false);
+        ctx.Mount(table.Mount());
+        return new Op
+        {
+            FrameDelta = TimeSpan.FromMilliseconds(120),
+            Run = step => ctx.Window.Wheel(500, 400, 0, WheelDirection(step) * 3),
             Check = Applied(rig),
         };
     }

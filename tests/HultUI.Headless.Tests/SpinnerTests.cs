@@ -44,6 +44,50 @@ public class SpinnerTests
     }
 
     [Fact]
+    public void InAnOverlayThatCloses_Stops_AndTurnsAgainWhenShownAgain()
+    {
+        using var session = HeadlessSession.Create();
+        var spinner = Spinner.New();
+        var content = Box.New().Children(spinner);
+        session.Window.SetRoot(Box.New());
+        var handle = session.Window.Window.ShowOverlay(content, 20, 20, dismissOnOutsideClick: false);
+        session.PumpFrame();
+        session.PumpFrame(TimeSpan.FromMilliseconds(100));
+        Assert.True(spinner.Phase > 0f);
+
+        // A closed overlay keeps its host, so no tick would see it go: the window says so.
+        session.Window.Window.CloseOverlay(handle);
+        session.PumpFrames(2);
+        Assert.Equal(0f, spinner.Phase);
+        Assert.False(AnimationManager.HasActiveAnimations);
+
+        handle = session.Window.Window.ShowOverlay(content, 20, 20, dismissOnOutsideClick: false);
+        session.PumpFrame();
+        session.PumpFrame(TimeSpan.FromMilliseconds(100));
+        Assert.True(spinner.Phase > 0f);
+        session.Window.Window.CloseOverlay(handle);
+        session.PumpFrames(2);
+        Assert.False(AnimationManager.HasActiveAnimations);
+    }
+
+    [Fact]
+    public void InAWindowThatCloses_Stops()
+    {
+        using var session = HeadlessSession.Create();
+        var spinner = Spinner.New();
+        var second = session.CreateWindow("second", 300, 200);
+        second.SetRoot(Box.New().Children(spinner));
+        session.PumpFrame();
+        session.PumpFrame(TimeSpan.FromMilliseconds(100));
+        Assert.True(spinner.Phase > 0f);
+
+        second.Window.Close();
+        session.PumpFrames(2);   // disposed at the end of the first
+        Assert.Equal(0f, spinner.Phase);
+        Assert.False(AnimationManager.HasActiveAnimations);
+    }
+
+    [Fact]
     public void MeasuresToItsSize_AndReadsByName()
     {
         using var session = HeadlessSession.Create();

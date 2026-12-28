@@ -395,6 +395,29 @@ public class WebViewElementTests
     }
 
     [Fact]
+    public void ADisabledView_TakesTheKeyboardFromItsPage_AndGivesItBack()
+    {
+        using var page = Show(capabilities: WebEngineCapabilities.NativeKeyboard);
+        page.Element.Focus();
+        page.Session.PumpFrame();
+
+        page.Element.Enabled(false);
+        page.Session.PumpFrame();
+        Assert.Equal("Blur", page.View.Calls[^1]);
+
+        page.Element.Enabled();
+        page.Session.PumpFrame();
+        Assert.Equal("Focus Programmatic", page.View.Calls[^1]);
+
+        page.Element.Enabled(false);
+        page.Window.Click(page.Element);
+        Assert.DoesNotContain(page.View.Pointers, p => p.Action != WebPointerAction.Leave);
+        page.Element.Enabled();
+        page.Window.Click(page.Element);
+        Assert.Contains(page.View.Pointers, p => p.Action != WebPointerAction.Leave);
+    }
+
+    [Fact]
     public void TabbingOutOfThePage_MovesFocusOnToTheWindowsNextElement()
     {
         var first = Focusable("first");
@@ -716,5 +739,27 @@ public class WebViewElementTests
         Assert.Equal(CursorType.Text, live.Inherited.Cursor);
         Assert.Equal("Kept", live.AccessibleName);
         Assert.Single(engine.Views);
+    }
+
+    // ──── A window a game shows over its picture (docs/design/HOST-INPUT.md) ────
+
+    [Theory]
+    [InlineData(KeyModifiers.None)]
+    [InlineData(KeyModifiers.Ctrl)]
+    public void AKeyThatGoesToThePage_IsUsed(KeyModifiers modifiers)
+    {
+        using var page = Show();
+        page.Element.Focus();
+        page.Session.PumpFrame();
+        Assert.True(page.Window.Window.HasUiAt(new Point(200, 150)));
+        foreach (var key in Enum.GetValues<KeyCode>())
+        {
+            if (key is KeyCode.Unknown or KeyCode.F11 or KeyCode.F12) continue;   // the developer tools'
+            page.View.Keys.Clear();
+            bool used = page.Window.Window.SendInput(new InputEvent.KeyInput(key, modifiers, IsDown: true, IsRepeat: false));
+            Assert.Equal(page.View.Keys.Count > 0, used);
+        }
+        Assert.NotEmpty(page.View.Keys);
+        Assert.True(page.Window.Window.SendInput(new InputEvent.TextInputInput("w")));
     }
 }

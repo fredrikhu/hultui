@@ -115,6 +115,31 @@ An item's page hands its first verb (Play, Resume, Request) the keyboard as it o
 Enter on a card and Enter again plays it. Over a film the player's own keys apply, with
 Escape, Space, F, C, Q and Page Up/Down as listed in `Shortcuts.cs`.
 
+## Metadata
+
+**Show metadata** is in the "…" beside a title's buttons and in a card's menu. It opens a page with what
+the server knows of the item: titles, dates, ratings, studios and tags; its ids at IMDb, TMDB and the
+rest, with links that open in the browser (web addresses only, and none on a TV); when it was added and
+what is locked; and each file with its size, bitrate and tracks. The values can be selected and copied.
+Where a file is on the server's disk is shown to its administrators.
+
+**Refresh metadata…** is beside it, on that page, and in a library's bar for all of it. Only an
+administrator sees it, as only an administrator may ask. The choices are Jellyfin's own:
+
+| | What the server does |
+|---|---|
+| Scan for new and updated files | reads what has changed on disk |
+| Search for missing metadata | asks the providers again and fills the gaps |
+| Replace all metadata | asks them again and overwrites what is there, except what is locked |
+
+With the last two, the images and the seek bar's previews can be replaced as well.
+
+The server only says that it has queued a refresh, never that one is done. So Aperture looks at the item's
+`Etag`, which moves when the item is saved, every 3 seconds for two minutes, and not while a film plays.
+When it moves, the open page and the card are read again in place. A scan that finds nothing saves
+nothing, so there is nothing to say of one. A whole library is not watched: it can take hours, and F5
+shows how far it has come.
+
 ## Signing in
 
 **Signing in** takes a password or a code. Quick Connect asks the server for a
@@ -177,6 +202,21 @@ backdrop shows its 2:3 poster). The app keeps the heroes of the page on screen a
 for Back, and up to two more while all of them fit 12 MB of pixels: the cache bounds pictures by
 count, and a hero is held twice, its pixels and its texture on the GPU. A hero let go is dropped at
 once (`PosterCache.Drop`), and fetched again if its page comes back.
+
+**Skip intro.** As an intro, a recap, an advert, the credits or a preview starts, a button to skip it stands
+over the picture for eight seconds, and after that for as long as it lasts whenever the bar is up. S does the
+same. On a TV the button takes the focus as it comes, so OK skips. Credits that run to the end of the file have
+nothing after them but the next episode, so there the button is **Next episode**, and the one it leaves counts
+as watched.
+
+Where they are is the server's to say, once it has a plugin that marks them (Jellyfin calls them *media
+segments*; Intro Skipper is one that finds them). Without one, a file with chapters named for them ("Opening",
+"ED", "End Credits", "Preview") is read by those names. A name can be wrong, so each kind has a length it does
+not pass, and a film's "Ending" is left alone: that is as often its last act. A download keeps both.
+
+In Settings, *Intros and recaps* and *Credits and previews* each show a button (the default), skip
+automatically, or do neither. An automatic skip says what it skipped, with **Go back**, and is done once: going
+back to an intro plays it. Credits at the end bring the card that counts down to the next episode instead.
 
 **The scrubber is cut into chapters** when the file has marks, and fills to the pointer as
 it crosses, so where you would land reads differently from where you are.
@@ -345,8 +385,14 @@ dotnet build apps/Aperture/Aperture.Android -c Debug -p:HultUIAndroid=true -p:Em
 adb install -r apps/Aperture/Aperture.Android/bin/Debug/net11.0-android/org.hultui.aperture-Signed.apk
 ```
 
-Below 600 DIP on the shorter side it uses a phone layout (`Halide.UsePhoneSizes`). A Debug
-build started with `-e demo 1` opens a made-up library instead of the sign-in, for looking at
+Below 600 DIP on the shorter side it uses a phone layout (`Halide.UsePhoneSizes`). The window
+zooms with Android's font size, so a large one leaves fewer units: a 411-unit phone has 274 at 1.5
+and 206 at 2.0. `Halide.FitTo` reads the width and sets two more steps, `Halide.Slim` (under 400)
+and `Halide.Narrow` (under 320): a smaller rail and margins, and rows that put their buttons under
+their words. `AtALargeFontSize_EveryPagesControls_AreWithinReach` walks every page at four sizes
+and lists what is off the screen; add a new page to it.
+
+A Debug build started with `-e demo 1` opens a made-up library instead of the sign-in, for looking at
 the app with no server:
 
 ```bash

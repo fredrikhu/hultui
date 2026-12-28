@@ -20,11 +20,15 @@ namespace HultUI.UiTests;
 /// hosted tree, focus inside a web page, a DevTools window the browser activates — and
 /// cannot keep out of it. They run only with <c>HULTUI_UITESTS_FOREGROUND=1</c> as well,
 /// on a desktop nobody is using; otherwise they skip, saying why.</para>
+///
+/// <para>Others change the scale of the display, and with it every window on it. They run only
+/// with <c>HULTUI_UITESTS_DISPLAY_SCALE=1</c> as well, in a virtual machine.</para>
 /// </summary>
 internal static class UiTestGate
 {
     internal const string Variable = "HULTUI_UITESTS";
     internal const string ForegroundVariable = "HULTUI_UITESTS_FOREGROUND";
+    internal const string DisplayScaleVariable = "HULTUI_UITESTS_DISPLAY_SCALE";
 
     internal static bool Enabled => IsSet(Variable);
 
@@ -48,6 +52,12 @@ internal static class UiTestGate
     /// <summary>Why a test that takes the foreground skips, or null when it may run.</summary>
     internal static string? ForegroundSkip =>
         !Enabled ? Reason : !ForegroundEnabled ? ForegroundReason : null;
+
+    /// <summary>Why a test that changes the display's scale skips, or null when it may run.</summary>
+    internal static string? DisplayScaleSkip =>
+        !Enabled ? Reason : IsSet(DisplayScaleVariable) ? null
+        : "Changes the scale of the display, and so every window on it: set " + DisplayScaleVariable + "=1 as well as "
+        + Variable + "=1 to run it, in a virtual machine.";
 
     internal const string NoMpvReason = "libmpv not found (HULTUI_MPV_PATH).";
 
@@ -114,5 +124,17 @@ public sealed class UiForegroundFactAttribute : FactAttribute
     public UiForegroundFactAttribute()
     {
         if (UiTestGate.ForegroundSkip is { } reason) Skip = reason;
+    }
+}
+
+/// <summary>
+/// A real-window test that changes the display's scale (<see cref="DisplayScale"/>): it runs only with
+/// <c>HULTUI_UITESTS_DISPLAY_SCALE=1</c> as well as <c>HULTUI_UITESTS=1</c>.
+/// </summary>
+public sealed class UiDisplayScaleTheoryAttribute : TheoryAttribute
+{
+    public UiDisplayScaleTheoryAttribute()
+    {
+        if (UiTestGate.DisplayScaleSkip is { } reason) Skip = reason;
     }
 }

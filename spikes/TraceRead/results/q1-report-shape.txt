@@ -1,0 +1,272 @@
+# q1: files under the artifacts folder (bytes, path relative to it)
+     57799  BenchmarkRun-20261218-225137.log
+  30854514  TraceRead.Bench.AllocBench.Array-20261218-225205.nettrace
+    141881  TraceRead.Bench.AllocBench.Array-20261218-225205.speedscope.json
+   6633406  TraceRead.Bench.AllocBench.Strings-20261218-225149.nettrace
+    160630  TraceRead.Bench.AllocBench.Strings-20261218-225149.speedscope.json
+   2301142  TraceRead.Bench.HotBench.Hot-20261218-225220.nettrace
+    359910  TraceRead.Bench.HotBench.Hot-20261218-225220.speedscope.json
+   2569058  TraceRead.Bench.ParamsBench.Sum(N_ 100, Label_ _a_)-20261218-225233.nettrace
+    186218  TraceRead.Bench.ParamsBench.Sum(N_ 100, Label_ _a_)-20261218-225233.speedscope.json
+   2566934  TraceRead.Bench.ParamsBench.Sum(N_ 100, Label_ _b c_)-20261218-225248.nettrace
+    172620  TraceRead.Bench.ParamsBench.Sum(N_ 100, Label_ _b c_)-20261218-225248.speedscope.json
+   2489350  TraceRead.Bench.ParamsBench.Sum(N_ 10000, Label_ _a_)-20261218-225304.nettrace
+     92282  TraceRead.Bench.ParamsBench.Sum(N_ 10000, Label_ _a_)-20261218-225304.speedscope.json
+   2495946  TraceRead.Bench.ParamsBench.Sum(N_ 10000, Label_ _b c_)-20261218-225321.nettrace
+     98683  TraceRead.Bench.ParamsBench.Sum(N_ 10000, Label_ _b c_)-20261218-225321.speedscope.json
+     24589  results/TraceRead.Bench.AllocBench-report-full.json
+       788  results/TraceRead.Bench.AllocBench-report-github.md
+      1502  results/TraceRead.Bench.AllocBench-report.csv
+      1362  results/TraceRead.Bench.AllocBench-report.html
+      8170  results/TraceRead.Bench.HotBench-report-full.json
+       566  results/TraceRead.Bench.HotBench-report-github.md
+      1033  results/TraceRead.Bench.HotBench-report.csv
+      1106  results/TraceRead.Bench.HotBench-report.html
+     39207  results/TraceRead.Bench.ParamsBench-report-full.json
+       914  results/TraceRead.Bench.ParamsBench-report-github.md
+      2237  results/TraceRead.Bench.ParamsBench-report.csv
+      1457  results/TraceRead.Bench.ParamsBench-report.html
+
+## results/TraceRead.Bench.AllocBench-report-full.json
+top-level fields:
+  Title: string "TraceRead.Bench.AllocBench"
+  HostEnvironmentInfo: object {BenchmarkDotNetCaption, BenchmarkDotNetVersion, OsVersion, ProcessorName, PhysicalProcessorCount, PhysicalCoreCount, LogicalCoreCount, RuntimeVersion, Architecture, HasAttachedDebugger, HasRyuJit, Configuration, DotNetCliVersion, ChronometerFrequency, HardwareTimerKind}
+  Benchmarks: array[2]
+
+per-benchmark fields (the first of 2; an array is shown by its first element):
+  DisplayInfo: string "AllocBench.Strings: ShortRun(IterationCount=3, LaunchCount=1, Warmu..."
+  Namespace: string "TraceRead.Bench"
+  Type: string "AllocBench"
+  Method: string "Strings"
+  MethodTitle: string "Strings"
+  Parameters: string ""
+  FullName: string "TraceRead.Bench.AllocBench.Strings"
+  HardwareIntrinsics: string "AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+PO..."
+  Statistics: object
+    OriginalValues: array[3] of number
+    N: number 3
+    Min: number 81.50761127471924
+    LowerFence: number 81.4202070236206
+    Q1: number 81.63140416145325
+    Median: number 81.75519704818726
+    Mean: number 81.68400526046753
+    Q3: number 81.77220225334167
+    UpperFence: number 81.98339939117432
+    Max: number 81.7892074584961
+    InterquartileRange: number 0.14079809188842773
+    LowerOutliers: array[0]
+    UpperOutliers: array[0]
+    AllOutliers: array[0]
+    StandardError: number 0.08874177080809634
+    Variance: number 0.023625305658470097
+    StandardDeviation: number 0.15370525579325547
+    Skewness: number -0.3638080731140094
+    Kurtosis: number 0.6666666666666667
+    ConfidenceInterval: object
+      N: number 3
+      Mean: number 81.68400526046753
+      StandardError: number 0.08874177080809634
+      Level: number 12
+      Margin: number 2.804156047627708
+      Lower: number 78.87984921283982
+      Upper: number 84.48816130809524
+    Percentiles: object
+      P0: number 81.50761127471924
+      P25: number 81.63140416145325
+      P50: number 81.75519704818726
+      P67: number 81.76676058769226
+      P80: number 81.77560329437256
+      P85: number 81.77900433540344
+      P90: number 81.78240537643433
+      P95: number 81.78580641746521
+      P100: number 81.7892074584961
+  Memory: object
+    Gen0Collections: number 276
+    Gen1Collections: number 0
+    Gen2Collections: number 0
+    TotalOperations: number 8388608
+    BytesAllocatedPerOperation: number 568
+  Measurements: array[35] of object
+    IterationMode: string "Workload"
+    IterationStage: string "Jitting"
+    LaunchIndex: number 1
+    IterationIndex: number 1
+    Operations: number 1
+    Nanoseconds: number 79400
+  Metrics: array[4] of object
+    Value: number 0.032901763916015625
+    Descriptor: object
+      Id: string "Gen0Collects"
+      DisplayName: string "Gen0"
+      Legend: string "GC Generation 0 collects per 1000 operations"
+      NumberFormat: string "#0.0000"
+      UnitType: number 0
+      Unit: string "Count"
+      TheGreaterTheBetter: false
+      PriorityInCategory: number 0
+
+fields not in every benchmark of this file: none
+first benchmark's measurements by IterationMode/IterationStage: Workload/Jitting x4, Workload/Pilot x21, Workload/Warmup x3, Workload/Actual x3, Workload/Extra x1, Workload/Result x3
+
+benchmarks -> trace files (rule: Escape(FullName) + "-yyyyMMdd-HHmmss.nettrace"):
+  FullName   TraceRead.Bench.AllocBench.Strings
+  Parameters ""
+  trace      TraceRead.Bench.AllocBench.Strings-20261218-225149.nettrace
+  FullName   TraceRead.Bench.AllocBench.Array
+  Parameters ""
+  trace      TraceRead.Bench.AllocBench.Array-20261218-225205.nettrace
+
+trimmed sample written: TraceRead.Bench.AllocBench-report-full.trimmed.json
+
+## results/TraceRead.Bench.HotBench-report-full.json
+top-level fields:
+  Title: string "TraceRead.Bench.HotBench"
+  HostEnvironmentInfo: object {BenchmarkDotNetCaption, BenchmarkDotNetVersion, OsVersion, ProcessorName, PhysicalProcessorCount, PhysicalCoreCount, LogicalCoreCount, RuntimeVersion, Architecture, HasAttachedDebugger, HasRyuJit, Configuration, DotNetCliVersion, ChronometerFrequency, HardwareTimerKind}
+  Benchmarks: array[1]
+
+per-benchmark fields (the first of 1; an array is shown by its first element):
+  DisplayInfo: string "HotBench.Hot: ShortRun(IterationCount=3, LaunchCount=1, WarmupCount=3)"
+  Namespace: string "TraceRead.Bench"
+  Type: string "HotBench"
+  Method: string "Hot"
+  MethodTitle: string "Hot"
+  Parameters: string ""
+  FullName: string "TraceRead.Bench.HotBench.Hot"
+  HardwareIntrinsics: string "AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+PO..."
+  Statistics: object
+    OriginalValues: array[3] of number
+    N: number 3
+    Min: number 63658.04443359375
+    LowerFence: number 63558.39538574219
+    Q1: number 63856.99462890625
+    Median: number 64055.94482421875
+    Mean: number 63923.388671875
+    Q3: number 64056.060791015625
+    UpperFence: number 64354.66003417969
+    Max: number 64056.1767578125
+    InterquartileRange: number 199.066162109375
+    LowerOutliers: array[0]
+    UpperOutliers: array[0]
+    AllOutliers: array[0]
+    StandardError: number 132.67213603477632
+    Variance: number 52805.68704009056
+    StandardDeviation: number 229.79488036092224
+    Skewness: number -0.384899738349442
+    Kurtosis: number 0.6666666666666667
+    ConfidenceInterval: object
+      N: number 3
+      Mean: number 63923.388671875
+      StandardError: number 132.67213603477632
+      Level: number 12
+      Margin: number 4192.314050371209
+      Lower: number 59731.074621503794
+      Upper: number 68115.7027222462
+    Percentiles: object
+      P0: number 63658.04443359375
+      P25: number 63856.99462890625
+      P50: number 64055.94482421875
+      P67: number 64056.023681640625
+      P80: number 64056.083984375
+      P85: number 64056.107177734375
+      P90: number 64056.13037109375
+      P95: number 64056.153564453125
+      P100: number 64056.1767578125
+  Measurements: array[24] of object
+    IterationMode: string "Workload"
+    IterationStage: string "Jitting"
+    LaunchIndex: number 1
+    IterationIndex: number 1
+    Operations: number 1
+    Nanoseconds: number 521000
+
+fields not in every benchmark of this file: none
+first benchmark's measurements by IterationMode/IterationStage: Workload/Jitting x4, Workload/Pilot x11, Workload/Warmup x3, Workload/Actual x3, Workload/Result x3
+
+benchmarks -> trace files (rule: Escape(FullName) + "-yyyyMMdd-HHmmss.nettrace"):
+  FullName   TraceRead.Bench.HotBench.Hot
+  Parameters ""
+  trace      TraceRead.Bench.HotBench.Hot-20261218-225220.nettrace
+
+trimmed sample written: TraceRead.Bench.HotBench-report-full.trimmed.json
+
+## results/TraceRead.Bench.ParamsBench-report-full.json
+top-level fields:
+  Title: string "TraceRead.Bench.ParamsBench"
+  HostEnvironmentInfo: object {BenchmarkDotNetCaption, BenchmarkDotNetVersion, OsVersion, ProcessorName, PhysicalProcessorCount, PhysicalCoreCount, LogicalCoreCount, RuntimeVersion, Architecture, HasAttachedDebugger, HasRyuJit, Configuration, DotNetCliVersion, ChronometerFrequency, HardwareTimerKind}
+  Benchmarks: array[4]
+
+per-benchmark fields (the first of 4; an array is shown by its first element):
+  DisplayInfo: string "ParamsBench.Sum: ShortRun(IterationCount=3, LaunchCount=1, WarmupCo..."
+  Namespace: string "TraceRead.Bench"
+  Type: string "ParamsBench"
+  Method: string "Sum"
+  MethodTitle: string "Sum"
+  Parameters: string "N=100&Label=a"
+  FullName: string "TraceRead.Bench.ParamsBench.Sum(N: 100, Label: "a")"
+  HardwareIntrinsics: string "AVX2+BMI1+BMI2+F16C+FMA+LZCNT+MOVBE,AVX,SSE3+SSSE3+SSE4.1+SSE4.2+PO..."
+  Statistics: object
+    OriginalValues: array[3] of number
+    N: number 3
+    Min: number 26.377418637275696
+    LowerFence: number 26.279810816049576
+    Q1: number 26.379497349262238
+    Median: number 26.38157606124878
+    Mean: number 26.42310957113902
+    Q3: number 26.44595503807068
+    UpperFence: number 26.54564157128334
+    Max: number 26.510334014892578
+    InterquartileRange: number 0.06645768880844116
+    LowerOutliers: array[0]
+    UpperOutliers: array[0]
+    AllOutliers: array[0]
+    StandardError: number 0.043628731873279356
+    Variance: number 0.005710398734611506
+    StandardDeviation: number 0.07556718027431952
+    Skewness: number 0.383589954528716
+    Kurtosis: number 0.6666666666666426
+    ConfidenceInterval: object
+      N: number 3
+      Mean: number 26.42310957113902
+      StandardError: number 0.043628731873279356
+      Level: number 12
+      Margin: number 1.3786266739858903
+      Lower: number 25.044482897153127
+      Upper: number 27.80173624512491
+    Percentiles: object
+      P0: number 26.377418637275696
+      P25: number 26.379497349262238
+      P50: number 26.38157606124878
+      P67: number 26.42535376548767
+      P80: number 26.45883083343506
+      P85: number 26.47170662879944
+      P90: number 26.48458242416382
+      P95: number 26.4974582195282
+      P100: number 26.510334014892578
+  Measurements: array[36] of object
+    IterationMode: string "Workload"
+    IterationStage: string "Jitting"
+    LaunchIndex: number 1
+    IterationIndex: number 1
+    Operations: number 1
+    Nanoseconds: number 56000
+
+fields not in every benchmark of this file: none
+first benchmark's measurements by IterationMode/IterationStage: Workload/Jitting x4, Workload/Pilot x23, Workload/Warmup x3, Workload/Actual x3, Workload/Result x3
+
+benchmarks -> trace files (rule: Escape(FullName) + "-yyyyMMdd-HHmmss.nettrace"):
+  FullName   TraceRead.Bench.ParamsBench.Sum(N: 100, Label: "a")
+  Parameters "N=100&Label=a"
+  trace      TraceRead.Bench.ParamsBench.Sum(N_ 100, Label_ _a_)-20261218-225233.nettrace
+  FullName   TraceRead.Bench.ParamsBench.Sum(N: 100, Label: "b c")
+  Parameters "N=100&Label=b c"
+  trace      TraceRead.Bench.ParamsBench.Sum(N_ 100, Label_ _b c_)-20261218-225248.nettrace
+  FullName   TraceRead.Bench.ParamsBench.Sum(N: 10000, Label: "a")
+  Parameters "N=10000&Label=a"
+  trace      TraceRead.Bench.ParamsBench.Sum(N_ 10000, Label_ _a_)-20261218-225304.nettrace
+  FullName   TraceRead.Bench.ParamsBench.Sum(N: 10000, Label: "b c")
+  Parameters "N=10000&Label=b c"
+  trace      TraceRead.Bench.ParamsBench.Sum(N_ 10000, Label_ _b c_)-20261218-225321.nettrace
+
+trimmed sample written: TraceRead.Bench.ParamsBench-report-full.trimmed.json
+
+traces matched to a benchmark: 7 of 7

@@ -123,7 +123,8 @@ element, call `MarkStyleDirty()`.
 
 | Fluent | Handler type |
 |---|---|
-| `.OnClick(handler)` | `Action<ClickEvent>` |
+| `.OnClick(handler)` | `Action<ClickEvent>`; on a box the mouse's alone |
+| `.Pressable(action)` | `Action` or `Action<ClickEvent>`; a box only: a button for the mouse, the keyboard and a screen reader ([FOCUS.md](FOCUS.md#a-box-that-is-a-button-pressable)) |
 | `.OnPointerDown(handler)` | `Action<PointerDownEvent>` |
 | `.OnPointerUp(handler)` | `Action<PointerUpEvent>` |
 | `.OnPointerEnter(handler)` | `Action<PointerEnterEvent>` |
@@ -298,11 +299,87 @@ release still synthesizes a click when it lands on the captured element.
 **Positions inside a transformed subtree.** `e.Position` is in window coordinates;
 `e.LocalPosition` is relative to the current target's content box *in that element's own
 layout units*: the `Element.Transform` of every ancestor (and the element's own) is undone
-first, as hit testing does. So a view laid out at full size and drawn scaled down — a monitor
-preview, a live thumbnail — reads a drag at the size it was laid out. `HitTester.ToElementSpace(
-element, windowPoint)` does the same mapping for any point.
+first, with the scroll offsets and sticky shifts between them, in the order drawing applies
+them. So a view laid out at full size and drawn scaled down — a monitor preview, a live
+thumbnail, a zoomed diagram — reads a drag at the size it was laid out, and a click in a text
+field inside it puts the caret under the pointer. `HitTester.ToElementSpace(element,
+windowPoint)` undoes the transforms alone, for a point with no scroll view between them.
+
+**What follows a transform.** `.Transform(t)`, `.Scale(s)`, `.Rotate(deg)` and `.TranslateBy(dx,
+dy)` draw an element and its subtree scaled, turned and moved about the element's centre; layout
+does not see them. Everything that places against an element sees where it is drawn:
+
+- `ScreenBorderBox`, `ScreenContentBox`, `WindowBorderBox` and `WindowContentBox` map the box
+  through every transform above it (and its own). Under a rotation they give the turned box's
+  axis-aligned bounds, as a browser's `getBoundingClientRect` does. So a popover, dropdown or
+  tooltip opened from a node in a zoomed view opens at the drawn node, arrow-key focus moves
+  between drawn boxes, and the headless driver's `Click(element)` lands on it.
+- The accessibility tree reports drawn boxes, so a reader's highlight, UIA's bounding rectangle
+  and "offscreen" are right in a zoomed view; changing `Transform` tells readers the new boxes.
+- Drawing still culls: the clip is taken back through the transform, so a view zoomed in on 20
+  of its 500 nodes draws about 20.
+- An ancestor that brings its descendants into view in its own way (a diagram's camera pans)
+  implements `IRevealHost` (`Reveal(target, box)`, the box in the host's own layout space):
+  Tab's reveal and a reader's ScrollIntoView ask it before the scroll views above it, then
+  scroll those to show the host. FOCUS.md, "Scrolled into view".
+
+A list that serves its items to readers on demand (more than 2,000) places them by unscaled
+offsets, so under a scale those items' boxes are off; the list's own node and its realized rows
+are right. Design and limits: docs/design/ELEMENT-TRANSFORM.md.
+
+**Small targets.** `.ExtendsHitArea()` lets an element under 24 × 24 px take the pointer up to that round
+its centre (WCAG 2.5.8), with nothing drawn or laid out differently. A press, hover, the cursor and a tooltip
+follow it; the wheel, a drop and a screen reader's hit test go by what is drawn. These have it already:
+`Checkbox`, `RadioButton`, `ToggleSwitch`, `Slider`, `ScrollbarElement`, `SplitterHandleElement`, a tab's close
+button and a table column's edge. Set it on small targets of your own, such as a 16 px icon with a click.
+
+- **What else takes the pointer keeps its own box:** an element with a handler for a pointer event, a menu,
+  a tooltip or a drag, a field's label, one with an absolute position or a `ZIndex`, and a scroll view's bar.
+- **What it is in gives way to it:** a close button takes the press from its tab, a checkbox from its row.
+- **Two small targets share the ground between them,** each up to the middle. Checkboxes stacked closer than
+  24 px from centre to centre therefore have less than 24 each. Keep them that far apart: the accessibility audit
+  reports them (HEADLESS.md, `TargetSize`).
+- **A disabled one has only its own box.** It is no target, so the ground round it goes to its row or its neighbour.
+- **It ends** at a clip, at a scroll view's edge and at the edge of the popup it is in. A transform scales it
+  with the element. What is covered or scrolled away takes nothing.
+
+Some controls do it inside their own box. A number field's step buttons and a combo box's arrow are at least
+24 wide to the pointer; the step buttons stay half the field high, where typing does the same. Each part of a
+time field has the ground up to the next one, colons included. Where that is under 24 px for a part in the
+middle, the field is wider: by less than 1 px on Windows, and by 5 with both seconds and AM/PM. A scroll view's bar is 12 wide, and its thumb can be grabbed up to 24 px in from the
+edge where the content there takes no press. Text areas keep 12, because their text takes the press.
 
 Handlers are replaced by each rebuild's versions during reconciliation, so closures stay in sync with what the element displays. One rule: never capture the element variable itself — for hover/press/focus styling use the declarative `.OnHover`/`.OnPressed`/`.OnFocus` overrides (they survive rebuilds and restore the base look automatically), use `e.CurrentTarget` for other self-references (e.g. reading `.Layout`), and `Ref<T>` for cross-element reach. See "Event handlers follow the latest build" in REACTIVITY.md.
+
+### Enabled
+
+`.Enabled(false)` (`IsEnabled`) switches off any element with everything inside it: a field, a row, a whole
+form while it saves.
+
+```csharp
+Flex.Column(gap: 8).Enabled(!_saving).Children(
+    TextInput.New(Name).OnTextChanged(v => Name = v),
+    Checkbox.New(Remember, "Remember me"),
+    Button.New("Save").OnClick(_ => SaveAsync()))
+```
+
+- **Input:** no press, click, key or typed text reaches a handler in it. A click on it does nothing, also not to a
+  clickable row or card around it. Presses and keys still reach the elements above, so a shortcut on the page works.
+- **Keyboard:** Tab passes it. An element that has the focus when it is disabled keeps it and takes no keys. It
+  can be typed in again as soon as it is enabled, and Tab goes on from its place.
+- **Look:** drawn at the theme's `Button.DisabledOpacity`, 0.45, over the app's own `Opacity`. What is
+  disabled inside something disabled is not dimmed twice. It has no hover or pressed look and no hand cursor.
+- **What still works:** its tooltip, so it can say why. The wheel, a finger, the scrollbar and the
+  [scroll keys](FOCUS.md#scrolling-with-the-keys) scroll what scrolls in it: a scroll view with more than it
+  shows is a Tab stop while everything in it is disabled, also when it is disabled itself.
+- **Readers** are told that each control in it is unavailable, and their actions on it are refused.
+
+`IsEffectivelyEnabled` is false in all of it; `IsEnabled` is only what was set on the element itself. An element an
+app draws disabled itself, and which should keep its focus or its click, uses `AccessibleEnabled(false)` instead: that
+only tells readers. For a value the user may read and copy but not change, use `.ReadOnly()` on the field.
+
+A popup is not inside the element that opened it. One anchored to an element (a dropdown's list, a calendar, a
+`Popover`) closes when that is disabled. A dialog stays open and stays enabled.
 
 ### Identity
 
@@ -320,8 +397,13 @@ Handlers are replaced by each rebuild's versions during reconciliation, so closu
 | `.AccessibleRole(role)` | `AccessibilityRole` |
 | `.AccessibleName("label")` | `string` |
 | `.AccessibleDescription("desc")` | `string` |
+| `Text.New("Age").LabelFor(ref)` | `Ref<T>` of the field the text labels: the field's name is the text |
+| `.AccessibleRequired()` | `bool`: the field has to be filled in |
+| `.AccessibleError("message")` | `string?`: what is wrong with the field; null = nothing |
+| `.Heading(level)` | `int`: 1 for the page's title, down to 9; 0 = no heading |
 | `.AccessibleExpanded(open)` | `bool?` — `null` = cannot open |
 | `.AccessibleSelected(selected)` | `bool?` — `null` = not one of a set |
+| `.Language("fr")` | `string?`: the language of the element's words and of everything inside it; null = the one above, else the app's |
 
 `AccessibleSelected` is for one of a set the user picks from, such as a tab: a reader is told
 it is selectable and whether it is the one selected, and selecting it from assistive tech
@@ -353,14 +435,64 @@ player is open; TalkBack swiped from the player into the film's page), or a deco
 
 A text field (`TextInput`, `TextArea`, the rich text editor) with neither is named by its
 `Placeholder`, as a browser names an input: an unlabelled field was read as "edit" and nothing more.
-The name stays once text is typed, and a new placeholder is told as a new name. A label beside the
-field does not name it (there is no label-for association), so a field whose placeholder is an
-example ("e.g. Ada") rather than what it is for still wants an `AccessibleName`.
+The name stays once text is typed, and a new placeholder is told as a new name. A text beside the
+field does not name it by where it stands: point it at the field with `LabelFor`, below, above all
+when the placeholder is an example ("e.g. Ada") rather than what the field is for.
+
+**Labels, required fields and errors.** `Field.New(label, control)` (section 31) draws and says all of it. In a layout
+of your own, a form's field tells a screen reader what it is, that it has to be filled in, and what is wrong with it:
+
+```csharp
+private readonly Ref<TextInputElement> _postcode = new();
+
+Text.New("Postcode").LabelFor(_postcode),
+TextInput.New(Postcode).OnTextChanged(v => Postcode = v)
+    .AccessibleRequired()
+    .AccessibleError(error)          // "Enter five digits.", or null
+    .WithRef(_postcode),
+```
+
+Narrator says "Postcode, edit, 12, Enter five digits, required, invalid".
+
+- **`LabelFor(ref)`** makes the text the field's name, read when a screen reader asks, so the two cannot
+  differ. It works with every element that can have a ref: a dropdown (which then says its choice as its
+  value), a slider, a picker. The label and the field may be built in either order and by different
+  components. A name you give the field itself (`AccessibleName`) comes first. One label per field: the last
+  text built for it. A press on the label focuses the field, and a click on it clicks a check box, a radio button or a
+  switch, as in a web page. A click on a link in the label only follows the link. A `Selectable` label keeps the press
+  for itself.
+- **`AccessibleError(message)`** makes the field invalid to a reader, which then says the message, before the
+  description. NVDA and TalkBack also say a new message while the user types in the field. One that comes as the user
+  leaves the field, or later, is not said: announce it with the field's name (`Announce`), as `Field` does. Null or an
+  empty text means that nothing is wrong. Say what to do ("Enter five digits."), not only that it is wrong.
+- **These draw nothing and check nothing.** Show the star, the message and an outline too, and do not mark an
+  error by colour alone. `Field` does.
+- **Android** says a label's words as the field's name and the message as its error. "Required" is a property
+  from Android 16, and part of the field's state before that; Android 10 has neither, so put it in the label
+  there if it matters.
+
+**Headings.** `Text.New("Sales").Heading(2)` makes the text a heading of level 2. A screen reader says
+"Sales, heading level 2" and jumps from heading to heading (Narrator's scan mode, H and 1 to 9). It changes
+nothing that is drawn: size and weight stay the app's to set. Give the page's title level 1, its sections 2,
+what is inside those 3, and skip no level on the way down.
+
+- It works on any element. A box with a level (an icon and a text in a row) is named by the texts in it and
+  read as one. An explicit `.AccessibleRole(...)` stays, so a clickable header can be a button with a level.
+- A dialog's title (`Dialog.Confirm`, `Dialog.Alert`) is level 2 by itself, and so are headings in a
+  `RichTextEditor`, each at its own level.
+- `.AccessibleRole(AccessibilityRole.Heading)` without a level is told as level 2, as a browser tells
+  `role="heading"`. Android has headings but no levels.
+- **NVDA has no heading keys in a native window**, and says no level there: only the text. That is so for
+  WinUI's headings too (docs/plans/24-reader-vm.md, 7.3). It does say the headings in a rich text editor.
+
+**Language.** `Text.New("Bonjour").Language("fr")` lets a screen reader read the text with a French voice. It
+covers everything inside the element, changes nothing that is drawn, and is a language tag ("pt-BR"). The app's own
+language is `Strings.Language`. See [Localization](LOCALIZATION.md#say-what-language-the-app-is-in).
 
 **A `BoxElement` with a click handler is announced as a button.** When no role is set, the
 tree builder infers one from the element type, and the last rule is "a box with an
 `OnClick` is a `Button`", named from the text inside it. That is right for a clickable
-card and wrong for a row whose click merely selects it: give that an explicit
+card (make it one with `Pressable`, or the keyboard cannot reach it) and wrong for a row whose click merely selects it: give that an explicit
 `.AccessibleRole(...)`. An explicit role always wins over inference. A box's first click
 handler added after it is in a window, or the last one a rebuild drops, is told by the next
 frame (the window walks its accessibility tree in place, in a frame that draws nothing); it was
@@ -434,6 +566,9 @@ frame draws the whole window through a layer, and on GL Skia keeps that layer's 
 window's life (18 MB at 2160×1350, 32 MB maximized on a 4K screen). Fade the backdrop's colour and
 the panel's own opacity instead, as `Dialog.Show` does (plan 17 round 16: the first command
 palette's video memory +18 → +8 MB).
+
+To fade something as it comes or goes, use `.Enter(Motion.Fade(…))` and `.Exit(Motion.Fade(…))`, not a tween of
+`Opacity`: see [ANIMATIONS.md](ANIMATIONS.md#enter-and-exit).
 
 `PaintBounds` is the border box unless the element says otherwise. `BoxElement` adds its
 shadows and outline, `TextElement` the ink of text longer than its box. **A custom element
@@ -550,6 +685,15 @@ A `TextSpan`'s `Decoration` is `Underline`, `LineThrough` or `DottedUnderline`, 
 under the text where `Underline` draws a solid line (an escape such as `\xE9` that stands for
 something the text cannot show); with both set, `Underline` wins.
 
+**Soft hyphens.** A soft hyphen (U+00AD, `"\u00AD"` in C#) in the text marks a place where a long word may
+break: `"inter\u00ADnational"`. A line that breaks there is drawn with a hyphen; anywhere else it shows nothing.
+HultUI breaks words only where the text says so, and has no dictionaries. It works wherever text is laid out in
+lines, the rich text editor included, but not in a `TextArea`, which breaks its rows at white space alone.
+
+**Tabs.** A tab is blank, `TextMeasure.TabSpaces` (4) spaces wide wherever it stands, here and in the text fields. Tabs in
+front of a line indent it. There are no tab stops: a tab after other text leaves a gap, but does not line up with the line
+above. A view that needs columns replaces its tabs with spaces before it draws them, as Junction's diff does.
+
 **Selection (opt-in via `.Selectable()`):**
 
 - Click-drag to select, Shift-click to extend, Ctrl+A / Ctrl+C, right-click Copy
@@ -571,10 +715,18 @@ virtualized rows being recycled and copies lines that were never realized. Set t
 
 **Links:**
 
-`Links` marks ranges of `Content` as clickable; a click inside one calls `LinkActivated`
-with that range's target. Appearance is separate — give the same ranges a `TextSpan` to
-colour and underline them — so links stay part of the flowing, selectable text instead of
-becoming their own elements.
+`Links` marks ranges of `Content` as links; following one calls `LinkActivated` with that range's
+target. They stay part of the flowing, selectable text instead of becoming their own elements, and
+work for everyone:
+
+- **Pointer:** a hand over the link, and a click or a tap follows it. A press beside the links goes to
+  what is behind the label, such as a list's row.
+- **Keyboard:** Tab and Shift+Tab stop at each link, with the focus ring round it, and Enter follows it.
+  To keep links out of Tab's way, see "Links in text" in [FOCUS.md](FOCUS.md#links-in-text).
+- **Screen reader:** each link is a node of its own under the label, read as a link and opened from there.
+- **Look:** underlined, in the text's own colour. A `TextSpan` over the link that sets a colour or a
+  decoration takes the underline's place. Keep an underline in it: a colour alone is lost to who cannot
+  tell the two apart (WCAG 1.4.1).
 
 ```csharp
 Text.New(message)
@@ -623,6 +775,8 @@ TextInput.New("initial text") // Pre-filled
 | `FocusBorderColor` | -- | `Color` | `rgb(66,135,245)` |
 | `CursorWidth` | -- | `float` | `1.5f` |
 | `Masked` | `.Password()` | `bool` | `false` |
+| `ReadOnly` | `.ReadOnly()` | `bool` | `false` |
+| `MaxLength` | `.MaxLength(50)` | `int?` | `null` (no limit) |
 | `Spans` | `.Spans(spans)` | `IReadOnlyList<TextSpan>?` | `null` |
 | `AtomicRuns` | `.FindAtomicRuns(fn)` | `Func<string, IReadOnlyList<AtomicRun>?>?` | `null` |
 | `TextChanged` | `.OnTextChanged(handler)` | `Action<string>?` | `null` |
@@ -649,6 +803,19 @@ value. Its fluent setter is `.Password()` (`.Password(false)` clears it), named 
 property for the reason `.Chromeless()` is. It follows a rebuild like every other property,
 which matters most here: unkeyed siblings are matched by position, so when a field before it
 goes away the live element that becomes the password field may be one that was built unmasked.
+
+**`ReadOnly`** shows a value that the user can select and copy, and not change. The field keeps its focus, its caret
+and its place in Tab's order, which a disabled one does not. Typing, paste, cut, undo, an input method and a
+reader's `SetValue` do nothing. Its menu has Copy and Select All, and a phone shows no keyboard for it. Enter,
+Backspace and the other editing keys go on to the app. Setting `Text` from code still works. `TextArea`, `RichTextEditor`,
+`ComboBox`, `NumericUpDown`, `DatePicker`, `TimePicker` and `ColorPicker` have it too. It looks like any other field; give it another
+`TextInputStyle` if the difference should show.
+
+**`MaxLength`** is the most the user can put in, counted in UTF-16 units as HTML's `maxlength` is: "é" is one
+or two, most emoji are two or more. What is typed or pasted, committed by an input method or set by a reader is cut to
+what fits, never inside a character, and an emoji that does not fit whole stays out. Text set from code is not cut, and neither is
+text that was too long already: the user can shorten it. Nothing tells the user why typing stopped, so
+show the limit beside the field. `TextArea` has it too, where a line break is one.
 
 **`Spans`** colours ranges of the value without changing it (mask-token highlighting, say),
 the same `TextSpan` that `TextElement` and `TextAreaElement` take. They are not drawn while
@@ -908,7 +1075,7 @@ ScrollView.Horizontal()   // Horizontal scroll (row direction, X scrollbar shown
 | `ShowScrollbarX` | -- | `bool` | `false` |
 | `ShowScrollbarY` | -- | `bool` | `true` |
 | `ScrollbarColor` | -- | `Color` | `rgba(128,128,128,100)` |
-| `ScrollbarThumbColor` | -- | `Color` | `rgba(128,128,128,180)` |
+| `ScrollbarThumbColor` | -- | `Color` | from the theme: 3 to 1 on its page and on the track |
 | `ScrollbarWidth` | -- | `float` | `6f` |
 | `UserScrolled` | -- | `Action?` | `null` |
 | `ContentWidth` | -- | `float` | (read-only) |
@@ -937,6 +1104,7 @@ the rows less the viewport at the layout).
 - Scrollbar thumb drag
 - Track click
 - Middle-click autoscroll (`ScrollBy(dx, dy)` from the frame loop; `CanAutoScroll` says whether there is anywhere to go)
+- The arrow, page, Home and End keys: with the focus in it, for a key nothing used, and as a Tab stop of its own when it has more than it shows and nothing in it takes the focus ([FOCUS.md](FOCUS.md#scrolling-with-the-keys))
 
 **Nesting.** A scroll view takes the wheel axes it can move on and hands the rest to the
 scroll views around it, so nested views work for both axes and a list at the end of its
@@ -1040,9 +1208,62 @@ Canvas.New()       // Without draw callback (set Draw property later)
 | `FillPolygon(points, fill)` / `DrawPolyline(points, color, width)` | Antialiased polygon fill and open polyline |
 | `PushClip(rect)` / `PushTransform(matrix)` / `Pop()` | Clip and transform until the matching `Pop`; the matrix is in canvas coordinates |
 | `DrawTextLine(text, origin, style, spans)` | One line of text, never wrapped, top-left at `origin`, through the label pipeline: shaping, font fallback, the style's face, colour spans, backgrounds and decorations; returns its advance width |
+| `FillPath(path, fill)` | A `CanvasPath` filled by its `FillRule`, antialiased, every subpath closed |
+| `FillPath(path, gradient, box)` | The same with a `Gradient`, laid over `box` (the path's `Bounds` when null) as a gradient background is over its box |
+| `StrokePath(path, color, stroke)` | A path's outline drawn as a `StrokeStyle` says: width, caps, joins, dashes |
+| `DrawLine(from, to, color, stroke)` | A straight line with a `StrokeStyle`: dashed, capped, and snapped when horizontal or vertical (below) |
+| `FillRect(rect, gradient)` | A rectangle filled with a `Gradient` |
 
 A clip or transform the callback leaves open is undone when it returns (`PopAll`), so it never
 leaks into the elements painted after the canvas.
+
+**Paths.** A `CanvasPath` (`HultUI.Core.Rendering`) is lines and curves: `MoveTo`, `LineTo`,
+`QuadTo`, `CubicTo`, SVG's `ArcTo` (end point, radii, rotation, large-arc and clockwise flags),
+`Close`, and whole shapes (`AddRect`, `AddRoundedRect`, `AddEllipse`, `AddPolyline`). It is plain
+managed data; the renderer keeps a native copy of a path drawn unchanged from one frame to the
+next until it next changes, so build a path when its data changes, not in the callback. A path
+rebuilt every frame should be one object, `Clear()`ed and refilled: it allocates nothing once its
+lists have grown. Its geometry answers hit tests in the canvas's own coordinates, which a
+canvas's pointer events already arrive in: `Contains(point)` (by the fill rule),
+`DistanceTo(point)` (to the outline: "within 4 px of this edge"), `Length`, `PointAt(fraction)`
+(a label along an edge) and `Bounds` (tight round the curves, not their control points).
+
+A `StrokeStyle(width)` carries `Cap` (`Butt`, `Round`, `Square`), `Join` (`Miter`, `Round`,
+`Bevel`), `MiterLimit` (4), and `Dashes` (on, off, … in canvas units) with a `DashOffset`, as SVG
+reads them; `StrokeStyle.Dashed(width, on, off)` and `StrokeStyle.Dotted(width)` make the usual
+two. The dash array is not copied: keep the style, not one made in each draw.
+
+```csharp
+// An area chart's series, built when its data changes: the line, and the band under it fading out.
+var line = new CanvasPath();
+var band = new CanvasPath();
+var bandFill = Gradient.Vertical(new Color(36, 99, 235, 120), new Color(36, 99, 235, 0));
+var lineStroke = new StrokeStyle(2) { Join = LineJoin.Round, Cap = LineCap.Round };
+var grid = StrokeStyle.Dashed(1, 4, 4);
+
+void Rebuild(ReadOnlySpan<Point> points, float baseline)
+{
+    line.Clear();
+    line.AddPolyline(points);
+    band.Clear();
+    band.AddPolyline(points)
+        .LineTo(new Point(points[^1].X, baseline))
+        .LineTo(new Point(points[0].X, baseline))
+        .Close();
+}
+
+var chart = Canvas.New(ctx =>
+{
+    for (float y = 0; y < ctx.Bounds.Height; y += 40)
+        ctx.DrawLine(new Point(0, y), new Point(ctx.Bounds.Width, y), new Color(0, 0, 0, 40), grid);
+    ctx.FillPath(band, bandFill);
+    ctx.StrokePath(line, new Color(36, 99, 235), lineStroke);
+});
+```
+
+A context that cannot draw paths (one that only records or measures) gets defaults: a path's
+fill and stroke become `FillPolygon` and `DrawPolyline` of its flattened outline, a styled line a
+plain one, and a gradient fill nothing. The renderer draws them all.
 
 **`Draw` runs only when the canvas is drawn.** That is in a frame that draws, and only while
 the canvas's box meets the visible area of the scroll view or clipping box around it; a box of
@@ -1120,10 +1341,12 @@ which operations snap tells you what a custom drawing can rely on:
 |---|---|
 | Borders (`DrawBorder`, the stroke of a rounded rect) | yes, edges and thickness; drawn **inside** the border box, not straddling its edge |
 | Solid fills (`DrawRect`, backgrounds, gradients) | yes; a rect asked for at all becomes at least one device pixel, so a 0.3-DIP caret cannot vanish, while a zero-size rect stays empty |
-| `DrawLine` | **only when axis-aligned**; diagonals keep raw coordinates, because nearly every diagonal in the framework is a hand-drawn glyph (a checkbox tick, a chevron) that snapping would kink |
+| `DrawLine` (the render context's) | **only when axis-aligned**; diagonals keep raw coordinates, because nearly every diagonal in the framework is a hand-drawn glyph (a checkbox tick, a chevron) that snapping would kink. A canvas's plain `DrawLine(from, to, color, width)` is never snapped |
+| A canvas's styled `DrawLine(from, to, color, stroke)` | **only when axis-aligned**, as the render context's, so a chart's dashed grid line stays crisp; and only while the canvas is moved and scaled by the display scale alone: under a rotation or a zoom the snap would land off the grid, so the line keeps its coordinates |
 | Arcs and rounded corners | no — snapping a curve steps it |
-| `FillPolygon`, `DrawPolyline` | no — antialiased along their slopes; a caller that wants a crisp edge places its points on the grid itself |
-| Text, shadows, images | no — text keeps subpixel positioning, shadows are blurred, images would change resampling |
+| `FillPolygon`, `DrawPolyline`, `FillPath`, `StrokePath` | no — antialiased along their slopes and curves; a caller that wants a crisp edge places its points on the grid itself |
+| Images drawn at their own size, one image pixel to one device pixel: pixel frames (`IPixelImageSource`: a video frame drawn from its pixels rather than a GL texture, Reel's seek-bar stills, a WebView's CPU frames), GPU frames (`IGpuImageSource`: a video through GL or Vulkan's interop, a WebView's GPU frames) and still bitmaps (`SkiaImageSource`, whole, a crop from a sheet, or faded: an icon rasterized at its box times the display scale, a poster fetched at its card's size) | yes, while the canvas only moves and scales evenly: the image's first pixel goes to the nearest whole device pixel, so it is copied, not blended. Drawn at any other size, or under a rotation, a skew or an uneven scale, it stays where layout put it. A source made at the size it is drawn times `DisplayScale` gets this for free |
+| Text, shadows | no — text keeps subpixel positioning, shadows are blurred |
 
 Two consequences worth knowing. A snapped fill's size is *position-dependent*: a 1-DIP
 rule at 1.5× is one device pixel at one `y` and two at another, which is correct — a
@@ -1287,10 +1510,8 @@ which derives from the palette: the on track is `Primary`, the off state is an
 outlined `SurfaceVariant`. Override per app with
 `Theme.Dark.With(new ToggleSwitchTheme { TrackWidth = 48f })`.
 
-A disabled switch (`.Enabled(false)`) is drawn at `ToggleSwitchTheme.DisabledOpacity`,
-leaves the Tab ring, and ignores its click, Space and a reader's toggle, as a disabled
-button does. Its click stops at the switch, so a row behind it is not clicked; it stays
-under the pointer, so a tooltip can say why. `IsOn` can still be set from code.
+A disabled switch (`.Enabled(false)`, [Enabled](#enabled)) is drawn at `ToggleSwitchTheme.DisabledOpacity`.
+`IsOn` can still be set from code.
 
 The knob position is a single number the element owns. Setting `IsOn` on a mounted
 element tweens it; on an unmounted one (the incoming twin of a rebuild, or an
@@ -1335,12 +1556,19 @@ ProgressBar.New().Indeterminate()     // activity with no known fraction
 
 `TrackColor`, `FillColor`, `Height` and `CornerRadius` come from
 `Theme.ProgressBar` (`ProgressBarTheme`): the fill is `Primary` on a
-`Border`-coloured track. A value set on the element itself wins over the theme, so
+`ControlBorder`-coloured track. A value set on the element itself wins over the theme, so
 two bars in one panel can be coloured apart.
+
+The palette's track is half as thick as the bar, centred behind the fill. Track and fill both stand
+out from the page, so they are close to each other in lightness, and the thickness tells them apart
+for someone who does not see the difference in colour. A track with a colour of your own, on the
+element or in the theme, is as thick as the bar; `ProgressBarTheme.TrackHeight` sets either.
 
 The indeterminate sweep is a looping tween that runs only while the element is
 mounted and stops the moment it leaves the tree or `IsIndeterminate` clears, so an
-idle window with a finished bar renders nothing.
+idle window with a finished bar renders nothing. For a user who asked the desktop for
+less motion the segment stands in the middle of the track and fades slowly down and up
+([ANIMATIONS.md](ANIMATIONS.md#less-motion)).
 
 **Accessibility:** reads as a **progress bar** with a read-only range value; set
 `AccessibleName` to say what is progressing.
@@ -1377,7 +1605,7 @@ Spinner.New(24f)       // a fixed size
 | `DotCount` | `int` | `8` |
 | `PeriodSeconds` | `float` | `0.9` |
 | `TailAlpha` | `float` | `0.15` |
-| `Phase` | `float` (read-only) | where the leading dot is, 0..1 of a turn |
+| `Phase` | `float` (read-only) | where the leading dot is, 0..1 of a turn, or of a pulse |
 
 All of these come from `Theme.Spinner` (`SpinnerTheme`); a size passed to the
 builder wins over the theme's.
@@ -1387,8 +1615,13 @@ itself as soon as the element is no longer hanging off a hosted root, so a rebui
 that stops asking for the spinner stops the tween and nothing has to be serviced
 after a build. `Element.IsHosted` is the check it uses.
 
-**Accessibility:** reads as an indeterminate **progress bar**; set `AccessibleName`
-to say what is being waited for.
+For a user who asked the desktop for less motion it does not turn: the whole ring fades slowly
+down and up, once in two seconds whatever `PeriodSeconds` says
+([ANIMATIONS.md](ANIMATIONS.md#less-motion)).
+
+**Accessibility:** reads as an indeterminate **progress bar** named "Loading"; set
+`AccessibleName` to say what is being waited for. The name is announced once the spinner has
+turned for a second, so a short wait is silent.
 
 **Example:**
 
@@ -1416,6 +1649,10 @@ NumericUpDown.New(1.5, 0, 10, step: 0.5)               // shows one decimal
 NumericUpDown.New(12).Format(v => $"{v:0.#} pt")       // custom display; typing parses a plain number
 ```
 
+**The number is written as the user's culture writes it**: "1,5" in Sweden. A point or a comma typed is
+the decimal separator in every culture, since a keypad has only one of them. `Culture` pins one for a
+field whose number belongs to a format, such as a scale in a config file. A `Formatter` decides for itself.
+
 **Properties (in addition to common):**
 
 | Property | Fluent | Type | Default |
@@ -1425,7 +1662,9 @@ NumericUpDown.New(12).Format(v => $"{v:0.#} pt")       // custom display; typing
 | `Step` | `.Step(s)` | `double` | `1` |
 | `LargeStep` | `.LargeStep(s)` | `double?` | ten steps |
 | `Formatter` | `.Format(fn)` | `Func<double, string>?` | as many decimals as the step |
+| `Culture` | `.Culture(c)` | `CultureInfo` | the current culture |
 | `OnChanged` | `.OnValueChanged(h)` / `.Changed(h)` | `Action<double>?` | `null` |
+| `ReadOnly` | `.ReadOnly()` | `bool` | `false`; the buttons, keys and wheel do nothing |
 | `DisplayText` / `IsEditing` | -- | read-only | what the field shows; whether a typed edit is pending |
 
 The box reuses `Theme.Dropdown` (like the date and time pickers) so a form row
@@ -1439,8 +1678,8 @@ wide picker — takes a `DropdownStyle` through `.Style(...)`: every knob of
 `PlaceholderTextColor`, `ChevronColor`, `CornerRadius`, `BorderWidth`,
 `FocusBorderWidth`, `Padding`, `FontSize`, `MinWidth`, `ChevronGap`, `ChevronShape`,
 `ChevronStrokeWidth`, `PopupGap`), laid over the theme by `DropdownTheme.Resolve`. The
-same `.Style(...)` exists on `DropdownElement`, `DatePickerElement` and
-`TimePickerElement`, so one declared style reshapes any field in the family. Declare it
+same `.Style(...)` exists on `DropdownElement`, `DatePickerElement`,
+`TimePickerElement` and `ColorPickerElement`, so one declared style reshapes any field in the family. Declare it
 once as a static; it is compared by reference.
 
 ```csharp
@@ -1490,7 +1729,8 @@ Flex.Row().AlignItems(AlignItems.Stretch).Children(
 | `Handle()` / `Handle(hover, grabbed)` | the grip, themed or with explicit tints |
 | `AttachDrag(root)` | hears the move and release on an ancestor; passive, so an idle window does not repaint per pointer move, and asks for moves only while dragging, so an idle one makes no move event either |
 | `Restore(size)` | set from remembered settings; no callback |
-| `IsDragging` | true while grabbed |
+| `IsDragging` | true while the border follows the pointer, dragged or picked up |
+| `IsPickedUp` | true from the click that picks the border up to the one that places it |
 | `SplitterAxis.Vertical` (constructor) | stacked panes: the handle is a horizontal strip dragged up and down |
 
 `onChanged` follows a drag once per frame that may be drawn, at the pointer's latest
@@ -1499,6 +1739,17 @@ REACTIVITY.md); `onCommitted` runs once per drag (and per key step), so a
 settings file is written once rather than sixty times a second. The grab is
 remembered as pointer-at-press plus size-at-press, so a splitter dragged past its
 minimum does not jump when the pointer comes back.
+
+**A click picks the border up, and the next click places it**, for who cannot hold a button and move
+(WCAG 2.5.7); it needs nothing of the app. Between the two the border follows the pointer with no
+button held, the handle draws a line along itself, and a screen reader is told. By touch the second
+tap says where. A press is a click when it moved less than 5 px, however long it was held.
+
+- **Escape puts the border back**, and so does Android's Back, the window losing the foreground, and
+  the handle leaving the window. `onCommitted` does not run then.
+- **The placing click does nothing else**: no control under it is pressed, no menu opens, and the
+  keyboard focus stays where it is.
+- **A key moves on from there**: an arrow key places the border where it is, then moves it a step.
 
 **A pane that is costly to build can follow the drag with no build.** `onChanged` runs on
 the press, on each move and on the release; only the moves change the size while
@@ -1530,21 +1781,24 @@ response pane and Junction's two file lists do this (plan 17 round 10 step 13; a
 **`SplitterHandleElement`** is the grip on screen: the resize cursor, a tint under
 the pointer and a stronger one while grabbed, a focus ring, and the keyboard —
 arrow keys along the axis move by `SplitterTheme.KeyStep` (Shift: five steps),
-Home/End go to the bounds. It draws no line of its own; the pane beside it already
-borders that edge. Theme: `Theme.Splitter` (`SplitterTheme`: `Thickness` 6,
+Home/End go to the bounds. It draws no line of its own but the one while it is picked up
+(`Grabbed` made solid when the app set one, else the focus ring's colour); the pane beside it
+already borders that edge. Theme: `Theme.Splitter` (`SplitterTheme`: `Thickness` 6,
 `Hover`/`Grabbed` tints defaulting to the primary colour at 18 % and 40 %, `KeyStep`).
 
 **Accessibility:** the handle reads as a **separator** named "Resize"; set
-`AccessibleName` to say what it resizes.
+`AccessibleName` to say what it resizes. Its value is the pane's size, between the splitter's
+smallest and largest, and a screen reader can set it. A `SplitterHandleElement` an app makes
+without a `PaneSplitter` has no value.
 
 ---
 
 ## 14. ToastHost and ToastElement
 
-One transient notice at a time, bottom-centre. `ToastHost` is app state, like
-`PaneSplitter`: the owner adds `Build()` to its root on every build and the host calls
-back to rebuild when the toast appears, changes, fades or goes. `ToastElement` is the
-pill it draws.
+Transient notices, bottom-centre: a plain one goes by itself, one with an action stays until it
+is answered. `ToastHost` is app state, like `PaneSplitter`: the owner adds `Build()` to its root
+on every build and the host calls back to rebuild when a toast appears, changes or goes.
+`ToastElement` is the pill it draws.
 
 ```csharp
 // Once, in the component:
@@ -1561,39 +1815,59 @@ _toasts.Flash("Push failed", ToastSeverity.Error, seconds: 4);
 
 | Member | Meaning |
 |---|---|
-| `Flash(message, severity, action, seconds)` | show, replacing what is up; an action keeps it `ActionSeconds` instead of `Seconds` |
-| `Dismiss()` | take it down now, no fade |
-| `Message` / `Severity` / `Action` / `IsShowing` / `Opacity` | what is up |
-| `Seconds` 1.7, `ActionSeconds` 4.5, `FadeInSeconds`, `FadeOutSeconds`, `BottomMargin` 22, `ZIndex` 50 | the timings and placement |
+| `Flash(message, severity, action, seconds)` | show it for `Seconds`, or with an action for `ActionSeconds`; `seconds` overrides either |
+| `Dismiss()` | take down whatever is up now, no fade |
+| `Message` / `Severity` / `Action` / `Opacity` | the newest toast's |
+| `IsShowing` | whether any toast is up |
+| `Seconds` 1.7, `ActionSeconds` null (until answered), `FadeInSeconds`, `FadeOutSeconds`, `BottomMargin` 22, `ZIndex` 50 | the timings and placement |
 
 The clock is a tween, not a task, so it runs on the frame loop's virtual time and a
-headless test pumps exactly the seconds it means to. A second `Flash` while one is up
-replaces the text and restarts the clock without blinking. The strip spans the
+headless test pumps exactly the seconds it means to. The strip spans the
 window's bottom edge and is looked through by the pointer (`Element.IsHitTestVisible
 = false`), so a toast over the bottom edge never steals the clicks meant for whatever
 sits there; the pill inside it is still clickable.
+
+**How long it stays** (WCAG 2.2.1):
+
+- **A plain toast** stays `Seconds`. The time waits while the pointer is on it, and starts again
+  when the pointer leaves.
+- **A toast with an action** stays until the user chooses the action or closes it. Give it
+  `seconds:` (or the host `ActionSeconds`) only where the action can be reached another way too.
+  Then the pointer on it, or the focus in it, holds it.
+- **A new plain toast** takes the place of the last plain one without blinking, and shows above one
+  with an action that is still up.
+- **A new toast with an action** takes the place of whatever is up.
+
+**Clear of the focus** (WCAG 2.4.11). A toast that would hide half or more of the control that has the
+focus moves up until it is clear of it, and back down once the focus is elsewhere. It stays where it is
+while the focus is in the toast.
+
+**Closing it.** A toast with an action has a close button, and Escape closes it while the focus is in
+it. Both buttons are in the Tab order, last in the window. A focus that was in a toast that goes
+returns to what had it before. A click or a tap closes a plain toast.
 
 **Swiped away.** A finger drags the pill sideways (`OnPan`, touch only), and it fades as it
 goes. Released past 40% of its width, or flicked that way at 600 DIP/s or more, it slides
 off and is dismissed, as `Dismiss()`. Released short of that, it slides back and starts its
 time again. It does not time out while a finger holds it, and one caught as it fades out
 comes back whole. Swiping a toast that has an action does not run the action. The mouse
-cannot drag it: on a desktop a toast goes when its time runs out.
+cannot drag it.
 
 **`ToastElement`** draws the pill from `Theme.Toast` (`ToastTheme`: surface fill,
-border, text, the action verb in `Primary`, and fixed success/warning accents plus
-`Danger` for errors). A severity draws a bar at the leading edge. A message too long for
+border, text, the action verb in `LinkColor`, `ErrorColor` for errors, and a green and an amber
+for success and warnings). A severity draws a bar at the leading edge and a mark beside the
+message: a tick in a disc, an exclamation mark in a triangle, a cross in a disc, so the severity is
+not told by colour alone. The colours the app does not set are made to stand out from the pill,
+whatever its `Background`; `MarkSize = 0` draws no mark. A message too long for
 the window wraps, up to four lines, then ends in "…". The pill stays at least 16 DIP inside
-the window's side edges, and the verb stays whole on one line beside the message. A single
+the window's side edges, and the verb stays whole on one line beside the message. In a window too
+narrow for that (a long word, or a message that would be cut at four lines) the buttons go under the
+message, and in one too low for all four lines there are fewer. A single
 word wider than the window, such as a long URL, is not broken and can still run past the edge.
 
-**Accessibility:** a plain toast is an **alert** named by its message. Either way the
-message is announced as the toast appears (`Element.Announce`: politely, an error
-assertively), since a reader would not find it in the second or two it is up. With an
-action the whole pill is a **button** named by
-the verb, with the message as its description: a bigger target for the second or
-two it is up, and one invokable node rather than a link buried in an alert. Clicking it dismisses the toast and runs
-the action.
+**Accessibility:** a toast is an **alert** named by its message, which is announced as the toast
+appears (`Element.Announce`: politely, an error assertively), with the action's label after it. The
+action and "Close" are buttons inside the alert, and the mark is an image named by the severity.
 
 ---
 
@@ -1628,7 +1902,7 @@ var list = VirtualListElement<FileEntry>.New()
 | `.CurrentIndex(i)` | `CurrentIndex` | the current item, the keyboard's cursor (-1 for none); not the selection, and the list never moves it — see **Cursor** below |
 | — | `ScrollIndexIntoView(i, alignment)` | scrolls an item into view by its index: in rows, `Nearest` (the least scroll) by default, or with its top, middle or bottom at the viewport's (`ScrollAlignment`); in columns, its column by the least scroll sideways, whatever the alignment |
 | `.OnActivateItem(h)` | `OnItemActivate` | called when assistive technology invokes or selects a row through the accessibility bridge; pointer and keyboard activation are the row template's own `OnClick` / `On<KeyDownEvent>` handlers |
-| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) |
+| `.KeyboardScroll(bool)` | `KeyboardScrollEnabled` | arrows / PageUp / PageDown / Home / End (in columns: Left / Right a column, pages sideways) for a list you made focusable; one that takes no focus and has no cursor scrolls by them as any scroll view does ([FOCUS.md](FOCUS.md#scrolling-with-the-keys)) |
 | `.Flow(ListFlow.Columns, width)` | `Flow`, `ColumnWidth`, `RowsPerColumn` | items in columns that scroll sideways — see **Sideways: columns and wide rows** below |
 | `.RowWidth(w)` | `RowWidth` | rows at least `w` wide, scrolled sideways by the list itself |
 | `.Header(element)` | `Header`, `HeaderHeight` | a header the list owns: at the top of the viewport, as wide as a row, moved sideways with the rows (row flow only) — see **Sideways: columns and wide rows** below |
@@ -1908,7 +2182,12 @@ drawn; a selected row going by under it stays under it, and `.SelectionOverlay` 
 held row, over it. `ScrollRangeIntoView` leaves a row clear of the row held at the top, by the row
 heights, so the header of a section nothing has realized yet counts, and it does not scroll a sticky
 row back off itself. A reader finds the held row where it is drawn: with `RowsAreComposite` it stands
-in the tree before the rows on screen, and otherwise its item's node is moved there.
+in the tree before the rows on screen, and otherwise its item's node is moved there. With
+`RowsAreComposite` a reader also counts a row among its section's rows, the ones between its header
+and the next, and a header in no set, as a native list with groups counts its items: Junction's
+Changes rows read "f01.txt, modified, 1 added, 1 removed 1 of 64" under an empty Staged section,
+where they were counted among every row, the two headers too ("3 of 66"). Give a section's header a
+sticky row for that, not a row like the others.
 
 The rows below the held one are what they always were: a list without it reads the same on the perf
 suite, and with it a wheel through 1,000 rows in sections costs 0.198 ms against its twin's 0.189 and
@@ -2204,6 +2483,11 @@ means the item is not a choice. A label that begins `"• "` is read out as punc
 the spaces its unchecked siblings need in order to line up are read out with them; a checked
 state is announced as a state and exposed through UIA's Toggle pattern and AT-SPI's `checked`.
 
+**The shortcut at an item's right.** `ContextMenuItem.Chord` takes the shortcut itself
+(`Chord = new(KeyCode.S, KeyModifiers.Ctrl)`) and shows it in the app's language. `ShortcutHint` is
+text of your own and wins over it. Both are only shown, and read out after the label: the app's key
+handler does the work, best from the same `KeyChord` ([Shortcuts](FOCUS.md#shortcuts-keychord-and-shortcutmap)).
+
 **Menus from the keyboard.** The Menu key and Shift+F10 open the focused element's context menu
 (its own, or its nearest ancestor's) when no handler took the key, under
 `Element.ContextMenuAnchor` — the element's box, or a list's keyboard row — with the first item
@@ -2220,7 +2504,8 @@ focus:
 | Key | Does |
 |---|---|
 | ↑ ↓ | Previous, next enabled item, round the ends |
-| Home, PageUp / End, PageDown | First / last enabled item |
+| Home / End | First / last enabled item |
+| PageUp / PageDown | A page up or down, one row less than the menu shows, in a menu taller than the window; else as Home / End |
 | → | Opens the highlighted item's submenu on its first item; on a leaf, hands → to the owner (a menu bar's next menu) |
 | ← | Closes the innermost submenu; in the root menu hands ← to the owner |
 | Esc | Closes the innermost submenu, else the menu |
@@ -2237,6 +2522,14 @@ the highlight in turn, none starts type-ahead. Type-ahead highlights the first i
 starts with the text typed, and runs nothing; a run of one character walks the items starting with
 it, and a pause of a second starts a new run. Menus, dropdown lists and popovers close when the
 window loses the foreground.
+
+**A menu taller than the window** — a context menu, a menu bar's menu, a dropdown's open list —
+is as tall as the window and scrolls: by the wheel, a finger, and the bar inside its right edge,
+and to each item a key moves to. A dropdown's list is cut to the room above or below its control,
+whichever is more, so the control stays in sight, and opens scrolled to the choice. The dropdown
+takes PageUp, PageDown, type-ahead and Backspace as a menu does. A menu that fits is laid out and
+drawn as before, to the pixel. They ran past the window's edge, the rows out there reached only
+by the keyboard and never seen.
 
 **A row that is not one thing.** Drive a wrap grid through the list — one item per *row*
 of cards — and that model inverts: the list would publish one node per row, named after
@@ -2260,8 +2553,9 @@ own name, or, when it has none, by its texts one after the other (`file1.txt 1 K
 texts read badly, give the row an `AccessibleName`: Junction names its folder rows `src, 3 files`,
 not `src 3 +12 −3`. If the rows are built on every move, make the name once per item, not once
 per build. A row with no node of its own (a box with no role) leaves the reader's focus on the
-list. The place in the set a bridge reports counts the realized rows of the same role, so it is
-right only for a list short enough to be fully realized. Aperture's cards are still read as cards:
+list. The place in the set a bridge reports is the row's item among all the list's items, on screen
+or not ("41 of 64"), or among its section's when the list has sticky rows ("Rows held at the top"
+below). Aperture's cards are still read as cards:
 its rows are plain boxes, so the reader's focus stays where its own roving focus puts it.
 
 **A row that holds the focus.** A list of items can still have a control in a row: a comment being
@@ -2310,7 +2604,8 @@ around the page does the scrolling. An explicit height or a flex grow still wins
 | `CursorPosition` | `int` | UTF-16 offset |
 | `SelectionStart`, `SelectionEnd`, `HasSelection`, `SelectedText` | read-only | document-order; `Select(anchor, caret)` sets a range from code |
 | `CanUndo`, `CanRedo` | read-only | false while `ReadOnly` |
-| `ReadOnly` | `bool` | |
+| `ReadOnly` | `bool` | as [a text input's](#3-textinputelement), without a caret |
+| `MaxLength` | `int?` | as a text input's; a line break counts as one |
 
 Undo and redo work as in `TextInputElement` — Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, `Undo()`,
 `Redo()`, the right-click menu — and a line break typed with Enter counts as typing, so a new
@@ -2400,8 +2695,8 @@ TimePicker.New(value: _time)                   // TimePickerElement — a segmen
 owns that name, and every file that formats a date imports that namespace, so a builder
 called `Calendar` would be ambiguous in exactly the files that want one.
 
-`Selected` / `Changed` are the only fluent members; the rest are properties on the
-element. **Setting `Value` (or `SelectedDate`) from code never raises the callback** —
+`Selected`, `Changed` and the fields' `ReadOnly()` are the only fluent members; the rest are properties on
+the element. A read-only field opens no calendar and has no part to step or type in. **Setting `Value` (or `SelectedDate`) from code never raises the callback** —
 callbacks are for the user's own gestures.
 
 | Element | Properties |
@@ -2433,12 +2728,21 @@ Design calls that are settled:
   date by default): a press on one puts the keyboard there, digits type and move on, Up and
   Down step it, and the calendar opens from the chevron, Alt+Down or F4. Off by default,
   where any press opens the calendar; a format with a month or day by name is never typed.
+- **The open calendar follows its field**, as a dropdown's open list follows its control: it is
+  an anchored overlay (§24), placed under the field every frame, so a resize of the window or a
+  scroll of the page under it keeps it there. It opens where it always did, under the field and
+  moved in from the window's edges, and closes if a rebuild takes the field away. A press on the
+  field only closes it, except on a typed date's part, which it closes and then picks.
 - **The time picker keeps its value to the second whatever it shows**, and drops the
   seconds only as `Value` is read: `New(14:30:15)` then `ShowSeconds = true` shows
   14:30:15, in whichever order a build sets them.
-- **`Today` and `Culture` are properties**, not reads of the ambient clock and locale.
-  That is what makes a rendered picker comparable against a baseline that does not
-  expire and does not depend on the developer's country.
+- **`Today` and `Culture` can be pinned.** Left alone they are the clock's day and the current
+  culture. Pinned, a rendered picker can be compared with a baseline that does not expire and does
+  not depend on the developer's country.
+- **The culture decides the time field's form**: 12 or 24 hours, "." or ":" between them, and AM/PM
+  before the hour in Korean. `Use12Hour` set by the app wins. Typing starts at the hour wherever
+  AM/PM is.
+- **`FirstDayOfWeek` is that of the control's `Culture`** unless the app sets it.
 
 **Themes.** `Theme.Calendar` (`CalendarTheme`) themes the month grid only. Both fields
 borrow **`Theme.Dropdown`** for their box, so a form does not grow three differently
@@ -2460,7 +2764,7 @@ A push button. Extends `BoxElement`; focusable, activates on Enter or Space, set
 pointer cursor, and is a `Button` to assistive technology before anything subscribes to
 its click. Its whole look comes from the theme and is re-imposed on every style pass —
 **style the theme or give the element a `Style`, not its box**. Focus shows through the
-window's focus visual (`ShowsFocusVisual`), which the theme keeps to keyboard focus by
+window's focus visual, which the theme keeps to keyboard focus by
 default, so a click leaves no ring behind.
 
 **Builder:**
@@ -2511,10 +2815,26 @@ without one, the radius is taken from the laid-out box at paint time.
 and an app's own `.OnHover` layers over them rather than fighting them. A theme change
 mid-hover keeps the button lit, in the new colours.
 
-**Disabled** (`IsEnabled`, `.Enabled(false)`): drawn at `ButtonTheme.DisabledOpacity`
-over the app's own `Opacity`, dropped from the Tab ring, and its click is swallowed
-before any handler runs — the app's or a row's behind it. It stays under the pointer, so a
-tooltip can say why. Assistive technology sees it as disabled.
+**Disabled** (`.Enabled(false)`) as any element is ([Enabled](#enabled)), at `ButtonTheme.DisabledOpacity`. It
+stays under the pointer, so a tooltip can say why, and a reader says the tooltip after it.
+
+**Tooltips** (any element, `.Tooltip("Sends the commits")`): shown below the element after
+`TooltipTheme.ShowDelay` (0.5 s), or above it where the window has no room below. The rules are WCAG
+1.4.13's:
+
+- **The pointer or the keyboard opens it.** Resting on the element does, and so does a key that moves
+  the focus to it or into it. A focus the app moves (`Focus()`) or a click does not.
+- **It stays** while the pointer or that focus does, and while the pointer is on the tooltip itself,
+  which it can reach across the gap. Clicks go through it to what is underneath.
+- **Escape closes it**, and only it: a dialog or a menu takes the next Escape.
+- **A popup closes it.** A menu, a dropdown's list, a popover or a dialog that opens closes the tooltip
+  that is open or about to open. While it shows, the element it was opened from has no tooltip, and while
+  a menu shows nothing has. So the first Escape is the popup's. A chart's own tooltip does the same.
+- **A screen reader says it** as the element's description, unless `AccessibleDescription` is set or it
+  only repeats the name. An element with no name at all is named by it.
+
+A control that draws what it explains shows its own with `IOverlayHost.ShowTooltip`, as the charts do;
+Escape closes that too, and what it says is the control's to put in its accessible name or description.
 
 **Mnemonics** (`UseMnemonic`): `&` in `Label` marks the letter, `&&` is an ampersand. The label
 child shows `DisplayLabel` ("&Apply" shows "Apply"), which is also the accessible name, and
@@ -2529,13 +2849,15 @@ whose first child is not a text (a glyph) has no label to mark.
 | Variant | Fill | Border | Label | For |
 |---|---|---|---|---|
 | `Primary` | `Primary` | none | `PrimaryText` | the one action a view is for |
-| `Secondary` | none | `Border` | `TextColor` | every other button in a row of them |
+| `Secondary` | none | `ControlBorder` | `TextColor` | every other button in a row of them |
 | `Danger` | `Danger` | none | `DangerText` | deletes and discards |
-| `Ghost` | none | none | `Primary` | toolbar and inline actions |
+| `Ghost` | none | none | `LinkColor` | toolbar and inline actions |
 
-Under the pointer a filled variant darkens (`HoverDarken`, `PressedDarken`); an unfilled
+Under the pointer a filled variant darkens (`HoverDarken`, `PressedDarken`), or lightens by as much
+where its text is dark and a darker fill would take the contrast away; an unfilled
 one takes a wash of its own label colour (`HoverTint`, `PressedTint`), which reads as
-"the same button, lit" on any ground.
+"the same button, lit" on any ground. Where the label would not read on that wash, in a palette with
+little contrast, the wash is a darker colour (lighter on a light theme).
 
 **`ButtonTheme`** carries what every variant shares — `CornerRadius`, `Padding`,
 `FontSize`, `FontWeight`, **`BorderWidth`**, `DisabledOpacity` — and one `ButtonStyle`
@@ -2563,7 +2885,8 @@ active, a toggle going primary — never moves its neighbours. The same idea as
 
 The framework's own `Dialog.Confirm` and `Dialog.Alert` build their actions from this
 element — cancel is `Secondary`, the confirming action `Primary`, and a destructive one
-`Danger` — so a themed app's dialogs match its buttons without any work.
+`Danger` — so a themed app's dialogs match its buttons without any work. Buttons you give no text say
+"Cancel" and "OK" in the app's [language](LOCALIZATION.md).
 
 ---
 
@@ -2715,12 +3038,17 @@ unmounted body, and a reveal spent on that is lost.
 `StatusErrorColor`), the chips' `ButtonStyle` off and on, and the buttons' `ButtonStyle`. Null
 colours come from the palette. `Icon` draws the magnifier and the three button glyphs from the
 app's icon set; unset, or null for a glyph, the buttons show ↑ ↓ × and there is no magnifier.
+In a window too narrow for one row, with the field at its least, the buttons go on a row under the field.
 `FindBarElement` is the row: it applies the theme to its parts each style pass, finding them by
 their automation ids — `find-input`, `find-status`, `find-case`, `find-regex`, `find-prev`,
 `find-next`, `find-close` — which tests can use too.
 
 **The count** (`FindBar.Status`): "3 of 41"; "20,000+" when the scan stopped at
 `TextSearch.MaxHits`; the pattern's error when it does not compile or ran too long; "no matches".
+
+**Accessibility:** the count is announced where the user is: once typing in the field pauses for half
+a second, and at once for a step to the next or previous match. "no matches" and a pattern's error are
+announced the same way. This comes from `Service()`, so an owner that skips it says nothing.
 
 ---
 
@@ -2775,7 +3103,9 @@ IEnumerable<PaletteCommand> Commands() =>
 
 **Looks** come from `Theme.CommandPalette` (`CommandPaletteTheme`): width, maximum height, offset
 from the top, scrim, card, rules, row heights (one line and two), colours of the chosen and
-hovered rows, the title, detail and group. The card fits a short list and scrolls a long one.
+hovered rows, the title, detail and group. The chosen row has a ring as well as its fill
+(`SelectedBorder`, null for the theme's `FocusRing`, and `SelectedBorderWidth`). The card fits a
+short list and scrolls a long one.
 It shows through `Dialog.Show` with `DialogOptions.TopOffset`, which any dialog can use to sit
 under the top edge rather than in the middle.
 
@@ -2783,7 +3113,8 @@ under the top edge rather than in the middle.
 
 `Kbd.New("Ctrl+P")` is a key chip — the keys in a small outlined box — for anywhere a key is
 named. Its look is `Theme.Kbd` (`KbdTheme`): fill (transparent for an outline only), outline,
-text colour and face, size, padding and radius; null colours come from the palette.
+text colour and face, size, padding and radius; null colours come from the palette. For a
+`KeyChord`, give its `ToDisplayString()`, which names the keys in the app's language.
 
 ## 22. MenuBar
 
@@ -2822,7 +3153,8 @@ host.On<KeyUpEvent>(e => _menus.HandleKeyUp(e));
 
 **Looks** come from `Theme.MenuBar` (`MenuBarTheme`): fill, divider, height, padding, title
 padding and radius, font size, text colour, hover and open fills. The menus take
-`ContextMenuTheme`.
+`ContextMenuTheme`. The title the keyboard is on has a ring in the theme's `FocusRing`, and so has
+the item it is on in an open menu (`ContextMenuTheme.FocusRingColor`); the pointer gets a fill alone.
 
 **For other menu owners:** `IOverlayHost.OpenMenu(items, position, MenuRequest)` opens a context
 menu that reports why it closed (`MenuCloseReason`: Chosen, Escape, Dismissed, Replaced) and
@@ -2906,8 +3238,10 @@ Button.New("Filters").OnClick(e => _filters.Toggle(e.CurrentTarget)).AccessibleE
   none), Tab stays inside, and closing with the keyboard inside hands it back to the anchor.
   `ArrowKeys = true` lets ↑ ↓ walk the controls, for a list of rows. With nothing focusable in
   it, the card holds the keyboard, so a key handler on the content never sees a key.
+- **Size:** at most the window less the theme's margin. Content with no room there scrolls in the card
+  ("Popups in a small window", below).
 - **Accessibility:** the card is a dialog named by `AccessibleName`, else by its anchor; the
-  anchor reports expanded while it is open.
+  anchor reports expanded while it is open. While it scrolls it is a scroll view to a reader too.
 
 **Looks** come from `Theme.Popover` (`PopoverTheme`): fill, border, corner radius, padding,
 shadows, the gap to the anchor and the margin kept from the window's edges.
@@ -2924,6 +3258,45 @@ element is in the window, overlay or not — what anything placed in the window 
 element's own pointer events arrive in, which inside an overlay is the overlay's; dropdowns, date
 pickers and tooltips used it to place their popups, so inside a popover they opened as far off as
 the popover is from the window's corner.
+
+### Popups in a small window
+
+No popup is larger than the window less 8 at each side, or less the system's bars where they take
+more. One that has room is laid out, drawn and placed as if there were no limit. Text at 200 %
+halves the window (the desktop's text size, or `Window.UserScale`), so this is what WCAG 1.4.4 and 1.4.10 ask of a popup. A popup
+that is open when the window changes size is fitted again, and gets its own size back when there is
+room.
+
+| Popup | In a window too small for it |
+|---|---|
+| Menu, submenu, dropdown | Scrolls. Labels end in "…" before the shortcut or the arrow |
+| Combo box, completions | The list is cut to the room beside the field, so the field stays in sight, down to three rows |
+| `Popover` | Scrolls in its card |
+| `Dialog.Confirm`, `Dialog.Alert`, a web page's dialogs | The text scrolls, the buttons stay in view |
+| `Dialog.Show` | See below |
+| `CommandPalette` | Moves up, then shows fewer rows. Under 260 wide a row leaves its group out |
+| Date picker | Narrower days, then it scrolls. The day the keyboard is on stays in view |
+| Tooltip | Wraps, and ends in "…" where all of its lines do not fit |
+| Bar over a finger's selection | Goes on more rows than one |
+| An app's own overlay (`ShowOverlay`, `ShowAnchoredOverlay`) | Its `MaxWidth` and `MaxHeight` are held to the room |
+
+**In a dialog of your own**, a `ScrollView`, a list or a text area shrinks first, so what is round it stays in
+view. Put what can grow in one, and give the rest `FlexShrink(0)`:
+
+```csharp
+Flex.Column(gap: 12).Padding(20).Children(
+    Text.New("Changes").FlexShrink(0),
+    ScrollView.Vertical().Height(240).Children(changes),   // shrinks first, and scrolls
+    buttons.FlexShrink(0));                                 // always in view
+```
+
+A dialog with nothing in it that scrolls keeps its height, and scrolls as a whole, its buttons with it. So does
+one whose list would have less than 32 left. A part with a `Width` of its own that is wider than the
+dialog is made as narrow as it.
+
+**Reaching the rest.** The wheel and a finger scroll a popup. So do the arrows, Page Up, Page Down, Home and End
+when the control with the focus has no use for them: with the focus on a dialog's button, Down scrolls the text
+above it. What the keyboard moves to is scrolled into view, also when the popup opens and when the window shrinks.
 
 ## 25. TableView (columns over a virtual list)
 
@@ -3003,23 +3376,37 @@ where they are.
       MarkDirty();
   }
   ```
-- **Widths:** drag the grip at a column's edge; a double click puts its own width back. Columns
+- **Widths:** drag the grip at a column's edge, or click it to pick the edge up and click again to
+  place it (Escape puts it back, as for a splitter, §13); a double click puts its own width back.
+  Ctrl+Left and Ctrl+Right on the focused header make its column 20 px narrower or wider, and a
+  screen reader hears the width. `SetWidth` and `FitWidth` do it from code. Columns
   before the fill resize from their end edge, columns after it from their start edge — the fixed
   columns after a fill are pinned to the table's end, so their end edge cannot follow a drag.
-- **Columns shown:** a right press on the header lists the columns that can be hidden, checked
-  when shown.
+- **A header's context menu** (right click, long press, Menu or Shift+F10): "Wider", "Narrower" and
+  "Fit to content" for a fixed column that is `Resizable`, then the columns that can be hidden,
+  checked when shown. "Fit to content" is as wide as the header and the cells on screen need, within
+  `MinWidth` and `MaxWidth`.
 - **State:** `State` (sort, dragged widths, hidden and shown columns) for a settings file;
   `Restore` puts it back and skips columns that no longer exist; `StateChanged` runs when a click
   or a drag settles, not on every move.
-- **Keyboard:** sortable headers are Tab stops unless `HeadersTakeFocus` is off — off for a list
-  that owns Tab itself. Enter or Space on a header sorts by it; in External mode Shift+Enter or
-  Shift+Space asks for it as the next key.
+- **Keyboard:** the headers that sort, resize or have a menu are Tab stops unless `HeadersTakeFocus`
+  is off — off for a list that owns Tab itself, which then offers sorting, widths and hiding another
+  way. Enter or Space on a header sorts by it; in External mode Shift+Enter or Shift+Space asks for
+  it as the next key.
 - **Accessibility:** headers have the new `ColumnHeader` role (UIA header item, AT-SPI table column
   header), invokable, named with their sort ("Size, sorted descending"; with several keys "Name,
-  sorted ascending, sort key 1 of 2"). In External mode the pressed header announces the app's
-  answer once, when it comes ("Sorted by Size, descending"). `Body` names each row by
-  `RowLabel` ("a.txt, Size 100 B"), which a virtual list needs: its rows reach a screen reader by
-  that label alone.
+  sorted ascending, sort key 1 of 2"). The pressed header announces the new sort ("Sorted by Size,
+  descending"), in External mode once the app has answered. `Body` names each row by
+  `RowLabel` ("a.txt, Size 100 B"), which is what a reader says as the keyboard moves.
+- **Rows and cells to a screen reader:** the list `Body` and `List` give is a `Table` of `Row`s, and a
+  reader can walk the cells of a row: Narrator's Ctrl+Alt+arrows, NVDA's object keys, Orca's table keys. A cell says its
+  column's `Text`, its header, and its place. A column with only a `Cell` says the texts in the cell,
+  and only for a row on screen, so give it a `Text` too: it is not drawn when there is a `Cell`. The cells are made when a reader
+  asks, so a long table costs no more for them. A row label of your own (`AccessibleItemLabel` on the list) should name every
+  column whose text changes while it is shown: on Linux a cell's new text is told as its row's name changes.
+  The keyboard still moves by row, as you make it. TalkBack hears the
+  number of rows and columns, and each row as one stop. Give the list an `AccessibleName` ("Files"). Setting
+  `.AccessibleRole(AccessibilityRole.List)` makes it a plain list again, and so does `RowsAreComposite`.
 
 **Looks** come from `Theme.Table` (`TableTheme`): header height, fill, hover, text colour, size,
 weight and letter spacing; the divider; cell padding (header and rows alike, so they line up);
@@ -3063,7 +3450,8 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   embolden the label (a name the user gave the tab; the tab to stand out); `AccessibleName` is
   what a reader says instead of the label and badge (say there what an icon means);
   `ContextMenu` is the tab's own menu, opened by a right-click on its header, or by the
-  context-menu keys while it has the keyboard, and asked for when it opens.
+  context-menu keys while it has the keyboard, and asked for when it opens. Where tabs can be
+  moved, the moves come after its items.
 - **Closing:** a closable tab (`OnClose`) closes on its "×", on Delete and on a middle click (a
   middle press and release over its header, not dragged). `ShowCloseButtons(false)` leaves the
   "×" off; Delete and the middle click still close.
@@ -3079,6 +3467,12 @@ Tabs.New().Selected(_tab).OnTabChanged(i => _tab = i)
   header, the kept panel, the selection and the keyboard go with it. `DragGroup(group, drop => …)`
   lets keyed tabs be dragged between strips naming the same group: a tab dropped here arrives as
   a `TabDrop(Key, FromIndex, ToIndex)`, and the app moves it from one list to the other.
+- **Moving without a drag:** every move a drag can make is in the tab's context menu too, and calls
+  the same handlers. "Move left" and "Move right" ("Move up" and "Move down" for a strip at the
+  side) with `OnTabMoved`; one "Move to …" for each other strip of the group on screen, which puts
+  the tab last there and takes the keyboard along. **Give each strip of a group an
+  `AccessibleName`**: the item says "Move to Archive". Without one it says "Move to the tabs with"
+  and that strip's open tab.
 - **More tabs than fit:** `StripOverflow(TabStripOverflow.Scroll)` shrinks the tabs to their
   label's minimum, then scrolls the strip: the wheel, and while it overflows ‹ › (a sideways
   strip) step it by a tab and ▾ lists every tab; a tab dragged near either end scrolls it. The
@@ -3407,3 +3801,102 @@ A `CompletionItem` has the `Text` that goes into the field, and may have a `Labe
 `Text` by default) and a `Detail` drawn muted at the row's end. Rows are drawn through the field's
 `AtomicRuns`, so an entry holding an undecodable byte shows its escape, never a lone surrogate.
 Each highlight is announced to a reader, as the focus stays in the field.
+
+## 31. Field
+
+A form's field: a label over a control, and under it what is wrong and a hint. What is drawn and what a screen reader is
+told come from the same call, so they cannot differ.
+
+```csharp
+Field.New("Email address", TextInput.New(Email).OnTextChanged(v => Email = v).MaxLength(254))
+    .Required()
+    .Hint("Used only to sign in")
+    .Error(emailError),             // "Enter an address with an @.", or null
+
+// With something beside the control: the row, and the ref to the control the label is for.
+Field.New("Folder", Flex.Row(gap: 8).Children(
+    TextInput.New(Folder).FlexGrow(1).WithRef(_folder), Button.New("Browse…")), _folder),
+
+// Several controls under one label are a group with that name.
+Field.New("Size", Flex.Column(gap: 8).Children(small, medium, large)).Required(),
+
+// A check box says its own label.
+Field.New(Checkbox.New(Terms, "I accept the terms").OnCheckedChanged(v => Terms = v)).Required().Error(termsError),
+```
+
+| Call | Drawn | Told to a screen reader |
+|---|---|---|
+| label | Over the control. A press on it focuses the control; a click on it clicks a check box, a radio button or a switch | The control's name |
+| `.Required(bool = true)` | A star after the label | "required" |
+| `.Error(string?)` | An outline round the control, a sign and the message. Null or empty: nothing | "invalid", and the message |
+| `.Hint(string?)` | Under the control, below an error | The control's description, unless it has one of its own (`AccessibleDescription`) |
+
+- **It checks nothing.** Your app decides what is wrong and when to say it: once a field has been left
+  (`input.On<BlurEvent>(...)`), or when the form is sent, not at the first letter.
+- **A new error is announced** ("Email address: Enter an address with an @.") when the user has been in the control and
+  the focus is elsewhere. While the control has the focus the reader says it itself.
+- **`Field.FocusFirstError(root)`** is for a form that could not be sent: it focuses the first element in `root` with an
+  error, or the first in a group with one, and scrolls it into view. The reader says that field and its error, and the
+  others are not announced: it says each as the user gets there. It looks at the start of the next frame, so a handler
+  can set its errors and call it at once.
+
+  ```csharp
+  Button.New("Send").OnClick(_ => { Check(); Field.FocusFirstError(_form.Current); })
+  ```
+
+- **The outline is outside the control's border**, 1.5 px, so the border still shows the focus. Leave as much room in a
+  scroll view that begins at the field's edge, or it is cut there. A check box, a slider and a group have no outline.
+- **The look** is `Theme.Field` (`FieldTheme`): sizes, the gap, the label's weight, the outline's width and the colours.
+  Null colours come from the palette; the error's is `Theme.ErrorColor`.
+- For a layout of your own use `LabelFor`, `AccessibleRequired` and `AccessibleError` (Common Properties,
+  "Accessibility"), and draw the rest yourself.
+
+---
+
+## 32. Colour pickers
+
+Two elements in `HultUI.Core.Elements`, builders in `HultUI.Core.Builders`:
+
+```csharp
+ColorPicker.New(_accent)                       // ColorPickerElement: a field that opens the panel
+    .Changed(c => _accent = c)                 // Action<Color>, with every colour on the way
+
+ColorPanel.New(_accent)                        // ColorPanelElement: the same panel, in place
+    .AllowAlpha()                              // with a strip for the opacity; both have it
+    .Changed(c => _accent = c)
+```
+
+The panel is a square of one hue's shades (grey to full colour across, black to bright up), a strip of hues, one of opacity with
+`AllowAlpha`, and the colour as text to read, copy or type.
+
+| Element | Properties |
+|---|---|
+| `ColorPickerElement` | `Value`, `AllowAlpha`, `ReadOnly`, `Style`, `OnValueChanged`; `IsOpen`, `Panel`, `DisplayText`, `OpenPopup()`, `ClosePopup()` |
+| `ColorPanelElement` | `Value`, `AllowAlpha`, `OnValueChanged` |
+
+- **The colour is live.** The callback runs with each colour the user passes, at most once a frame while dragging, so what the
+  colour is for changes as they look. Enter or a press outside closes the panel and keeps the colour. Escape puts back the one there
+  was when it opened, and tells that too. If each colour is dear to use, keep the last one and use it when the user is done.
+- **Setting `Value` from code never raises the callback.**
+- **`Value` is opaque unless `AllowAlpha` is set**, whatever the alpha of the colour it was given.
+- **A grey keeps its hue.** Grey has no hue and black no saturation, so the panel holds what the user chose beside the
+  colour: dragged down to black and up again, the thumb comes back to where it was. An app that builds again with each colour
+  does not lose it.
+- **Text**: `#RRGGBB`, with `AllowAlpha` also `#RRGGBBAA`, with or without the `#`. Six or eight digits are taken as they are typed. The
+  short `#RGB` is taken with Enter or as the focus leaves, since it is also how a long one begins. What is no colour goes back to the
+  one there is. `Color.TryFromHex` and `Color.ToHex` read and write the same text.
+- **Size**: the panel is 240 wide unless it is given a width, and the square is two thirds as high as it is wide.
+
+**Keyboard.** In the square Left and Right change the saturation and Up and Down the brightness, by 1 % or with Shift by 10 %;
+Page Up and Page Down the brightness by 10 %; Home and End go to the left and the right edge. The strips are sliders. On a D-pad the
+square is two sliders one above the other: Left and Right change one, Up and Down go to the other and on
+(`docs/design/DPAD-FOCUS.md` §4).
+
+**Accessibility.** The field is a combo box with the colour as its value; name it with `.AccessibleName(...)` or put it in a
+[Field](#31-field). The panel it opens is a dialog with that name. The square is two sliders, Saturation and Brightness, in per cent,
+since no platform has a slider with two values. Give a panel in place an `AccessibleName` of its own.
+
+**Themes.** The field borrows `Theme.Dropdown`, as the date and time fields do, and takes a `DropdownStyle` through `.Style(...)`.
+The panel's text field, borders and focus rings are the theme's; its colours are what it is about, and the same in every theme.
+
+There is no palette of ready-made colours and no dropper to pick one from the screen.

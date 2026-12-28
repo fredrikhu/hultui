@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres (Discover, GNOME Software) show for the app. -->
+<component type="desktop-application">
+  <id>org.hultui.Tempo</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>Tempo</name>
+  <summary>Benchmark results of .NET applications</summary>
+  <description>
+    <p>Tempo shows BenchmarkDotNet results as one bar per benchmark, and compares two runs, marking only the changes that are real.</p>
+    <p>Profiles and traces show where the time went, as hot paths and flame graphs, and frame-time files show which frames were slow.</p>
+  </description>
+  <developer id="org.hultui">
+    <name>Fredrik Hult</name>
+  </developer>
+  <launchable type="desktop-id">org.hultui.Tempo.desktop</launchable>
+  <url type="homepage">https://github.com/fredrikhu/hultui</url>
+  <url type="bugtracker">https://github.com/fredrikhu/hultui/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Charts for HultUI apps: axes, bar, line, scatter, histogram, flame graph and sparkline
+    charts (docs/CHARTS.md, docs/design/CHARTS.md). An opt-in satellite like HultUI.Syntax:
+    nothing in the framework depends on it, and it depends on HultUI.Core alone. It draws with
+    Core's canvas paths and strokes.
+  -->
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HultUI.Charts</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>HultUI charts: bar, line, scatter, histogram, flame graph and sparkline charts over number, time and category axes, themed, keyboard-driven and read by screen readers.</Description>
+    <PackageTags>$(PackageTags);charts;chart;flamegraph;histogram;sparkline</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HultUI.Core\HultUI.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HultUI.Charts.Tests" />
+    <InternalsVisibleTo Include="HultUI.Samples.PerfSuite" />
+  </ItemGroup>
+
+</Project>

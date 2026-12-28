@@ -241,9 +241,10 @@ public partial class JunctionApp
     /// node, and whether it is the open file or an open folder) and in the state it was made in
     /// (whether the cursor is on it: the list's <see cref="VirtualListElement{T}.CurrentIndex"/>),
     /// so a key makes only the rows it changes. The rows are tree items with their own role and open
-    /// state (<see cref="VirtualListElement{T}.RowsAreComposite"/>), in a container that says it
-    /// is a scroll view, as it did. What a virtual list cannot give a reader is the rows off
-    /// screen: they are not elements.</para>
+    /// state (<see cref="VirtualListElement{T}.RowsAreComposite"/>), in a tree: a reader is told it
+    /// entered one. In a scroll view, as it was until plan 17 round 22, Narrator said "Files pane"
+    /// and NVDA nothing. What a virtual list cannot give a reader is the rows off screen: they are
+    /// not elements.</para>
     /// </summary>
     private Element BuildFilesTreeList()
     {
@@ -261,7 +262,7 @@ public partial class JunctionApp
             .RenderWithState((r, s) => TreeRow(r, cursor: s.IsCurrent))
             .FlexGrow(1).Padding(new Thickness(6, 6, 6, 6));
         list.RowsAreComposite = true;
-        list.Role = AccessibilityRole.ScrollView;
+        list.Role = AccessibilityRole.Tree;
         // The cursor is the list's current item, not part of an item: a key that only moves it
         // moves it on the live list and builds nothing (MoveFilesCursor). A build hands it the
         // cursor's row, wherever the cursor path was set.
@@ -270,6 +271,7 @@ public partial class JunctionApp
         // History's list does: the Menu key and Shift+F10 open the cursor's row's menu. It takes no
         // key itself, so the window's handler walks it as before.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "Files";
         list.WithRef(_filesTreeScrollRef);
         return list;
@@ -703,7 +705,8 @@ public partial class JunctionApp
         var key = $"{_activeRepoPath}|{reference}|{path}";
         var loader = _fileContentLoaders.For(key);
         var repoPath = _activeRepoPath;
-        loader.Load(key, () => LoadFileContent(repoPath, reference, path));
+        // The colours come with the text, so another scheme loads it again, the old one up till then.
+        loader.Load($"{key}|{Nocturne.Theme.Id}", () => LoadFileContent(repoPath, reference, path));
         var content = loader.Value;
 
         var header = Flex.Row(gap: 10).AlignItems(AlignItems.Center).FlexShrink(0)

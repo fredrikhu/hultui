@@ -116,6 +116,10 @@ public sealed class ReqDocument
 
     public void MarkSaved() => Edited = false;
 
+    /// <summary>One more for every edit: what lets the app keep something it worked out from the
+    /// document (a folder's defaults, which the requests below inherit) until the document changes.</summary>
+    internal int Revision { get; private set; }
+
     public static ReqDocument Parse(string text)
     {
         var doc = new ReqDocument(LineBuffer.Split(text));
@@ -339,6 +343,7 @@ public sealed class ReqDocument
         _lines.Add(new SourceLine(chosen, term));
         Body = new ReqBody(parsedType, chosen, text, fence + 1);
         Edited = true;
+        Revision++;
         return true;
     }
 
@@ -439,6 +444,7 @@ public sealed class ReqDocument
     private void Touch()
     {
         Edited = true;
+        Revision++;
         Reparse();
         PackTrailingBody();
     }

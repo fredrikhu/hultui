@@ -1,5 +1,6 @@
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using HultUI.Testing;
 using HultUI.Text;
 using HultUI.Text.Tests;
 using Xunit;
@@ -103,11 +104,14 @@ public class WrappedSizeTests
         for (float w = 690f; w > 310f; w -= 37f) pipeline.WrappedSize(paragraph, style, w, null);
 
         // And again: each width outside the range the last one kept, so the text is broken again each time.
-        int asks = 0, hits = pipeline.WrapRangeHits;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (float w = 690f; w > 310f; w -= 37f, asks++) pipeline.WrappedSize(paragraph, style, w, null);
-        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-        int broken = asks - (pipeline.WrapRangeHits - hits);
+        int asks = 0, broken = 0;
+        long bytes = Allocations.Least(() =>
+        {
+            int hits = pipeline.WrapRangeHits;
+            asks = 0;
+            for (float w = 690f; w > 310f; w -= 37f, asks++) pipeline.WrappedSize(paragraph, style, w, null);
+            broken = asks - (pipeline.WrapRangeHits - hits);
+        });
 
         Assert.True(broken >= 5, $"only {broken} of {asks} asks broke the text again");
         Assert.Equal(0, bytes);
@@ -232,9 +236,10 @@ public class WrappedSizeTests
             TextMeasure.MeasureWrapped(paragraph, style, 660f);
             var (layouts, _) = pipeline.LayoutCacheUse;
             for (float w = 630f; w > 250f; w -= 29f) TextMeasure.MeasureWrapped(paragraph, style, w);
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (float w = 630f; w > 250f; w -= 29f) TextMeasure.MeasureWrapped(paragraph, style, w);
-            Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            Assert.Equal(0, Allocations.Least(() =>
+            {
+                for (float w = 630f; w > 250f; w -= 29f) TextMeasure.MeasureWrapped(paragraph, style, w);
+            }));
             Assert.Equal(layouts, pipeline.LayoutCacheUse.Entries);   // no layout made since, both times
             for (float w = 630f; w > 250f; w -= 29f)
                 SameSize(reference.Layout(paragraph, style, w, null).Size, TextMeasure.MeasureWrapped(paragraph, style, w), $"w={w:R}");

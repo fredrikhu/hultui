@@ -2,6 +2,7 @@ using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -24,7 +25,7 @@ namespace HultUI.Core.Elements;
 /// <para><b>Typing.</b> With <see cref="AllowTyping"/> the date is also typed, a part at a time,
 /// as a <see cref="TimePickerElement"/>'s time is: see there.</para>
 /// </summary>
-public class DatePickerElement : Element
+public class DatePickerElement : Element, IOverlayAnchor
 {
     /// <summary>Which part of the date a segment edits, with <see cref="AllowTyping"/>.</summary>
     public enum Segment { Year, Month, Day }
@@ -34,6 +35,10 @@ public class DatePickerElement : Element
     private bool _open;
     private OverlayHandle _popupHandle;
     private CalendarElement? _calendar;
+    // The host the calendar is open in, and where it was last put (PlacePopup).
+    private IOverlayHost? _popupHost;
+    private Point _popupAt;
+    private bool _closingDetached;
 
     // Set when the host dismissed the popup because of a press on the field itself: that
     // press's own PointerDown arrives right after the dismissal and must read as "close"
@@ -52,6 +57,7 @@ public class DatePickerElement : Element
     public DatePickerElement()
     {
         IsFocusable = true;
+        ShowsFocusVisual = false;   // draws its own
         Role = AccessibilityRole.ComboBox;
         AccessibleExpanded = false;
         Inherited.Cursor = CursorType.Pointer;
@@ -103,10 +109,17 @@ public class DatePickerElement : Element
     public string Format { get; set; } = "d";
 
     /// <summary>Shown, in the placeholder colour, while there is no date.</summary>
-    public string Placeholder { get; set; } = "Select a date…";
+    public string Placeholder { get => _placeholder ?? HultUIStrings.Current.DatePlaceholder; set => _placeholder = value; }
+    private string? _placeholder;
 
-    /// <summary>Formats the field and names the calendar's months and weekdays.</summary>
-    public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
+    /// <summary>Formats the field and names the calendar's months and weekdays. The current culture,
+    /// unless the app gives one.</summary>
+    public CultureInfo Culture
+    {
+        get => _culture ?? CultureInfo.CurrentCulture;
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; MarkLayoutDirty(); }
+    }
+    private CultureInfo? _culture;
 
     /// <summary>Earliest selectable day, inclusive.</summary>
     public DateOnly? MinDate { get; set; }
@@ -118,12 +131,26 @@ public class DatePickerElement : Element
     /// <see cref="CalendarElement.Today"/> is.</summary>
     public DateOnly Today { get; set; } = DateOnly.FromDateTime(DateTime.Now);
 
-    /// <summary>Which day the calendar's weeks start on.</summary>
-    public DayOfWeek FirstDayOfWeek { get; set; } = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+    /// <summary>Which day the calendar's weeks start on: the first of <see cref="Culture"/>'s week,
+    /// unless the app gives one.</summary>
+    public DayOfWeek FirstDayOfWeek { get => _firstDay ?? Culture.DateTimeFormat.FirstDayOfWeek; set => _firstDay = value; }
+    private DayOfWeek? _firstDay;
 
     /// <summary>Whether Delete and Backspace empty the field. Off for a date that is
     /// required, so the control cannot be put into a state a form will reject.</summary>
     public bool AllowClear { get; set; } = true;
+
+    /// <summary>The date can be read, and the user cannot change it: the calendar does not open, and
+    /// nothing types into the date or clears it. The field keeps the focus and its place in Tab's order.
+    /// As <see cref="TextInputElement.ReadOnly"/>.</summary>
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (TakesEdits) return;
+        ResetTyping();
+        ClosePopup();
+    }
 
     /// <summary>Runs when the user picks or clears a date — never when
     /// <see cref="Value"/> is assigned from code.</summary>
@@ -146,8 +173,10 @@ public class DatePickerElement : Element
     /// <summary>What the field prints right now.</summary>
     public string DisplayText => _value is { } d ? d.ToString(Format, Culture) : Placeholder;
 
+    internal override string? DefaultAccessibleName => DisplayText;
+
     // The node is made again: the date is its value, and its name too when the app gave none
-    // (AccessibilityTreeBuilder.ResolveName, DisplayText). Writing the date into AccessibleName
+    // (DefaultAccessibleName). Writing the date into AccessibleName
     // replaced the name an app gave: "Start date" read as "2026-09-15".
     private void NotifyValueChanged() => NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
 
@@ -155,7 +184,7 @@ public class DatePickerElement : Element
 
     private void OnPointerDown(PointerDownEvent evt)
     {
-        if (evt.Button != 0) return;
+        if (evt.Button != 0 || ReadOnly) return;
         // Typed into, the date is where a press puts the keyboard; only the chevron opens the
         // calendar. A press that closed the calendar lands on the date as well.
         float x = evt.LocalPosition.X + Layout.AbsoluteContentBox.X - Layout.AbsoluteBorderBox.X;
@@ -210,10 +239,10 @@ public class DatePickerElement : Element
         else OpenPopup();
     }
 
-    /// <summary>Opens the calendar under the field.</summary>
+    /// <summary>Opens the calendar under the field, unless it is read-only or disabled.</summary>
     public void OpenPopup()
     {
-        if (_open || OverlayHost is null) return;
+        if (_open || !TakesEdits || OverlayHost is null) return;
         CommitPendingYear();
 
         var calendar = new CalendarElement
@@ -236,26 +265,54 @@ public class DatePickerElement : Element
         // No theme call here: the host style-resolves overlay content when it is shown,
         // which is what hands the calendar its CalendarTheme.
 
-        // Screen box, not layout box — see the same line in DropdownElement.
-        var box = WindowBorderBox;
-        _popupHandle = OverlayHost.ShowOverlay(calendar, box.X, box.Bottom + _theme.PopupGap,
-            dismissOnOutsideClick: true, hitTestable: true, onDismissed: OnPopupDismissed);
+        // Anchored, as a dropdown's list is: it follows the field when the window changes size or
+        // the page under it scrolls.
+        _popupHost = OverlayHost;
+        _closingDetached = false;
+        _popupHandle = OverlayHost.ShowAnchoredOverlay(new CalendarPopupElement(calendar), this, PlacePopup,
+            dismissOnOutsideClick: true, onDismissed: OnPopupDismissed);
         _calendar = calendar;
         _open = true;
         AccessibleExpanded = true;
         MarkPaintDirty();
     }
 
+    /// <summary>Asked by the host every frame the calendar is open: under the field, where it
+    /// opened (<see cref="PopupPlace.Under"/>).</summary>
+    private Point PlacePopup(Size size, Size window)
+    {
+        if (!IsHosted)
+        {
+            // The field went with a rebuild: closed after the frame, as a dropdown's list is.
+            if (!_closingDetached && _popupHost is { } host)
+            {
+                _closingDetached = true;
+                host.RequestPostFrameCallback(ClosePopup);
+            }
+            return _popupAt;
+        }
+        // Screen box, not layout box — see the same line in DropdownElement.
+        return _popupAt = PopupPlace.Under(WindowBorderBox, size, window, _theme.PopupGap);
+    }
+
+    /// <summary>A press on the typed date while the calendar is open closes the calendar and goes
+    /// on to the date, which puts the keyboard on the part under it (<see cref="OnPointerDown"/>);
+    /// one on the chevron only closes it.</summary>
+    bool IOverlayAnchor.TakesPressWhileOpen(Point windowPosition) =>
+        !(Typing && windowPosition.X - WindowBorderBox.X < ChevronLeft);
+
     /// <summary>Closes the calendar, leaving the value as it is.</summary>
     public void ClosePopup()
     {
+        _closingDetached = false;
         if (!_open) return;
         var handle = _popupHandle;
         _popupHandle = default;
         _calendar = null;
         _open = false;
         AccessibleExpanded = false;
-        OverlayHost?.CloseOverlay(handle);
+        (_popupHost ?? OverlayHost)?.CloseOverlay(handle);
+        _popupHost = null;
         MarkPaintDirty();
     }
 
@@ -263,6 +320,7 @@ public class DatePickerElement : Element
     {
         _popupHandle = default;
         _calendar = null;
+        _popupHost = null;
         _open = false;
         AccessibleExpanded = false;
         _suppressOpenFromDismiss = true;
@@ -274,7 +332,7 @@ public class DatePickerElement : Element
 
     private void Commit(DateOnly? date)
     {
-        if (_value == date) return;
+        if (ReadOnly || _value == date) return;
         _value = date;
         NotifyValueChanged();
         MarkLayoutDirty();
@@ -285,7 +343,7 @@ public class DatePickerElement : Element
 
     private void OnKeyDown(KeyDownEvent evt)
     {
-        if (!_focused) return;
+        if (!_focused || ReadOnly) return;
 
         if (!_open)
         {
@@ -754,7 +812,7 @@ public class DatePickerElement : Element
             foreach (var part in TypingParts())
             {
                 var rect = new Rect(x, top, part.Width, height);
-                bool active = _focused && !_open && part.Segment == _segment;
+                bool active = _focused && !_open && !ReadOnly && part.Segment == _segment;
                 if (active)
                     ctx.DrawRoundedRect(rect, new CornerRadius(_segmentTheme.SegmentCornerRadius),
                         _segmentTheme.ActiveSegmentBackground, Color.Transparent, default);
@@ -784,13 +842,13 @@ public class DatePickerElement : Element
         base.PatchFrom(source);
         if (source is not DatePickerElement p) return;
         Format = p.Format;
-        Placeholder = p.Placeholder;
+        _placeholder = p._placeholder;
         Style = p.Style;
-        Culture = p.Culture;
+        if (!ReferenceEquals(_culture, p._culture)) { _culture = p._culture; MarkLayoutDirty(); }
         MinDate = p.MinDate;
         MaxDate = p.MaxDate;
         Today = p.Today;
-        FirstDayOfWeek = p.FirstDayOfWeek;
+        _firstDay = p._firstDay;
         AllowClear = p.AllowClear;
         AllowTyping = p.AllowTyping;
         OnValueChanged = p.OnValueChanged;

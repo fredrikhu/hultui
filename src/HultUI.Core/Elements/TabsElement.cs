@@ -4,6 +4,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -76,7 +77,9 @@ public sealed class TabItem
     /// panel's current tab).</summary>
     public bool IsBold { get; init; }
     /// <summary>The tab's own menu, on a right-click on its header (and the context-menu keys
-    /// while it has the keyboard). Asked for when it opens.</summary>
+    /// while it has the keyboard). Asked for when it opens. In a strip whose tabs can be dragged,
+    /// the moves a drag makes come after these items (<see cref="TabsElement.OnTabMoved"/>,
+    /// <see cref="TabsElement.DragGroup"/>).</summary>
     public Func<IReadOnlyList<ContextMenuItem>>? ContextMenu { get; init; }
 }
 
@@ -92,6 +95,12 @@ public sealed class TabItem
 /// a tab that has focus without being open; Delete and a middle click close a closable one;
 /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown move it when the strip has
 /// <see cref="OnTabMoved"/>.</para>
+///
+/// <para><b>Moving without a drag.</b> Every move a drag can make is in the tab's context menu too
+/// (right click, a long press, the Menu key), after the app's own items: "Move left" and "Move right"
+/// with <see cref="OnTabMoved"/>, and "Move to …" for each other strip on screen of its
+/// <see cref="DragGroup"/>, named by that strip's <see cref="Element.AccessibleName"/>, else by its
+/// open tab.</para>
 ///
 /// <para><b>Elements.</b> The element owns its children (<see cref="ManagesOwnChildren"/>) and
 /// keeps them: the strip, a header for each tab, and the panel's host. A switch restyles two
@@ -242,16 +251,17 @@ public sealed class TabsElement : BoxElement
         host.OpenMenu(items, new Point(box.X, box.Bottom), new MenuRequest { HighlightFirst = fromKeyboard });
     }
 
-    /// <summary>Lets the user move tabs: by dragging a header along the strip, and with
-    /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown on the tab that has the keyboard. The handler is
-    /// asked to move the tab at <c>from</c> so that it ends up at index <c>to</c>; the app moves it
+    /// <summary>Lets the user move tabs: by dragging a header along the strip, with
+    /// Ctrl+Shift+PageUp and Ctrl+Shift+PageDown on the tab that has the keyboard, and from the tab's
+    /// context menu. The handler is asked to move the tab at <c>from</c> so that it ends up at index <c>to</c>; the app moves it
     /// in its list and rebuilds, as it does for <see cref="TabItem.OnClose"/>.</summary>
     public TabsElement OnTabMoved(Action<int, int> handler) { _onTabMoved = handler; if (_built) Sync(); return this; }
 
-    /// <summary>Lets tabs be dragged between strips that name the same group. A tab dropped here
-    /// from another strip of the group arrives at <paramref name="onDropped"/>; the app moves it
-    /// from one list to the other and rebuilds both. Only tabs with a <see cref="TabItem.Key"/>
-    /// can cross.</summary>
+    /// <summary>Lets tabs be moved between strips that name the same group, by a drag or from the
+    /// tab's context menu, which puts it last. A tab dropped here from another strip of the group
+    /// arrives at <paramref name="onDropped"/>; the app moves it from one list to the other and
+    /// rebuilds both. Only tabs with a <see cref="TabItem.Key"/> can cross. Name each strip with
+    /// <see cref="Element.AccessibleName"/>: the menu says "Move to" and that name.</summary>
     /// <exception cref="ArgumentException"><paramref name="group"/> is empty.</exception>
     public TabsElement DragGroup(string group, Action<TabDrop> onDropped)
     {
@@ -264,6 +274,12 @@ public sealed class TabsElement : BoxElement
     }
 
     // ──── Theming + reconciliation ────
+
+    // The names of the bar's buttons and of each tab's "×".
+    internal override void OnStringsChanged()
+    {
+        if (_built) Sync();
+    }
 
     protected internal override void ApplyTheme(Theme theme)
     {
@@ -319,7 +335,7 @@ public sealed class TabsElement : BoxElement
             && moved[focusedWas] is var now && now >= 0 && now != focusedWas)
         {
             var tab = _tabs[now];
-            _headers[now].Announce($"{tab.AccessibleName ?? tab.Label}, tab {now + 1} of {_tabs.Count}");
+            _headers[now].Announce(HultUIStrings.Current.TabMoved(tab.AccessibleName ?? tab.Label, now + 1, _tabs.Count));
         }
     }
 
@@ -555,15 +571,14 @@ public sealed class TabsElement : BoxElement
         bool list = _overflowing && _scroller is not null;
         bool steps = list && Horizontal;
         bool add = _onNewTab is not null;
+        var words = HultUIStrings.Current;
         if (steps)
         {
-            _back ??= StripButton("‹", "Scroll tabs left", _ => Step(-1), focusable: false);
-            _forward ??= StripButton("›", "Scroll tabs right", _ => Step(1), focusable: false);
-            Tint(_back);
-            Tint(_forward);
+            Show(_back ??= StripButton("‹", _ => Step(-1), focusable: false), words.ScrollTabsLeft);
+            Show(_forward ??= StripButton("›", _ => Step(1), focusable: false), words.ScrollTabsRight);
         }
-        if (list) Tint(_list ??= StripButton("▾", "All tabs", fromKeyboard => ShowTabList(fromKeyboard), focusable: true));
-        if (add) Tint(_add ??= StripButton("+", "New tab", _ => _onNewTab?.Invoke(), focusable: true));
+        if (list) Show(_list ??= StripButton("▾", fromKeyboard => ShowTabList(fromKeyboard), focusable: true), words.AllTabs);
+        if (add) Show(_add ??= StripButton("+", _ => _onNewTab?.Invoke(), focusable: true), words.NewTab);
 
         Element strip = (Element?)_scroller ?? _strip;
         var children = _bar.Children;
@@ -586,8 +601,10 @@ public sealed class TabsElement : BoxElement
         if (listHadKeyboard && _selectedIndex < _headers.Count) _headers[_selectedIndex].Focus();
     }
 
-    private void Tint(BoxElement button)
+    /// <summary>Gives a button of the bar the theme's colour and its name for readers.</summary>
+    private void Show(BoxElement button, string name)
     {
+        button.AccessibleName = name;
         var glyph = (TextElement)button.Children[0];
         glyph.Inherited.TextColor = _theme.Secondary;
         glyph.MarkStyleDirty();
@@ -632,9 +649,9 @@ public sealed class TabsElement : BoxElement
         if (by != 0f) _scroller.ScrollBy(along ? by : 0f, along ? 0f : by);
     }
 
-    /// <summary>A small button of the bar: a glyph, a name for readers, and an action on a click
-    /// or, when it takes the keyboard, on Enter or Space (told which, as true).</summary>
-    private BoxElement StripButton(string glyph, string name, Action<bool> act, bool focusable)
+    /// <summary>A small button of the bar: a glyph, and an action on a click or, when it takes the
+    /// keyboard, on Enter or Space (told which, as true).</summary>
+    private BoxElement StripButton(string glyph, Action<bool> act, bool focusable)
     {
         var text = TextBuild.New(glyph).FontSize(13f);
         var button = BoxBuild.New()
@@ -645,7 +662,6 @@ public sealed class TabsElement : BoxElement
             .Children(text);
         button.Flex.FlexShrink = 0;
         button.Role = AccessibilityRole.Button;
-        button.AccessibleName = name;
         button.IsFocusable = focusable;
         button.ShowsFocusVisual = focusable;
         button.OnOwn<ClickEvent>(e => { e.StopPropagation = true; act(false); });
@@ -736,7 +752,7 @@ public sealed class TabsElement : BoxElement
                 // Reserve the indicator's width on every header (transparent when
                 // inactive) so activating doesn't grow the box and shift the label.
                 header.Box.BorderWidth = ActiveEdge(2f);
-                header.BorderColor = active ? _theme.Primary : Color.Transparent;
+                header.BorderColor = active ? _theme.LinkColor : Color.Transparent;
                 break;
 
             case TabStyle.Pill:
@@ -791,9 +807,10 @@ public sealed class TabsElement : BoxElement
         if (_panel is not null && _panelKey == key) return;
 
         var tab = _tabs[_selectedIndex];
+        using var asking = Making.AskedBy(this);
         if (!tab.KeepAlive || !_aliveContent.TryGetValue(key, out var panel))
         {
-            panel = tab.Content();
+            panel = asking.For(tab.Content);
             if (tab.KeepAlive) _aliveContent[key] = panel;
         }
         SetPanel(panel, key);
@@ -806,7 +823,8 @@ public sealed class TabsElement : BoxElement
         if (_panel is null || _tabs.Count == 0 || KeyOf(_selectedIndex) != _panelKey) return;
 
         var tab = _tabs[_selectedIndex];
-        var incoming = tab.Content();
+        using var asking = Making.AskedBy(this);
+        var incoming = asking.For(tab.Content);
         var next = TreeDiffer.TryPatch(_panel, incoming) ? _panel : incoming;
         if (ReferenceEquals(next, _panel)) return;
         if (tab.KeepAlive) _aliveContent[_panelKey] = next;
@@ -841,6 +859,77 @@ public sealed class TabsElement : BoxElement
     private sealed record TabDrag(TabsElement Source, int Index, string? Key, string? Group);
 
     private bool Reorderable => _onTabMoved is not null || _dragGroup is not null;
+
+    /// <summary>The menu of a tab that can be dragged: the app's own items, then the moves a drag
+    /// makes, through the same handlers (WCAG 2.5.7).</summary>
+    private IReadOnlyList<ContextMenuItem> MenuOf(TabHeaderElement header)
+    {
+        var tab = _tabs[header.Index];
+        var words = HultUIStrings.Current;
+        var items = new List<ContextMenuItem>();
+        if (tab.ContextMenu is { } own) items.AddRange(own());
+        int owned = items.Count;
+        if (_onTabMoved is not null && _tabs.Count > 1)
+        {
+            items.Add(Move(Horizontal ? words.MoveTabLeft : words.MoveTabUp, TabHeaderElement.MoveBack, -1));
+            items.Add(Move(Horizontal ? words.MoveTabRight : words.MoveTabDown, TabHeaderElement.MoveOn, 1));
+        }
+        var drag = new TabDrag(this, header.Index, tab.Key, _dragGroup);
+        Element root = this;
+        while (root.Parent is { } parent) root = parent;
+        OtherStrips(root);
+        if (owned > 0 && items.Count > owned) items.Insert(owned, ContextMenuItem.Separator());
+        if (items.Count > 0 || tab.ContextMenu is not null) return items;
+        // Nowhere to go, and nothing of its own: the menu around the strip, as for a tab that stays put.
+        for (var e = header.Parent; e is not null; e = e.Parent)
+            if (e.ContextMenuItems is { } around) return around();
+        return items;
+
+        ContextMenuItem Move(string label, KeyChord key, int by) => new()
+        {
+            Label = label,
+            Chord = key,
+            IsDisabled = header.Index + by < 0 || header.Index + by >= _tabs.Count,
+            Action = () =>
+            {
+                int to = header.Index + by;
+                if (header.IsHosted && to >= 0 && to < _tabs.Count) _onTabMoved?.Invoke(header.Index, to);
+            },
+        };
+
+        // The strips on screen a drag could drop the tab on. Not one in the tab's own panel.
+        void OtherStrips(Element e)
+        {
+            if (e is TabsElement strip && !ReferenceEquals(strip, this) && strip.AcceptsFrom(drag)
+                && strip.StripShown && strip.StripPart.WindowBorderBox is { Width: > 0, Height: > 0 })
+            {
+                string name = strip.AccessibleName is { Length: > 0 } given ? words.MoveTabTo(given)
+                    : strip._tabs.Count == 0 ? words.MoveTabToEmpty
+                    : words.MoveTabBeside(strip._tabs[strip._selectedIndex].Label);
+                items.Add(new ContextMenuItem { Label = name, Action = () => MoveTo(strip, header) });
+            }
+            if (ReferenceEquals(e, _panelHost) && header.Index == _selectedIndex) return;
+            foreach (var child in e.Children) OtherStrips(child);
+        }
+    }
+
+    /// <summary>Moves a tab to the end of another strip, as a drop there does. The keyboard goes with
+    /// it when the tab had it, and a reader hears where the tab is now.</summary>
+    private void MoveTo(TabsElement strip, TabHeaderElement header)
+    {
+        if (!header.IsHosted || !strip.IsHosted || !strip.IsEffectivelyEnabled || _tabs[header.Index].Key is not { } key) return;
+        bool keyboard = header.IsFocused;
+        strip._onTabDropped?.Invoke(new TabDrop(key, header.Index, strip._tabs.Count));
+        // Once the app has rebuilt both.
+        strip.OverlayHost?.RequestPostFrameCallback(() =>
+        {
+            int at = strip._tabs.FindIndex(t => t.Key == key);
+            if (at < 0 || strip._headers[at] is not { IsHosted: true } now) return;
+            if (keyboard) now.Focus();
+            var tab = strip._tabs[at];
+            now.Announce(HultUIStrings.Current.TabMoved(tab.AccessibleName ?? tab.Label, at + 1, strip._tabs.Count));
+        });
+    }
 
     /// <summary>Over a header the strip hears a drag first; over the rest of the bar (the "+")
     /// the bar does. The over and drop handlers stop the event once they handle it, so neither
@@ -888,7 +977,7 @@ public sealed class TabsElement : BoxElement
     }
 
     private bool AcceptsFrom(TabDrag drag) =>
-        _onTabDropped is not null && _dragGroup is not null && drag.Group == _dragGroup && drag.Key is not null;
+        IsEffectivelyEnabled && _onTabDropped is not null && _dragGroup is not null && drag.Group == _dragGroup && drag.Key is not null;
 
     /// <summary>Where a tab taken from <paramref name="from"/> ends up when dropped before
     /// <paramref name="gap"/>.</summary>
@@ -1037,7 +1126,7 @@ public sealed class TabsElement : BoxElement
 
     // ──── Look ────
 
-    private Color ActiveTextColor() => _style == TabStyle.Underline ? _theme.Primary : _theme.TextColor;
+    private Color ActiveTextColor() => _style == TabStyle.Underline ? _theme.LinkColor : _theme.TextColor;
 
     // The active-indicator/border sits on the edge facing the content.
     private Thickness ActiveEdge(float w) => _placement switch
@@ -1076,8 +1165,8 @@ public sealed class TabsElement : BoxElement
     private sealed class TabHeaderElement : BoxElement
     {
         private const KeyModifiers Chord = KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super;
-        private static readonly KeyChord MoveBack = new(KeyCode.PageUp, KeyModifiers.Ctrl | KeyModifiers.Shift);
-        private static readonly KeyChord MoveOn = new(KeyCode.PageDown, KeyModifiers.Ctrl | KeyModifiers.Shift);
+        public static readonly KeyChord MoveBack = new(KeyCode.PageUp, KeyModifiers.Ctrl | KeyModifiers.Shift);
+        public static readonly KeyChord MoveOn = new(KeyCode.PageDown, KeyModifiers.Ctrl | KeyModifiers.Shift);
 
         private readonly TabsElement _owner;
         private readonly TextElement _label = TextElement.New("");
@@ -1091,6 +1180,7 @@ public sealed class TabsElement : BoxElement
         /// dragged, closes the tab.</summary>
         private bool _middleDown;
         private Point _middleAt;
+        private Func<IReadOnlyList<ContextMenuItem>>? _menu;
 
         /// <summary>Which tab this header is, by position.</summary>
         public int Index { get; private set; }
@@ -1161,7 +1251,7 @@ public sealed class TabsElement : BoxElement
             AccessibleName = tab.AccessibleName
                 ?? (closeShown || tab.Icon is not null ? (tab.Badge is { } count ? $"{tab.Label} {count}" : tab.Label) : null);
             TooltipText = tab.Tooltip;
-            ContextMenuItems = tab.ContextMenu;
+            ContextMenuItems = _owner.Reorderable ? _menu ??= () => _owner.MenuOf(this) : tab.ContextMenu;
             Draggable = _owner.Reorderable;
 
             _label.Content = tab.Label;
@@ -1200,7 +1290,7 @@ public sealed class TabsElement : BoxElement
             if (closeShown)
             {
                 EnsureClose();
-                _close!.AccessibleName = $"Close {tab.Label}";
+                _close!.AccessibleName = HultUIStrings.Current.CloseTab(tab.Label);
                 _closeText!.Inherited.TextColor = theme.Secondary;
                 _closeText.MarkStyleDirty();
             }
@@ -1294,6 +1384,7 @@ public sealed class TabsElement : BoxElement
                 .Cursor(CursorType.Pointer)
                 .OnHover(c => c.Background(_owner._theme.SurfaceVariant))
                 .Children(_closeText);
+            _close.ExtendsHitArea = true;
             _close.OnOwn<ClickEvent>(e => { e.StopPropagation = true; _owner.Close(Index); });
         }
     }

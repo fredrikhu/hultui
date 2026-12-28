@@ -1,0 +1,235 @@
+From 0000000000000000000000000000000000000014 Mon Sep 17 00:00:00 2001
+From: Fredrik Hult <fredrik.hult@outlook.com>
+Date: Fri, 25 Dec 2026 23:55:00 +0100
+Subject: [PATCH 14/14] Behind ConPTY an erase forgets the wrap that is due, and a
+ reset ends every line
+
+An erase right after a full row left the wrap due, so the next character went to the next row. Windows'
+console host forgets the wrap with every EL, ED, DECSEL and DECSED (AdaptDispatch::EraseInLine, EraseInDisplay
+and the selective ones; ED 2 and ED 3 as they place the cursor), erases the last cell and goes on in it. With
+ResizeAsConPty the cursor now goes back onto the last column first, as it already did for ECH, ICH and DCH.
+
+Other terminals do not agree on this, so nothing changes without the option: xterm forgets the wrap for EL 0,
+ED 0 and ED 2, VTE for all but EL 0, and xterm.js never. VTE keeps it for EL 0 on purpose. grep --color sends
+one at every colour change, and one at the end of a full row would take its last character
+(https://bugzilla.gnome.org/show_bug.cgi?id=740789).
+
+RIS and Terminal.Clear blanked the rows and left their IsWrapped marks, on every connection. What was written
+on two of those rows next was joined in a wider window and in a copy. The marks go now, in the scrollback and
+on the alternate screen too.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs | 100 +++++++++++++++++-
+ src/XTerm.NET/InputHandler.Csi.cs             |   3 +
+ src/XTerm.NET/InputHandler.cs                 |  18 ++++
+ src/XTerm.NET/Options/TerminalOptions.cs      |   1 +
+ src/XTerm.NET/Terminal.cs                     |  10 +-
+ 5 files changed, 130 insertions(+), 2 deletions(-)
+
+diff --git a/src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs b/src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs
+index 44d5b16..4faefcb 100644
+--- a/src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs
++++ b/src/XTerm.NET.Tests/Buffer/ErasedRowsTests.cs
+@@ -4,7 +4,8 @@ namespace XTerm.Tests.Buffer;
+ 
+ /// <summary>
+ /// An erase to the end of a wrapped row ends the line there. Behind ConPTY it does not, because Windows'
+-/// console host keeps the wrap, and which rows join decides the row it has its cursor on after a resize.
++/// console host keeps the wrap, and which rows join decides the row it has its cursor on after a resize. It does
++/// forget a wrap that is still due. ESC c and Clear end every line, on every connection.
+ /// </summary>
+ public class ErasedRowsTests
+ {
+@@ -174,4 +175,101 @@ public class ErasedRowsTests
+         var t = Make(Esc + "[?45h0123456789\bX", conPty: true);
+         Assert.Equal("01234567X9", All(t));
+     }
++
++    // ──── An erase right after a full row, while its wrap is due ────
++
++    private const string Full = "abcdefghij";
++
++    private static string Screen(Terminal t) => string.Join("|",
++        Enumerable.Range(0, t.Rows).Select(row => t.Buffer.Lines[t.Buffer.YBase + row]!.TranslateToString(trimRight: true).TrimEnd())).TrimEnd('|');
++
++    // What the same console showed, without a resize. It forgets the wrap, so the last cell is erased and the
++    // text goes on in it.
++    [Theory]
++    [InlineData(Full + Esc + "[K", "abcdefghix|yz")]
++    [InlineData(Full + Esc + "[1K", "         x|yz")]
++    [InlineData(Full + Esc + "[2K", "         x|yz")]
++    [InlineData(Full + Esc + "[J", "abcdefghix|yz")]
++    [InlineData(Full + Esc + "[1J", "         x|yz")]
++    [InlineData(Full + Esc + "[2J", "         x|yz")]
++    [InlineData(Full + Esc + "[3J", "abcdefghix|yz")]
++    [InlineData(Full + Esc + "[?K", "abcdefghix|yz")]
++    [InlineData(Full + Esc + "[?1K", "         x|yz")]
++    [InlineData(Full + Esc + "[?2K", "         x|yz")]
++    [InlineData(Full + Esc + "[?J", "abcdefghix|yz")]
++    [InlineData(Full + Esc + "[?1J", "         x|yz")]
++    [InlineData(Full + Esc + "[?2J", "         x|yz")]
++    [InlineData(Full + Esc + "[X", "abcdefghix|yz")]                                       // ECH does it everywhere
++    [InlineData("abcdefgh\u6771" + Esc + "[K", "abcdefgh x|yz")]                           // half of a wide character
++    [InlineData(Esc + "[1\"q" + Full + Esc + "[0\"q" + Esc + "[?K", "abcdefghix|yz")]      // protected, and written over
++    [InlineData(Full + Esc + "7" + Esc + "[K" + Esc + "8", "abcdefghi|xyz")]               // the saved cursor keeps the wrap
++    [InlineData(Esc + "[?69h" + Esc + "[2;6s" + Esc + "[1;2Habcde" + Esc + "[K", " abcdx| yz")] // at a right margin
++    [InlineData(Esc + "[?1049h" + Full + Esc + "[K", "abcdefghix|yz")]
++    [InlineData(Esc + "[?7l" + Full + Esc + "[K", "abcdefghiz")]                           // no wrap is due in this mode
++    public void BehindConPty_AnEraseAfterAFullRow_ForgetsTheWrap(string output, string screen)
++    {
++        Assert.Equal(screen, Screen(Make(output + "xyz", conPty: true)));
++    }
++
++    [Theory]
++    [InlineData("[K", "abcdefghij|xyz")]
++    [InlineData("[J", "abcdefghij|xyz")]
++    [InlineData("[?K", "abcdefghij|xyz")]
++    [InlineData("[1K", "|xyz")]
++    [InlineData("[2J", "|xyz")]
++    public void Elsewhere_AnEraseAfterAFullRow_KeepsTheWrap(string erase, string screen)
++    {
++        // As in xterm.js. grep --color sends EL 0 at every colour change, also at the end of a full row.
++        Assert.Equal(screen, Screen(Make(Full + Esc + erase + "xyz", conPty: false)));
++    }
++
++    [Fact]
++    public void BehindConPty_TheCursorIsOnTheLastColumn_AfterTheErase()
++    {
++        var t = Make(Full + Esc + "[K", conPty: true);
++        Assert.Equal((9, 0, false), (t.Buffer.X, t.Buffer.Y, t.Buffer.PendingWrap));
++        t.Resize(20, t.Rows);
++        Assert.Equal((9, 0), (t.Buffer.X, t.Buffer.Y));
++    }
++
++    // ──── ESC c and Clear leave no line wrapped ────
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public void AfterAReset_TheNextRowsAreLinesOfTheirOwn(bool conPty)
++    {
++        // The console: two rows, and its cursor where it was put.
++        Assert.Equal((11, "xyz|123"), Widened(Esc + "c" + "xyz" + Esc + "[2;1H123", conPty));
++        Assert.Equal((11, ""), Widened(Esc + "c", conPty));
++        // Text that wraps after it is still one line.
++        Assert.Equal((9, Small), Widened(Esc + "c" + Small, conPty));
++    }
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public void AfterClear_TheNextRowsAreLinesOfTheirOwn(bool conPty)
++    {
++        var t = Make(Text, conPty);
++        t.Clear();
++        t.Write("xyz" + Esc + "[2;1H123");
++        t.Resize(60, t.Rows);
++        Assert.Equal("xyz|123", All(t));
++    }
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public void AfterAReset_NoRowIsWrapped_InTheScrollbackOrOnTheOtherScreen(bool conPty)
++    {
++        var t = Make(Text + Text + Esc + "[?47h" + Text + Esc + "c", conPty, rows: 4);
++        Assert.False(t.IsAlternateBufferActive);
++        Assert.True(t.Buffer.YBase > 0);
++        Assert.All(Enumerable.Range(0, t.Buffer.Lines.Length), row => Assert.False(t.Buffer.Lines[row]!.IsWrapped));
++
++        t.Write(Esc + "[?47h");
++        Assert.True(t.IsAlternateBufferActive);
++        Assert.All(Enumerable.Range(0, t.Buffer.Lines.Length), row => Assert.False(t.Buffer.Lines[row]!.IsWrapped));
++    }
+ }
+diff --git a/src/XTerm.NET/InputHandler.Csi.cs b/src/XTerm.NET/InputHandler.Csi.cs
+index b0c4da8..2e34819 100644
+--- a/src/XTerm.NET/InputHandler.Csi.cs
++++ b/src/XTerm.NET/InputHandler.Csi.cs
+@@ -381,6 +381,8 @@ public partial class InputHandler
+     private void EraseInDisplay(Params parameters, bool selective = false)
+     {
+         var mode = parameters.GetParam(0, 0);
++        if (mode is >= 0 and <= 3)
++            SettleForErasing();
+ 
+         var hasBlocks = _buffer.HasMultiRowSizedRuns;
+ 
+@@ -444,6 +446,7 @@ public partial class InputHandler
+ 
+     private void EraseInLine(Params parameters, bool selective = false)
+     {
++        SettleForErasing();
+         var mode = parameters.GetParam(0, 0);
+         var line = _buffer.Lines[_buffer.Y + _buffer.YBase];
+         if (line == null)
+diff --git a/src/XTerm.NET/InputHandler.cs b/src/XTerm.NET/InputHandler.cs
+index 9fc3258..10e7bbe 100644
+--- a/src/XTerm.NET/InputHandler.cs
++++ b/src/XTerm.NET/InputHandler.cs
+@@ -1554,6 +1554,24 @@ public partial class InputHandler
+             _buffer.SetCursorRaw(Math.Max(_buffer.X - 1, 0), _buffer.Y);
+     }
+ 
++    /// <summary>
++    /// The same for EL, ED, DECSEL and DECSED, and only behind ConPTY.
++    /// </summary>
++    /// <remarks>
++    /// <para>Windows' console host forgets the wrap that is due (<c>AdaptDispatch::EraseInLine</c>,
++    /// <c>EraseInDisplay</c> and the selective ones; ED 2 and ED 3 as they place the cursor), so it erases
++    /// the last character of the row and the next one goes there. The cursor has to be where the host has it.</para>
++    /// <para>Elsewhere the wrap stays due, as in xterm.js. Other terminals do not agree: xterm forgets it for EL 0,
++    /// ED 0 and ED 2, and VTE for all but EL 0. VTE keeps it there on purpose. <c>grep --color</c> sends EL 0 at
++    /// every colour change, and one at the end of a full row would take its last character
++    /// (https://bugzilla.gnome.org/show_bug.cgi?id=740789).</para>
++    /// </remarks>
++    private void SettleForErasing()
++    {
++        if (_terminal.Options.ResizeAsConPty)
++            SettleForEditing();
++    }
++
+     /// <summary>
+     /// DA -- CSI c (primary) and CSI &gt; c (secondary). Tells the program on the other end of the
+     /// wire what this terminal is and what it can do.
+diff --git a/src/XTerm.NET/Options/TerminalOptions.cs b/src/XTerm.NET/Options/TerminalOptions.cs
+index 42979d2..2b33e20 100644
+--- a/src/XTerm.NET/Options/TerminalOptions.cs
++++ b/src/XTerm.NET/Options/TerminalOptions.cs
+@@ -192,6 +192,7 @@ public class TerminalOptions : ICloneable
+     /// host. Without this option the text after the line feed decides. Rows that move in a part of the
+     /// screen (a scroll in a region, IL, DL) join as they do in the host as well, also with a blank row. An
+     /// erase (EL, ED 0 and 1, DECSEL, DECSED) leaves a wrapped line whole, and ends it without this option.
++    /// Every erase forgets the wrap that is due after a full row, so the last cell is erased and written next.
+     /// The host has no reverse wraparound, so modes 45 and 1045 do nothing.
+     /// </remarks>
+     public bool ResizeAsConPty { get; set; } = false;
+diff --git a/src/XTerm.NET/Terminal.cs b/src/XTerm.NET/Terminal.cs
+index c7f306a..2265686 100644
+--- a/src/XTerm.NET/Terminal.cs
++++ b/src/XTerm.NET/Terminal.cs
+@@ -1193,7 +1193,12 @@ public class Terminal : IDisposable
+         if (_altBuffer is not null)
+         {
+             for (var i = 0; i < _altBuffer.Lines.Length; i++)
+-                _altBuffer.Lines[i]?.Fill(global::XTerm.Buffer.BufferCell.Space, 0, Cols);
++            {
++                if (_altBuffer.Lines[i] is not { } line)
++                    continue;
++                line.Fill(global::XTerm.Buffer.BufferCell.Space, 0, Cols);
++                line.IsWrapped = false;
++            }
+         }
+ 
+         // Replies go back to 7-bit. S8C1T is a choice a program made about this session, and
+@@ -1319,6 +1324,9 @@ public class Terminal : IDisposable
+             {
+                 line.Fill(BufferCell.Space);
+                 line.LineAttribute = LineAttribute.Normal;
++                // Nothing goes on from a row that is gone. Left set, the mark joined whatever was written on
++                // the two rows next, in a wider window and in a copy.
++                line.IsWrapped = false;
+             }
+         }
+ 

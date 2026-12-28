@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using HultUI.Core.Accessibility;
 using Tmds.DBus.Protocol;
 
 namespace HultUI.Platform.Accessibility.Linux;
@@ -94,16 +95,15 @@ internal static class AtSpiMarshal
     /// </summary>
     public static void WriteStateSet(ref MessageWriter writer, AtSpiAccessible node)
     {
-        // Every state we model lives in the low word; the high word stays 0.
-        writer.WriteArray(new[] { StateBits(node), 0u });
+        ulong bits = StateBits(node);
+        writer.WriteArray(new[] { (uint)bits, (uint)(bits >> 32) });
     }
 
-    /// <summary>The low word of an accessible's state set: one bit per <c>AtspiStateType</c>
-    /// below 32.</summary>
-    internal static uint StateBits(AtSpiAccessible node)
+    /// <summary>An accessible's state set: one bit per <c>AtspiStateType</c>.</summary>
+    internal static ulong StateBits(AtSpiAccessible node)
     {
-        uint low = 0;
-        void Set(int bit) => low |= 1u << bit;
+        ulong bits = 0;
+        void Set(int bit) => bits |= 1ul << bit;
 
         Set(AtSpiConstants.StateVisible);
         if (!node.Offscreen) Set(AtSpiConstants.StateShowing);
@@ -116,7 +116,11 @@ internal static class AtSpiMarshal
         if (node.Focused) Set(AtSpiConstants.StateFocused);
         if (node.Selectable) Set(AtSpiConstants.StateSelectable);
         if (node.Selected) Set(AtSpiConstants.StateSelected);
-        if (node.Toggled == true) Set(AtSpiConstants.StateChecked);
+        if (node.Toggled is { } toggled)
+        {
+            Set(AtSpiConstants.StateCheckable);
+            if (toggled) Set(AtSpiConstants.StateChecked);
+        }
         // Expandable says there is something to open, which is what makes a reader say
         // "collapsed" rather than nothing for a closed one.
         if (node.Expanded is { } expanded)
@@ -124,7 +128,13 @@ internal static class AtSpiMarshal
             Set(AtSpiConstants.StateExpandable);
             if (expanded) Set(AtSpiConstants.StateExpanded);
         }
-        if (node.IsRoot) Set(AtSpiConstants.StateActive);
-        return low;
+        if (node.Active) Set(AtSpiConstants.StateActive);
+        var applied = node.Node;
+        if (applied is { IsRequired: true }) Set(AtSpiConstants.StateRequired);
+        // Both, as Chromium gives them: Orca takes a text that is not editable for a read-only one.
+        if (applied is { IsReadOnly: true }) Set(AtSpiConstants.StateReadOnly);
+        else if (applied is { Role: AccessibilityRole.TextInput }) Set(AtSpiConstants.StateEditable);
+        if (applied?.Error is not null) Set(AtSpiConstants.StateInvalidEntry);
+        return bits;
     }
 }

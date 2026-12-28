@@ -24,6 +24,9 @@ public interface IOverlayHost
     /// <param name="modal">Whether the overlay holds the keyboard while it is open: Tab and
     /// Shift+Tab stay inside it, and keys go to it even when the focus is somewhere it does not
     /// reach — so nothing behind a dialog acts on a key pressed while the dialog is up.</param>
+    /// <remarks>An overlay larger than the window is held to the window less a margin, by its
+    /// <c>MaxWidth</c> and <c>MaxHeight</c>, on opening and at each new size: put what may not fit in
+    /// a <see cref="ScrollViewElement"/>.</remarks>
     OverlayHandle ShowOverlay(Element content, float x, float y, bool dismissOnOutsideClick = true, bool hitTestable = true, Action? onDismissed = null, bool modal = false);
     /// <summary>
     /// Puts <paramref name="content"/> on top of the window where <paramref name="place"/> says
@@ -40,6 +43,26 @@ public interface IOverlayHost
         var box = anchor.WindowBorderBox;
         return ShowOverlay(content, box.X, box.Bottom, dismissOnOutsideClick, hitTestable: true, onDismissed, modal);
     }
+
+    /// <summary>
+    /// Shows <paramref name="content"/> as a tooltip where <paramref name="place"/> says, asked again
+    /// every frame as for <see cref="ShowAnchoredOverlay"/>. The pointer passes through it, a screen
+    /// reader does not see it (what it says belongs in the name or the description of what it is
+    /// about), and Escape closes it before anything else hears the key, raising
+    /// <paramref name="onDismissed"/>. For a control that draws what it explains, as a chart does;
+    /// any other element has <see cref="Element.TooltipText"/>.
+    /// </summary>
+    OverlayHandle ShowTooltip(Element content, Func<Primitives.Size, Primitives.Size, Primitives.Point> place,
+        Action? onDismissed = null)
+    {
+        var at = place(default, new Primitives.Size(float.MaxValue, float.MaxValue));
+        return ShowOverlay(content, at.X, at.Y, dismissOnOutsideClick: false, hitTestable: false, onDismissed);
+    }
+
+    /// <summary>Whether a menu is open, or a popup opened from <paramref name="owner"/> or from inside it: a
+    /// control that shows a tooltip of its own (<see cref="ShowTooltip"/>) shows none then, as an element
+    /// with <see cref="Element.TooltipText"/> has none.</summary>
+    internal bool HasPopupOpen(Element owner) => false;
 
     void CloseOverlay(OverlayHandle handle);
     void UpdateOverlayPosition(OverlayHandle handle, float x, float y);

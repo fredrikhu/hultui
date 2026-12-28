@@ -586,8 +586,8 @@ public sealed partial class ReelApp : Component, IDisposable
         SaveResumePoint();
         _settings.Save();
         StopWatchingPlayer();
-        // Before the player: the still source owns a second mpv handle and a temporary
-        // folder, and both outlive the window otherwise.
+        // Before the player: the still source owns a second mpv handle, which outlives the
+        // window otherwise.
         DisposePreviews();
         _player?.Dispose();
         _player = null;

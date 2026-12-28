@@ -189,6 +189,25 @@ public partial class ApertureAppHostTests
             $"\"{text}\" never appeared.\n{session.Window.DumpAccessibilityTree()}");
     }
 
+    /// <summary>Starts <paramref name="id"/> with <paramref name="play"/> and waits for its details, before a
+    /// test counts builds. The app asks for them on a background thread as a film starts and builds when they
+    /// come, which on a busy machine was among the frames counted.</summary>
+    private static void PlayWithDetails(HeadlessSession session, ApertureApp app, FakeMediaLibrary library, string id, Action play)
+    {
+        // Another object than the one the app has, to see them come.
+        var details = library.Item(id)! with { };
+        library.Update(details);
+        play();
+        // No virtual time passes in the wait: how long it is goes by the machine, and a test may time the film.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!ReferenceEquals(app.PlayingItem, details))
+        {
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(30), $"the details of {id} never came");
+            session.PumpFrame(TimeSpan.Zero);
+            Thread.Sleep(1);
+        }
+    }
+
     // ── The shell ────────────────────────────────────────────────────────
 
     /// <summary>The root's key handler asks for no frame for a modifier key on its own, nor for its
@@ -605,7 +624,8 @@ public partial class ApertureAppHostTests
         var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
         Host(library, (session, app) =>
         {
-            app.Play(library.Item("m1")!, TimeSpan.Zero);
+            var film = library.Item("m1")!;
+            PlayWithDetails(session, app, library, "m1", () => app.Play(film, TimeSpan.Zero));
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.Equal(1, Count(library, "ReportStarted(m1"));
             PlayQuietly(session, backend, 4);
@@ -1753,7 +1773,7 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Continue watching");
             // Resumes at 58 minutes, inside "The Ocean" (30-90).
-            session.Window.FindByAutomationId("resume-m2")!.Click();
+            PlayWithDetails(session, app, library, "m2", () => session.Window.FindByAutomationId("resume-m2")!.Click());
             for (int i = 0; i < 10; i++) session.PumpFrame();
             session.Window.PressKey(HultUI.Core.Events.KeyCode.C);
             for (int i = 0; i < 4; i++) session.PumpFrame();
@@ -1920,7 +1940,10 @@ public partial class ApertureAppHostTests
         {
             PumpUntilShown(session, "Films");
 
-            library.FailWith = new ApertureFailure(ApertureFailureKind.Unauthorized, "token revoked", 401);
+            // A revoked token fails every call from now on. Failing only the next one raced: F5's
+            // new-seasons look runs beside Home's loads, and when it met the 401 first it dropped it,
+            // as a failed look does, while every load went through (run 49663899471, attempt 2).
+            library.FailEveryCallWith = new ApertureFailure(ApertureFailureKind.Unauthorized, "token revoked", 401);
             app.Refresh();
             for (int i = 0; i < 8; i++) session.PumpFrame();
 
@@ -2072,6 +2095,68 @@ public partial class ApertureAppHostTests
         }, () => backend, artwork);
     }
 
+    /// <summary>
+    /// The bar hiding lets go of the sheets a scrub kept: no card shows without the bar, and they
+    /// stayed for the rest of the film, as GPU textures too (plan 17 round 22). Paused, the bar
+    /// stays up and so do they. A key that brings the bar back with nothing hovered fetches
+    /// nothing; hovering once the bar is back fetches the sheet under the pointer again: one.
+    /// </summary>
+    [Fact]
+    public void TheBarHidingLetsGoOfTheSheets_AndHoveringAgainFetchesOne()
+    {
+        var library = WithStills();
+        var artwork = new PngArtworkHandler();
+        var backend = new FakeMediaBackend { Duration = TimeSpan.FromMinutes(162) };
+        Host(library, (session, app) =>
+        {
+            int before = OpenAndScrub(session, app, library, artwork);
+            var bar = session.Window.FindByAutomationId("video-controls")!.Element;
+            var track = session.Window.FindByAutomationId("video-seek")!.Element.Layout.AbsoluteContentBox;
+
+            // Paused, the bar stays past its delay, and the sheets with it.
+            PlayQuietly(session, backend, 4.0);
+            Assert.Equal(1f, bar.Opacity);
+            Assert.InRange(SheetsHeld(app, library), 1, ApertureApp.SheetsKept);
+
+            // Playing, the bar hides though the pointer still rests on the track, and the sheets go.
+            app.Player!.Play();
+            PlayQuietly(session, backend, 4.0);
+            Assert.Equal(0f, bar.Opacity);
+            Assert.Null(session.Window.FindByAutomationId("video-preview-card"));
+            Assert.Equal(0, SheetsHeld(app, library));
+            Assert.Equal(before, app.Posters.Count);
+
+            // The pointer onto the picture, where it rests until the bar has hidden again; then a key
+            // brings the bar back with nothing hovered, which fetches nothing.
+            int asked = SheetRequests(artwork);
+            session.Window.MoveMouse(track.X + track.Width / 2f, track.Y - 200f);
+            PlayQuietly(session, backend, 4.0);
+            Assert.Equal(0f, bar.Opacity);
+            session.Window.PressKey(HultUI.Core.Events.KeyCode.Right);
+            session.PumpFrames(4);
+            Assert.NotNull(session.Window.FindByAutomationId("player-back"));   // the title strip comes with the bar
+            Assert.Equal(asked, SheetRequests(artwork));
+            Assert.Equal(0, SheetsHeld(app, library));
+
+            // Paused (the bar stays, so it cannot hide while the sheet downloads), a move onto the
+            // track under the last sheet scrubbed: that one sheet is fetched again.
+            app.Player!.Pause();
+            session.PumpFrames(2);
+            session.Window.MoveMouse(track.X + track.Width * ((ScrubPoints - 0.5f) / ScrubPoints + 0.004f),
+                track.Y + track.Height / 2f);
+            session.PumpFrames(2);
+            session.PumpUntil(() => session.Window.FindByAutomationId("video-preview-card") is not null
+                && app.Posters.PendingCount == 0, SheetLands);
+            Assert.Equal(1, SheetsHeld(app, library));
+            Assert.Equal(asked + 1, SheetRequests(artwork));
+        }, () => backend, artwork);
+    }
+
+    private static int SheetRequests(PngArtworkHandler artwork)
+    {
+        lock (artwork.Requested) return artwork.Requested.Count(r => r.Contains("/Trickplay/", StringComparison.Ordinal));
+    }
+
     /// <summary>The points along the scrubber <see cref="OpenAndScrub"/> rests on: a sheet each.</summary>
     private const int ScrubPoints = 8;
 
@@ -2173,9 +2258,17 @@ public partial class ApertureAppHostTests
     /// is drawing. Requests whose URL contains <see cref="Hold"/> wait for
     /// <see cref="Release"/>, so a test can look at a card while its new picture is still on
     /// the way; setting <see cref="Hold"/> again holds the next ones.
+    ///
+    /// <para>A held request waits with its PNG already made, so what a test waits out after
+    /// <see cref="Release"/> is the app's own work (the decode, the picture going in place) and
+    /// not this handler's as well. Each size is made once for the whole run: a 2,176 by 1,224 PNG
+    /// took 60 ms to make alone and up to 6.2 s on two cores beside 40 busy loops, when it was
+    /// made after the release.</para>
     /// </summary>
     private sealed class SizedArtworkHandler : HttpMessageHandler
     {
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(int Width, int Height), byte[]> Pngs = new();
+
         private TaskCompletionSource _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly List<string> _requested = [];
         private string? _hold;
@@ -2212,33 +2305,41 @@ public partial class ApertureAppHostTests
             var url = request.RequestUri!.PathAndQuery;
             lock (_requested) _requested.Add(url);
             var released = _released;
-            if (Hold is { } hold && url.Contains(hold, StringComparison.Ordinal))
-                await released.Task.WaitAsync(ct);
+            bool held = Hold is { } hold && url.Contains(hold, StringComparison.Ordinal);
+            var png = Pngs.GetOrAdd(SizeAsked(url), static size => Png(size.Width, size.Height));
+            if (held) await released.Task.WaitAsync(ct);
 
+            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(png),
+            };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            return response;
+        }
+
+        /// <summary>The size a request asks for: its fillWidth, or its fillHeight alone, and the
+        /// other side from the picture's shape.</summary>
+        private static (int Width, int Height) SizeAsked(string url)
+        {
             static int? Asked(string url, string name) =>
                 System.Text.RegularExpressions.Regex.Match(url, name + @"=(\d+)") is { Success: true } m
                     ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
             // Width over height, as a fraction: a backdrop 16:9, anything else a 2:3 poster.
             var (across, down) = url.Contains("/Images/Backdrop", StringComparison.Ordinal) ? (16, 9) : (2, 3);
-            int width, height;
             if (Asked(url, "fillHeight") is { } h && Asked(url, "fillWidth") is null)
-                (width, height) = ((h * across + down - 1) / down, h);
-            else
-            {
-                width = Asked(url, "fillWidth") ?? 100;
-                height = (width * down + across - 1) / across;
-            }
+                return ((h * across + down - 1) / down, h);
+            int width = Asked(url, "fillWidth") ?? 100;
+            return (width, (width * down + across - 1) / across);
+        }
+
+        private static byte[] Png(int width, int height)
+        {
             using var bitmap = new SkiaSharp.SKBitmap(width, height);
             using var canvas = new SkiaSharp.SKCanvas(bitmap);
             canvas.Clear(new SkiaSharp.SKColor(90, 60, 40));
             using var image = SkiaSharp.SKImage.FromBitmap(bitmap);
             using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
-            var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            {
-                Content = new ByteArrayContent(data.ToArray()),
-            };
-            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
-            return response;
+            return data.ToArray();
         }
     }
 
@@ -2329,6 +2430,15 @@ public partial class ApertureAppHostTests
                 .MaxBy(i => i.Layout.AbsoluteBorderBox.Width)
             : null;
 
+    /// <summary>How long a hero may take, in real time, to be asked for at a new size or to land: the
+    /// build that asks, the decode of a picture 2,176 or more pixels wide and the frame that draws it,
+    /// work the session's clock does not drive. In a CI run's first minute, beside the other suites on
+    /// two cores, a released 2,176-wide hero had not landed after five seconds (run 49663899471); on two
+    /// cores beside 40 busy loops it took up to 6.3 s. Generous, because a hero that is never asked for
+    /// again, or never swaps, fails here either way, and a wait that ends as soon as it holds never
+    /// waits it out.</summary>
+    private static readonly TimeSpan HeroLands = TimeSpan.FromSeconds(30);
+
     [Fact]
     public void AHeroIsAskedForAtTheDevicePixelsItCoversAndAgainWhenTheyOutgrowIt()
     {
@@ -2340,7 +2450,7 @@ public partial class ApertureAppHostTests
             const string Backdrop = "/Items/m1/Images/Backdrop?tag=bd-m1&";
             app.Navigate(new Route(ApertureView.Detail, "m1", "Stonereach"));
             session.PumpUntil(() => Hero(session)?.Source is { IsLoaded: true, IntrinsicSize.Width: > 400f },
-                TimeSpan.FromSeconds(5));
+                HeroLands);
 
             // At 100 % the hero is the view beside the rail, 1,376 wide in a 1,440 window: it
             // asks for its width in device pixels, rounded up to a 128-pixel step.
@@ -2356,11 +2466,11 @@ public partial class ApertureAppHostTests
             // keeps drawing the old picture until the new one lands.
             artwork.Hold = "fillWidth=2176";
             session.Window.SetScale(1.5f);
-            session.PumpUntil(() => artwork.Asked(Backdrop + "fillWidth=2176"), TimeSpan.FromSeconds(5));
+            session.PumpUntil(() => artwork.Asked(Backdrop + "fillWidth=2176"), HeroLands);
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.Same(old, Hero(session)!.Source);
             artwork.Release();
-            session.PumpUntil(() => Hero(session)!.Source is { IntrinsicSize.Width: 2176f }, TimeSpan.FromSeconds(5));
+            session.PumpUntil(() => Hero(session)!.Source is { IntrinsicSize.Width: 2176f }, HeroLands);
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.False(old.IsLoaded, "the 100 % hero was kept after its replacement landed");
             Assert.True(Hero(session)!.Source!.IntrinsicSize.Width >= LayoutProbe.Painted(Hero(session)!).Width * 1.5f);
@@ -2379,11 +2489,11 @@ public partial class ApertureAppHostTests
             var narrower = Hero(session)!.Source!;
             artwork.Hold = "fillWidth=2432";
             session.Window.SetClientSize(1640, 900);
-            session.PumpUntil(() => artwork.Asked(Backdrop + "fillWidth=2432"), TimeSpan.FromSeconds(5));
+            session.PumpUntil(() => artwork.Asked(Backdrop + "fillWidth=2432"), HeroLands);
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.Same(narrower, Hero(session)!.Source);
             artwork.Release();
-            session.PumpUntil(() => Hero(session)!.Source is { IntrinsicSize.Width: 2432f }, TimeSpan.FromSeconds(5));
+            session.PumpUntil(() => Hero(session)!.Source is { IntrinsicSize.Width: 2432f }, HeroLands);
             for (int i = 0; i < 4; i++) session.PumpFrame();
             Assert.False(narrower.IsLoaded, "the narrower hero was kept after its replacement landed");
             Assert.False(app.Posters.HasRetired, "a hero size the window has left is still held");

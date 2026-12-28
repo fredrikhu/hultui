@@ -1,4 +1,5 @@
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Threading;
 
@@ -34,31 +35,57 @@ public sealed class ComponentHost : Element
 
         // Eagerly run first build so the element tree is ready
         // before the host is necessarily mounted in a parent.
-        _buildEffect = new Effect(Rebuild);
+        try
+        {
+            _buildEffect = new Effect(Rebuild);
+        }
+        finally
+        {
+            // It threw, to whoever asked for the host: the next Mount() makes another.
+            if (_buildEffect is null) _component.Host = null;
+        }
     }
 
     private void Rebuild()
     {
-        _component.OnBeforeBuild();
-        // A persistent child component the build hands on is moved into the new tree without
-        // marking where it was; the reconcile below puts it back unmarked when it lands in the
-        // same place, and marks the old parent when it does not (Element.DetachSilently).
-        Element newTree;
-        Element.Building++;
-        try { newTree = _component.Build(); }
-        finally { Element.Building--; }
-
-        if (Children.Count == 0)
+        // One try for both ends: each costs a component that builds little a tenth of its build.
+        var making = Making.Now;
+        int mark = making.Push(this);
+        long build = 0;
+        try
         {
-            AddChild(newTree);
-            if (!TreeDiffer.IsReconciling && Element.Building == 0) Element.FlushPendingMoves();
-        }
-        else
-        {
-            TreeDiffer.Reconcile(this, Children[0], newTree);
-        }
+            _component.OnBeforeBuild();
+            // A persistent child component the build hands on is moved into the new tree without
+            // marking where it was; the reconcile below puts it back unmarked when it lands in the
+            // same place, and marks the old parent when it does not (Element.DetachSilently).
+            build = Element.BeginBuild();
+            var newTree = _component.Build();
+            Element.EndBuild(build, built: true);
+            build = 0;
 
-        _component.OnAfterBuild();
+            if (Children.Count == 0)
+            {
+                AddChild(newTree);
+                if (!TreeDiffer.IsReconciling && Element.Building == 0) Element.FlushPendingMoves();
+            }
+            else
+            {
+                TreeDiffer.Reconcile(this, Children[0], newTree);
+            }
+
+            _component.OnAfterBuild();
+        }
+        finally
+        {
+            if (build != 0)
+            {
+                // Build() threw, and the tree it was making is lost: the child components it had
+                // already moved there go back, or they are off the screen until a build succeeds.
+                Element.EndBuild(build, built: false);
+                making.Lose(mark);
+            }
+            making.Pop();
+        }
     }
 
     /// <summary>
@@ -92,11 +119,22 @@ public sealed class ComponentHost : Element
         TreeDiffer.DrainDeferred();
     }
 
-    /// <summary>
-    /// Runs a rebuild that was deferred because it was requested mid-reconcile.
-    /// Called by <see cref="TreeDiffer"/> once the outermost reconcile finishes.
-    /// </summary>
-    internal void RunDeferredRebuild() => _buildEffect?.Execute(force: true);
+    /// <summary>Runs a rebuild that was deferred because it was requested mid-reconcile.</summary>
+    internal override void RunDeferredRebuild() => _buildEffect?.Execute(force: true);
+
+    /// <summary>What it was made for is not going to be shown (<see cref="Making.Lose"/>).</summary>
+    internal void Discard()
+    {
+        if (_buildEffect is null || IsHosted) return;
+        if (IsMounted)
+        {
+            Unmount();
+            return;
+        }
+        _buildEffect.Dispose();
+        _buildEffect = null;
+        _component.Host = null;
+    }
 
     protected override void OnMounted()
     {
@@ -105,16 +143,38 @@ public sealed class ComponentHost : Element
             _component.Host = this;
             _buildEffect = new Effect(Rebuild);
         }
-        _component.OnMount();
+        try
+        {
+            _component.OnMount();
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e, this, UnhandledExceptionSource.Mount))
+        {
+            // Half mounted, it is not shown as if it worked: an empty box that builds no more, until
+            // it is taken out of the tree and put in again, which makes the effect anew above.
+            _buildEffect?.Dispose();
+            _buildEffect = null;
+            while (Children.Count > 0) RemoveChild(Children[^1]);
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.Mount, this)) throw;
+        }
     }
 
     protected override void OnUnmounted()
     {
         _buildEffect?.Dispose();
         _buildEffect = null;
-        _component.OnUnmount();
+        try
+        {
+            _component.OnUnmount();
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e, this, UnhandledExceptionSource.Mount))
+        {
+            if (!UnhandledExceptions.Handle(e, UnhandledExceptionSource.Mount, this)) throw;
+        }
         _component.Host = null;
     }
+
+    /// <summary>It draws nothing: what it holds does.</summary>
+    internal override bool FillsBox => false;
 
     internal override void PatchFrom(Element source)
     {

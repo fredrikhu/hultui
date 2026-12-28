@@ -1,0 +1,16 @@
+# q2: TraceRead.Bench.HotBench.Hot-20261218-225220.nettrace
+trace size 2,301,142 bytes; process is NativeAOT; focus "HotPath"
+Unhandled exception. FastSerialization.SerializationException: Unable to create an object of type Microsoft.Diagnostics.Tracing.Etlx.TraceCodeAddresses+ILToNativeMap. It must either have a parameterless constructor or have been registered with the deserializer via RegisterFactory.
+   at FastSerialization.Deserializer.CreateDefault(Type)
+   at FastSerialization.Deserializer.ReadObjectDefinition(Tags, StreamLabel)
+   at FastSerialization.Deserializer.ReadObject()
+   at Microsoft.Diagnostics.Tracing.Etlx.TraceCodeAddresses.<>c__DisplayClass48_0.<FastSerialization.IFastSerializable.FromStream>b__0()
+   at Microsoft.Diagnostics.Tracing.Etlx.TraceCodeAddresses.FastSerialization.IFastSerializable.FromStream(Deserializer)
+   at FastSerialization.Deserializer.ReadObjectDefinition(Tags, StreamLabel)
+   at FastSerialization.Deserializer.ReadObject()
+   at Microsoft.Diagnostics.Tracing.Etlx.TraceLog.FastSerialization.IFastSerializable.FromStream(Deserializer)
+   at FastSerialization.Deserializer.ReadObjectDefinition(Tags, StreamLabel)
+   at FastSerialization.Deserializer.GetEntryObject()
+   at Microsoft.Diagnostics.Tracing.Etlx.TraceLog.InitializeFromStreamReader(PinnedStreamReader, String)
+   at TraceRead.Q2.Run(String, String, Int32)
+   at Program.<Main>$(String[] args)

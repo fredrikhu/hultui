@@ -38,6 +38,10 @@ public sealed class CommandPaletteTheme : IThemeExtension<CommandPaletteTheme>
     public float RowGap { get; init; } = 10f;
     /// <summary>The chosen row; null takes the theme's primary, faint.</summary>
     public Color? SelectedBackground { get; init; }
+    /// <summary>The ring round the chosen row, whose fill alone is too close to the card's; null takes
+    /// the theme's focus ring, transparent draws none.</summary>
+    public Color? SelectedBorder { get; init; }
+    public float SelectedBorderWidth { get; init; } = 1.5f;
     /// <summary>A row under the pointer; null takes the theme's surface variant.</summary>
     public Color? HoverBackground { get; init; }
 

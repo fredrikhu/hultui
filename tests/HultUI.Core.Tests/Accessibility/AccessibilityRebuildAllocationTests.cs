@@ -157,6 +157,7 @@ public class AccessibilityRebuildAllocationTests
             node.NativeContent = default;
             node.Text = null;
             node.TextSource = null;
+            node.AccessKey = null;
         });
         Assert.Equal(0, defaults);
         Assert.Null(node.Description);

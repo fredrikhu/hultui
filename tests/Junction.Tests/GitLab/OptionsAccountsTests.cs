@@ -1,4 +1,5 @@
 using System.Reflection;
+using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Platform;
@@ -140,6 +141,31 @@ public class OptionsAccountsTests
             Assert.Equal(0, store.Count);
         }, handler);
     }
+
+    /// <summary>A reader names each host card field by its label, as a native form's edit is named by the
+    /// label before it (plan 24's reference runs, plan 17 round 22 step 24): "Host URL" and "Personal
+    /// access token". They were named by their placeholders ("https://gitlab.example.com", "glpat-…
+    /// (paste)"). The token field stays a password field.</summary>
+    [Fact]
+    public void TheHostCardsFields_AreNamedByTheirLabels()
+    {
+        Hosted(gitlabOrigin: true, (_, session, app, _, _) =>
+        {
+            OpenAccountsPane(session, app);
+            session.Window.Click(Named(session, "Add self-managed host"));
+            session.PumpFrames(2);
+            var url = Input(session, "gitlab-host-url");
+            var token = Input(session, "gitlab-host-token");
+            var nodes = Walk(session.Window.AccessibilityTree).ToList();
+            var urlNode = nodes.Single(n => n.ElementId == url.Id);
+            var tokenNode = nodes.Single(n => n.ElementId == token.Id);
+            Assert.Equal(("Host URL", false), (urlNode.Name, urlNode.IsPassword));
+            Assert.Equal(("Personal access token", true), (tokenNode.Name, tokenNode.IsPassword));
+        });
+    }
+
+    private static IEnumerable<AccessibilityNode> Walk(AccessibilityNode node) =>
+        node.Children.SelectMany(Walk).Prepend(node);
 
     [Fact]
     public void ARefusedTokenNamesTheHostInTheFailedRow()

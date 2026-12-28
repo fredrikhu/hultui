@@ -9,6 +9,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Platform;
+using HultUI.Core.Styling;
 using HultUI.Headless;
 using Xunit;
 using Xunit.Abstractions;
@@ -418,6 +419,7 @@ public class KeptPageTests(ITestOutputHelper output)
             DropKeptPage(app);
             Keys(session, KeyCode.Left, KeyModifiers.Alt);
             Assert.NotSame(home, View(session, ApertureView.Home));
+            Rest(session);   // the cards' tooltip, which the keyboard brings, is in both frames
             AssertSameFrame(kept, Pixels(session), "Home shown again by a swap with its pictures asked for again");
         }, art);
     }
@@ -477,6 +479,7 @@ public class KeptPageTests(ITestOutputHelper output)
             DropKeptPage(app);
             Keys(session, KeyCode.Right, KeyModifiers.Alt);
             Assert.NotSame(grid, Grid(session));
+            Rest(session);   // the cards' tooltip, which the keyboard brings, is in both frames
             AssertSameFrame(kept, Pixels(session), "the grid shown again by a swap with its pictures asked for again");
         }, art);
     }
@@ -924,6 +927,9 @@ public class KeptPageTests(ITestOutputHelper output)
             var settings = new ApertureSettings(new InMemoryCredentialStore(), settingsPath);
             app = new ApertureApp(session.Application, session.Window.Window, settings, library,
                 posterHttp: new HttpClient(artwork ?? new Artwork(open: true)));
+            // No tooltips: one opens for what has the keyboard after half a second on the session's clock, which a
+            // Rest moves by as many frames as the machine pumps, and with one open Escape closes it and does not go back.
+            session.Application.Theme = session.Application.Theme.With(new TooltipTheme { ShowDelay = 1e6f });
             session.Application.SetRoot(app.Mount());
             session.PumpUntil(() => Descendants(Root(session)).Any(e => e.AutomationId == "card-x100"), TimeSpan.FromSeconds(10));
             Rest(session);

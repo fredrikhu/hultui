@@ -71,6 +71,10 @@ internal sealed class TerminalSnapshot
     public ref TerminalCell At(int column, int row) => ref Cells[row * Columns + column];
 
     public ReadOnlySpan<TerminalCell> Row(int row) => Cells.AsSpan(row * Columns, Columns);
+
+    /// <summary>The column a row's text can reach: its end, or before the cell a wide character left there
+    /// (<see cref="CellFlags.WrapGap"/>).</summary>
+    public int TextEnd(int row) => (At(Columns - 1, row).Flags & CellFlags.WrapGap) != 0 ? Columns - 1 : Columns;
 }
 
 /// <summary>
@@ -108,7 +112,7 @@ internal struct TerminalCell
 
     /// <summary>How many UTF-16 units of the search's text (<see cref="LogicalLine"/>) the cell
     /// stands for: its cluster, its code point, or one space.</summary>
-    public readonly int TextLength => Width == 0 ? 0
+    public readonly int TextLength => Width == 0 || (Flags & CellFlags.WrapGap) != 0 ? 0
         : Cluster is { } cluster ? cluster.Length
         : CodePoint > 0xFFFF ? 2 : 1;
 }
@@ -127,6 +131,9 @@ internal enum CellFlags : ushort
     DefaultBackground = 1 << 6,
     /// <summary>Part of an OSC 8 hyperlink.</summary>
     Link = 1 << 7,
+    /// <summary>The last cell of a row, left empty by a wide character that had no room there and begins
+    /// the next row. Drawn as a blank, and no part of the text.</summary>
+    WrapGap = 1 << 8,
 }
 
 internal enum TerminalUnderline : byte { None, Single, Double, Curly, Dotted, Dashed }
@@ -148,20 +155,42 @@ internal enum TerminalModes : ushort
     ApplicationCursorKeys = 1 << 5,
     /// <summary>The program tracks the mouse at all (any of <see cref="MouseTracking"/>).</summary>
     MouseTracking = 1 << 6,
+    /// <summary>The program asked for every key as an escape code (kitty keyboard protocol, flag 8).</summary>
+    AllKeys = 1 << 7,
 }
 
 /// <summary>A place in the terminal's text: a line counted from the first line the terminal ever
 /// had (see <see cref="TerminalSnapshot.LinesDropped"/>) and a column.</summary>
 /// <summary>
 /// One logical line of the buffer, its wrapped rows joined, as the search reads it: each cell's
-/// text in turn (a cluster, a code point, a space for a blank or hidden cell), trailing blanks
-/// dropped at the end. <paramref name="RowStarts"/> holds where each row begins in
+/// text in turn (a cluster, a code point, a space for a blank or hidden cell, nothing for a
+/// <see cref="CellFlags.WrapGap"/>), trailing blanks dropped at the end.
+/// <paramref name="RowStarts"/> holds where each row begins in
 /// <paramref name="Text"/>; within a row, the cells' texts are consecutive, so an offset maps
 /// back to a column by walking the row (<c>TerminalCell.TextLength</c>).
 /// </summary>
 internal sealed record LogicalLine(long FirstLine, int[] RowStarts, string Text)
 {
     public int RowCount => RowStarts.Length;
+}
+
+/// <summary>
+/// One logical line of the buffer, its wrapped rows joined, as the selection mode's place moves in it:
+/// the text, and for each character the cell it is in. The cell after the last character comes last in
+/// <paramref name="Cells"/>; the blanks a line ends with are no text.
+/// </summary>
+internal sealed record TextLine(long FirstRow, int RowCount, string Text, TerminalPosition[] Cells)
+{
+    public long LastRow => FirstRow + RowCount - 1;
+
+    /// <summary>The first character at <paramref name="at"/> or after it; the text's length past them all.</summary>
+    public int OffsetOf(TerminalPosition at)
+    {
+        int i = Array.BinarySearch(Cells, at);
+        if (i < 0) return Math.Min(~i, Text.Length);
+        while (i > 0 && Cells[i - 1] == at) i--;   // the first of a cluster's characters
+        return i;
+    }
 }
 
 /// <summary>One stretch of an OSC 8 link on a visible row: columns [<paramref name="Start"/>,
@@ -255,8 +284,21 @@ internal interface ITerminalEmulator : IDisposable
     int Columns { get; }
     int Rows { get; }
 
-    void Feed(ReadOnlySpan<byte> output);
-    void Resize(int columns, int rows);
+    /// <summary>Takes output from the program.</summary>
+    /// <param name="output">The bytes.</param>
+    /// <param name="keepsNoScrollback">As for <see cref="Resize"/>: a line feed then ends a wrapped line at
+    /// once, as it does at the other end. Which rows join decides the cursor's row after a resize.</param>
+    void Feed(ReadOnlySpan<byte> output, bool keepsNoScrollback = false);
+
+    /// <summary>Resizes the grid, and moves the places in <paramref name="keep"/> with their text:
+    /// a new width wraps the lines elsewhere.</summary>
+    /// <param name="columns">The new width.</param>
+    /// <param name="rows">The new height.</param>
+    /// <param name="keep">Places in the buffer, which move with their text.</param>
+    /// <param name="keepsNoScrollback">The connection has the screen and nothing above it
+    /// (<see cref="TerminalConnectionTraits.KeepsNoScrollback"/>), so no row comes back from the
+    /// scrollback, and the cursor ends on the row the other end has it on.</param>
+    void Resize(int columns, int rows, Span<TerminalPosition> keep = default, bool keepsNoScrollback = false);
     void CopySnapshot(TerminalSnapshot into);
 
     /// <summary>The bytes a key sends, or null for none: printable keys without Ctrl or Alt send
@@ -304,8 +346,21 @@ internal interface ITerminalEmulator : IDisposable
     void ScrollViewport(int lines);
     void ScrollToBottom();
 
+    /// <summary>The line at the viewport's top.</summary>
+    long ViewportTop { get; }
+
+    /// <summary>Puts line <paramref name="line"/> at the viewport's top, as far as there are lines;
+    /// returns the one that is there.</summary>
+    long ScrollTo(long line);
+
+    /// <summary>The logical line holding <paramref name="line"/>, or the nearest one there is: from the
+    /// oldest line kept to the last with text or the cursor.</summary>
+    TextLine ReadLine(long line);
+
     /// <summary>The text from <paramref name="start"/> to <paramref name="end"/> (exclusive), wrapped
-    /// rows joined, other lines ending in "\n", trailing blanks dropped.</summary>
+    /// rows joined, other lines ending in "\n", trailing blanks dropped. Here and in every other text of
+    /// this interface, the cell a wide character leaves at a row's end (<see cref="CellFlags.WrapGap"/>)
+    /// is none of it.</summary>
     string GetText(TerminalPosition start, TerminalPosition end);
 
     /// <summary>The word around <paramref name="at"/>, for a double click.</summary>

@@ -25,6 +25,8 @@ static partial class Scenarios
             .Concat(WindowScenarios())
             .Concat(Controls())
             .Concat(Paint())
+            .Concat(ChartScenarios())
+            .Concat(DiagramScenarios())
             .Concat(Accessibility())
             .Concat(MediaScenarios())
             .Concat(LoopScenarios())

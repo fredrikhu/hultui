@@ -25,4 +25,9 @@
     <ProjectReference Include="..\..\src\HultUI.Headless\HultUI.Headless.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- A clip whose colour says the time, for checking a still is the frame it says it is. -->
+    <Compile Include="..\Shared\ColourClip.cs" Link="Shared\ColourClip.cs" />
+  </ItemGroup>
+
 </Project>

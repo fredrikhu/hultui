@@ -125,6 +125,30 @@ public class ShellIntegrationMarkAnchorTests
     }
 
     /// <summary>
+    /// RIS and <see cref="Terminal.Clear"/> blank every row there is, so no prompt or exit bar stays beside an
+    /// empty one, in the scrollback either.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Resetting_or_clearing_the_terminal_drops_every_mark(bool reset)
+    {
+        var t = Fresh();
+        for (var i = 0; i < t.Rows + 5; i++)
+            t.Write(Mark("A") + "$ \r\n");
+        Assert.True(t.Buffer.YBase > 0);
+        Assert.Contains(Enumerable.Range(0, t.Buffer.Lines.Length), row => t.Buffer.Lines[row]!.HasMarks);
+
+        if (reset)
+            t.Write("\u001bc");
+        else
+            t.Clear();
+
+        Assert.DoesNotContain(Enumerable.Range(0, t.Buffer.Lines.Length), row => t.Buffer.Lines[row]!.HasMarks);
+        Assert.False(t.TryFindPreviousPrompt(t.Buffer.Lines.Length, out _));
+    }
+
+    /// <summary>
     /// ED 0 erases the cursor row through EL, and EL keeps marks: a shell that homes the cursor,
     /// erases below and then prints its prompt -- zsh redrawing -- keeps the prompt's mark. The
     /// rows below were erased whole and lose theirs.

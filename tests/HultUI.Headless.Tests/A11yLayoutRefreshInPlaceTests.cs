@@ -129,6 +129,8 @@ public class A11yLayoutRefreshInPlaceTests
         "an overlay's named panel renamed",
         // A leaf made again that has children now, and a node whose children its name takes.
         "a button named by its text gets an icon, and loses it",
+        // Drawn through a transform, a scroll view and content inside (plan 23, step 3).
+        "a scaled subtree in a scroll view", "a rotated subtree",
     };
 
     /// <summary>The scenes whose steps add or remove nodes: a build's diff has them, and the walk tells
@@ -311,6 +313,46 @@ public class A11yLayoutRefreshInPlaceTests
                     s.Step("scroll", () => view.ScrollOffsetY = 60);
                     s.Step("move it", () => { spacer.Box.Height = Dimension.Px(70); spacer.MarkLayoutDirty(); });
                     s.Step("both", () => { spacer.Box.Height = Dimension.Px(10); spacer.MarkLayoutDirty(); view.ScrollOffsetY = 20; });
+                });
+            }
+            case "a scaled subtree in a scroll view":
+            {
+                // Rows, a scroll view and content drawn at 0.6 and moved, in a view that scrolls; the
+                // steps scroll both, zoom, and move what the transform's centre is.
+                var inner = ScrollView.New().Height(Dimension.Px(100)).Children(Rows(20, "inner"));
+                var described = new Described { AccessibleName = "Content" };
+                described.Box.Width = 200;
+                described.Box.Height = 80;
+                var spacer = Box.New().Height(Dimension.Px(20));
+                var layer = Flex.Column().FlexShrink(0).Children(Rows(6, "in"), inner, spacer, described, Rows(10, "below"));
+                layer.Transform = new Transform2D(0f, 0.6f, 0.6f, 40f, -25.5f);
+                var outer = ScrollView.New().Height(Dimension.Px(300)).Children(
+                    Flex.Column().FlexShrink(0).Children(Rows(4, "before"), layer, Rows(30, "after")));
+                return With(outer, s =>
+                {
+                    s.Step("outer 50", () => outer.ScrollOffsetY = 50);
+                    s.Step("inner 30", () => inner.ScrollOffsetY = 30);
+                    s.Step("zoom", () => layer.Transform = new Transform2D(0f, 1.4f, 1.25f, -10f, 7f));
+                    s.Step("move it", () => { spacer.Box.Height = Dimension.Px(70); spacer.MarkLayoutDirty(); });
+                    s.Step("all", () =>
+                    {
+                        outer.ScrollOffsetY = 140;
+                        inner.ScrollOffsetY = 75.5f;
+                        layer.Transform = new Transform2D(0f, 0.8f, 0.8f, 0f, 0f);
+                    });
+                    s.Step("no transform", () => layer.Transform = null);
+                });
+            }
+            case "a rotated subtree":
+            {
+                var layer = Flex.Column().FlexShrink(0).Width(Dimension.Px(300)).Children(Rows(8, "turned"));
+                layer.Transform = Transform2D.Rotate(20f);
+                var view = ScrollView.New().Height(Dimension.Px(300)).Children(
+                    Flex.Column().FlexShrink(0).Children(Rows(3, "before"), layer, Rows(30, "after")));
+                return With(view, s =>
+                {
+                    s.Step("scroll", () => view.ScrollOffsetY = 60);
+                    s.Step("turn more", () => layer.Transform = new Transform2D(-35f, 1.2f, 0.9f, 15f, 0f));
                 });
             }
             case "list items relabelled":

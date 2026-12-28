@@ -8,6 +8,16 @@ namespace Aperture.Tests;
 public sealed class DesktopDownloadsTests
 {
     [Fact]
+    public void TheDesktop_ShowsNoProgressOutsideTheApp()
+    {
+        // So the queue works out no status for it while bytes move (DownloadQueueTests). Not constructed: on
+        // Linux that asks the system bus, which a CI container may not have.
+        var desktop = (Aperture.Core.Downloads.IDownloadPlatform)System.Runtime.CompilerServices.RuntimeHelpers
+            .GetUninitializedObject(typeof(DesktopDownloads));
+        Assert.False(desktop.ShowsProgress);
+    }
+
+    [Fact]
     public void TheFreeSpace_OfTheDownloadsDrive_IsKnown()
     {
         var free = DesktopDownloads.FreeBytesOn(Path.GetTempPath());

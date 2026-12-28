@@ -142,8 +142,7 @@ sealed class Benchmark
             .Padding(new Thickness(8, 14))
             .Background(bg ?? Color.White)
             .CornerRadius(6f)
-            .Cursor(CursorType.Pointer)
-            .OnClick(_ => onClick())
+            .Pressable(onClick)
             .Children(Text.New(label).FontSize(13f).FontWeight(FontWeight.SemiBold)
                 .TextColor(bg is null ? Color.FromHex("#1E293B") : Color.White));
 
@@ -562,8 +561,9 @@ sealed class TableTarget : IBenchTarget
     private RowView NewRow()
     {
         var view = new RowView(_nextId++, Labels.Next(_rng));
-        view.LabelBox.OnClick(_ => _measure("select row", () => Select(view)));
-        view.RemoveBox.OnClick(_ => _measure("remove row", () => Remove(view)));
+        // Only a click is timed: a Tab stop and its key handler would be more work for each row.
+        view.LabelBox.On<ClickEvent>(_ => _measure("select row", () => Select(view)));
+        view.RemoveBox.On<ClickEvent>(_ => _measure("remove row", () => Remove(view)));
         return view;
     }
 }

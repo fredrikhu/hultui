@@ -121,14 +121,16 @@ public class A11yAtSpiStatusTests
         rig.Status.Set(true);
         rig.Session.PumpFrame();
         Assert.Equal(1, rig.Bridge.DebugApplyChangesCalls);
-        Assert.All(rig.Signals.Lines, l => Assert.StartsWith("cache-add ", l));
-        Assert.Equal(rig.Nodes, rig.Signals.Lines.Count);
+        // The application has a window, and then all of it.
+        Assert.StartsWith("children-changed:add root ", rig.Signals.Lines[0]);
+        Assert.All(rig.Signals.Lines.Skip(1), l => Assert.StartsWith("cache-add ", l));
+        Assert.Equal(1 + rig.Nodes, rig.Signals.Lines.Count);
         Assert.Contains($"cache-add {rig.Input.Id.Value}", rig.Signals.Lines);
 
         // Then what changes, as before.
         rig.Signals.Lines.Clear();
         rig.Edit();
-        Assert.Contains($"property-change:accessible-value {rig.Input.Id.Value} abab", rig.Signals.Lines);
+        Assert.Contains($"text-changed {rig.Input.Id.Value}", rig.Signals.Lines);
         Assert.Contains($"state-changed:checked {rig.Box.Id.Value} 0", rig.Signals.Lines);
 
         // Off: nothing more is built or sent.
@@ -175,11 +177,11 @@ public class A11yAtSpiStatusTests
         {
             AccessibilityClients.Force = true;
             rig.Session.PumpFrame();
-            Assert.Equal(rig.Nodes, rig.Signals.Lines.Count);
+            Assert.Equal(1 + rig.Nodes, rig.Signals.Lines.Count);
 
             rig.Signals.Lines.Clear();
             rig.Edit();
-            Assert.Contains($"property-change:accessible-value {rig.Input.Id.Value} ab", rig.Signals.Lines);
+            Assert.Contains($"text-changed {rig.Input.Id.Value}", rig.Signals.Lines);
 
             AccessibilityClients.Force = null;
             rig.Session.PumpFrame();

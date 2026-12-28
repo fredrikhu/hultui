@@ -3,7 +3,8 @@
 **Status (2026-12-13): approved by the user, and built.** §13 says what the build found and where
 it differs from the note. Checked through the spike's `ChecklistWidget` on the API 35 and API 29
 emulators (Debug and Release) and the S25 (One UI, Release), then through the checklist app (plan
-21 §4.2, `samples/HultUI.Samples.Checklist`) on the same three. Not yet checked: the Tab S4. The
+21 §4.2, `samples/HultUI.Samples.Checklist`) on the same three, and on the Tab S4 (One UI 2,
+Android 10) on 2026-12-15: plan 22 §4 has its results. The
 app guide is [`docs/WIDGETS.md`](../WIDGETS.md). Plan 21 §3. It builds on the
 widgets spike: `spikes/AndroidHello/README.md`, "Home-screen widgets", run on the API 35 and API 29
 emulators (Pixel launcher) and the S25 (One UI). Each Android rule below that says "the spike"
@@ -197,7 +198,7 @@ keeps one path, and it's the one the spike tried.
 | Text | `TextView` | one layout per style and text colour (3 × 4 = 12); `setTextViewText`; `setMaxLines` | text: tried; max lines: built |
 | Button | `Button` | label; `setOnClickPendingIntent`; a background per role | tried |
 | Check, Android 12+ | `CheckBox` | `setCompoundButtonChecked`; `setOnCheckedChangeResponse`, whose intent is mutable so Android can add the new state | tried |
-| Check, Android 10–11 | `TextView` | a drawn box beside the label, a tap that toggles, "ticked" or "not ticked" for TalkBack | tried |
+| Check, Android 10–11 | `TextView` | a drawn box beside the label, a tap that toggles, "ticked" or "not ticked" for TalkBack, said again after a press (§13.2) | tried |
 | Image | `ImageView` | one layout per size; `setImageViewBitmap`, scaled to the view's pixels | poster: tried |
 | Progress | `ProgressBar` | `setProgressBar` | built |
 | Spacer | `FrameLayout`, weight 1 | a row and a column variant | built |
@@ -562,6 +563,16 @@ Built as §3 to §8 say, except where §13.2 says otherwise. The files:
 - **Whether the receiver is exported is the app's choice.** The checks keep the spike's receiver
   exported, because the shell couldn't reach an unexported one with `am broadcast -n`, even in a
   Debug build (API 35 emulator). It still got the launcher's updates and its own pending intents.
+- **After a press on a drawn check box, the screen reader says the box's new text** (added
+  2026-12-17). The Tab S4 found that it said nothing after a double tap (plan 22 §4, item 6). The
+  update replaces the row it had focused. Android before 12 can't keep a row across updates:
+  `addView` inflates a new child each time, and children with a stable id came in 12. So a press
+  remembers the box's action. The next update of that content, within 10 seconds, finds the box in
+  its new tree and sends its description ("Walk, ticked") as an accessibility announcement, if a
+  screen reader is on. Android dispatches an announcement from any app, in front or not. From 12
+  the launcher flips a real check box, which the screen reader hears itself. On the Tab S4, One UI
+  2's Voice Assistant said "21:00 Read, ticked" after a double tap with the checklist app closed,
+  and "12:30 Walk, ticked" with it running. Each came about 20 ms after the app's update.
 
 ### 13.3 What the emulators showed
 

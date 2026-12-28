@@ -423,7 +423,7 @@ internal sealed class HeldActivations<T>(Func<Application?> target, bool bringFo
         if (app.IsDisposed || app.Windows.Count == 0) return;
         var window = app.PrimaryWindow;
         if (window.PlatformWindow.IsMinimized) window.Restore();
-        window.Raise(activationToken);
+        window.Raise(activationToken);   // a hidden one too
     }
 }
 

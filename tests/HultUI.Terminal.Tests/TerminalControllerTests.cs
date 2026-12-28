@@ -62,13 +62,19 @@ public class TerminalControllerTests
     public void AnUnreadInput_DoesNotBlockTheCaller()
     {
         // A writer thread of its own: a paste far larger than any pipe buffer returns at once
-        // even though nothing reads it yet (the spike deadlocked at 256 KiB without one).
+        // even though nothing reads it yet (the spike deadlocked at 256 KiB without one). The
+        // write here does not end until Send has returned, so a Send that waited for it would
+        // have both wait until the write gives up.
         using var t = Term.Headless();
+        var returned = new ManualResetEventSlim();
+        var returnedFirst = new TaskCompletionSource<bool>();
+        t.Connection.InputArrived += () => returnedFirst.TrySetResult(returned.Wait(TimeSpan.FromSeconds(10)));
         var big = new string('x', 1 << 20);
-        var sw = Stopwatch.StartNew();
         t.Controller.Send(big);
-        Assert.True(sw.ElapsedMilliseconds < 500, $"Send took {sw.ElapsedMilliseconds} ms");
-        t.Session.PumpUntil(() => t.Connection.Received.Length == big.Length, TimeSpan.FromSeconds(10));
+        returned.Set();
+        t.Session.PumpUntilCompleted(returnedFirst.Task, TimeSpan.FromSeconds(30));
+        Assert.True(returnedFirst.Task.Result, "Send waited for the program to take the paste");
+        Assert.Equal(big.Length, t.Connection.Received.Length);
     }
 
     // ──── What the program asks for ────
@@ -154,6 +160,108 @@ public class TerminalControllerTests
         int before = t.Connection.Resizes.Count;
         t.Controller.Resize(80, 24);
         Assert.Equal(before, t.Connection.Resizes.Count);
+    }
+
+    /// <summary>
+    /// A connection without a scrollback of its own (ConPTY) keeps the cursor on its row as the terminal grows,
+    /// and says where to write next by that row. For any other the rows come back, as a shell on a Unix
+    /// pseudoterminal expects.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, 9, 5)]
+    [InlineData(TerminalConnectionTraits.ReflowsItself, 14, 9)]
+    [InlineData(TerminalConnectionTraits.None, 14, 9)]
+    public void AfterAResize_TheCursorIsOnTheRowTheConnectionHasItOn(TerminalConnectionTraits traits, int taller, int wider)
+    {
+        var output = string.Concat(Enumerable.Range(1, 30).Select(i => $"line {i} of the output\r\n")) + "PS> ";
+        Assert.Equal(taller, CursorRow(40, 10, 40, 15));
+        Assert.Equal(wider, CursorRow(16, 10, 40, 10));
+
+        int CursorRow(int columns, int rows, int toColumns, int toRows)
+        {
+            using var t = Term.Headless(columns: columns, rows: rows, traits: traits);
+            t.Emit(output);
+            t.Controller.Resize(toColumns, toRows);
+            t.Emit("abc");
+            var s = t.Snapshot();
+            Assert.Equal("PS> abc", t.Row(s.CursorRow));
+            Assert.StartsWith("line 1 of the output\nline 2 of the output\n", string.Join("\n", t.Controller.ReadLogicalLines().Select(l => l.Text)));
+            return s.CursorRow;
+        }
+    }
+
+    // Bash's Home and End on a wrapped input line: up with CUU, down with a line feed for each row.
+    private const string HomeAndEnd = "\x1b[A\x1b[A\r\r\n\r\n\r\x1b[5C";
+
+    /// <summary>
+    /// A line feed after text ends a wrapped line, so a wider terminal keeps apart what the program wrote as two.
+    /// A shell also moves inside its input line with one: that line stays whole, but behind ConPTY, whose
+    /// console ends it there too and has its cursor on the row that follows from it.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[Hab\r\ncd", "abcdefghij|cdmnopqrstuvwxy", 1)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[Hab\r\ncd", "abcdefghij|cdmnopqrstuvwxy", 1)]
+    [InlineData(TerminalConnectionTraits.None, HomeAndEnd + "Z", "abcdefghijklmnopqrstuvwxyZ", 0)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, HomeAndEnd + "Z", "abcdefghij|klmnopqrst|uvwxyZ", 2)]
+    public void ALineFeed_EndsAWrappedLine(TerminalConnectionTraits traits, string output, string lines, int cursorRow)
+    {
+        using var t = Term.Headless(columns: 10, rows: 8, traits: traits);
+        t.Emit("abcdefghijklmnopqrstuvwxy" + output);
+        t.Controller.Resize(40, 8);
+        Assert.Equal(lines, t.Screen().Replace('\n', '|'));
+        Assert.Equal(cursorRow, t.Snapshot().CursorRow);
+    }
+
+    /// <summary>The size a terminal starts at is no resize, and the connection may be made later still.</summary>
+    [Fact]
+    public void ALineFeed_BehindConPty_BeforeAnyResize()
+    {
+        using var t = Term.Headless(columns: 80, rows: 24, traits: TerminalConnectionTraits.KeepsNoScrollback);
+        t.Emit(new string('a', 80) + "bcd\x1b[A\r\n");
+        t.Controller.Resize(100, 24);
+        Assert.Equal(new string('a', 80) + "|bcd", t.Screen().Replace('\n', '|'));
+    }
+
+    /// <summary>
+    /// Rows that scroll in a part of the screen, as above a progress bar on the last row, end the lines they
+    /// tear. ConPTY's console joins what is left of them, also with the blank row, and the cursor's row
+    /// follows from that.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;4r\x1b[S", "abcdefghij|uvwxy|one||two", 4)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;4r\x1b[S", "abcdefghijuvwxy|one||two", 3)]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;4r\x1b[T", "abcdefghij||klmnopqrstuvwxy|two", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;4r\x1b[T", "abcdefghij          klmnopqrstuvwxy|two", 1)]
+    // Deleted and inserted inside the line, as zsh edits a long command: it is one line in both.
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;1H\x1b[M", "abcdefghijuvwxy|one|two", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;1H\x1b[M", "abcdefghijuvwxy|one|two", 3)]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;1H\x1b[L0123456789", "abcdefghij0123456789klmnopqrstuvwxy|one|two", 1)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;1H\x1b[L0123456789", "abcdefghij0123456789klmnopqrstuvwxy|one|two", 1)]
+    public void RowsThatMove_EndTheLinesTheyTear(TerminalConnectionTraits traits, string output, string lines, int cursorRow)
+    {
+        using var t = Term.Headless(columns: 10, rows: 8, traits: traits);
+        t.Emit("abcdefghijklmnopqrstuvwxy\r\none\r\ntwo" + output + "\x1b[r\x1b[5;4H");
+        t.Controller.Resize(40, 8);
+        Assert.Equal(lines, t.Screen().Replace('\n', '|'));
+        Assert.Equal(cursorRow, t.Snapshot().CursorRow);
+    }
+
+    /// <summary>
+    /// An erase to the end of a wrapped row ends the line. ConPTY's console keeps the wrap, and the cursor's row
+    /// follows from that.
+    /// </summary>
+    [Theory]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[1;5H\x1b[K", "abcd|klmnopqrstuvwxy|one", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[1;5H\x1b[K", "abcd      klmnopqrstuvwxy|one", 2)]
+    [InlineData(TerminalConnectionTraits.None, "\x1b[2;5H\x1b[J", "abcdefghijklmn", 3)]
+    [InlineData(TerminalConnectionTraits.KeepsNoScrollback, "\x1b[2;5H\x1b[J", "abcdefghijklmn", 2)]
+    public void AnErase_EndsTheLine_ButNotInConPty(TerminalConnectionTraits traits, string output, string lines, int cursorRow)
+    {
+        using var t = Term.Headless(columns: 10, rows: 8, traits: traits);
+        t.Emit("abcdefghijklmnopqrstuvwxy\r\none" + output + "\x1b[5;4H");
+        t.Controller.Resize(40, 8);
+        Assert.Equal(lines, t.Screen().Replace('\n', '|').TrimEnd('|'));
+        Assert.Equal(cursorRow, t.Snapshot().CursorRow);
     }
 
     // ──── Scrollback ────
@@ -357,15 +465,26 @@ public class TerminalControllerTests
     {
         using var session = Headless.HeadlessSession.Create(200, 100);
         var connection = new FakeConnection();
-        var controller = new TerminalController(connection);
+        // Given longer than the test allows, so that only the threads ending can end the waits.
+        var controller = new TerminalController(connection)
+        {
+            MostForWriter = TimeSpan.FromSeconds(30), MostForReader = TimeSpan.FromSeconds(30),
+        };
+        bool? endedDuringTheWrite = null;   // null: Dispose has not waited for the write at all
+        connection.InputArrived += () =>
+        {
+            Thread.Sleep(100);
+            endedDuringTheWrite = connection.IsTerminated;
+        };
         controller.Send("pending");
 
         var sw = Stopwatch.StartNew();
         controller.Dispose();
-        Assert.True(sw.ElapsedMilliseconds < 1500, $"Dispose took {sw.ElapsedMilliseconds} ms");
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(20), $"Dispose took {sw.Elapsed.TotalSeconds:F1} s");
         Assert.True(connection.IsTerminated);
         Assert.True(connection.IsDisposed);
         Assert.Equal("pending", connection.Received); // the writer finished before the program ended
+        Assert.Equal(false, endedDuringTheWrite);
     }
 
     [Fact]

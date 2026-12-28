@@ -1,0 +1,62 @@
+Q1. 13 assemblies, 4.3 MB on disk
+    read: cold 118 ms, warm 100 ms; 22,579 method bodies, 1,703,397 IL bytes; 108 compiler-generated top-level types skipped
+    HultUI                                      73 types (  18 public),   3 namespaces, read    6.8 ms
+    HultUI.Core                                532 types ( 441 public),  18 namespaces, read   29.5 ms
+    HultUI.Icons                                 1 types (   1 public),   1 namespaces, read    0.3 ms
+    HultUI.Icons.Files                           3 types (   3 public),   1 namespaces, read    0.6 ms
+    HultUI.Platform.Accessibility.Linux         14 types (   1 public),   1 namespaces, read    2.4 ms
+    HultUI.Platform.Accessibility.Windows       44 types (   4 public),   1 namespaces, read    7.7 ms
+    HultUI.Platform.SDL3                        37 types (   6 public),   1 namespaces, read    3.6 ms
+    HultUI.Rendering.Skia                       30 types (  10 public),   1 namespaces, read    3.1 ms
+    HultUI.RichText.Markdown                     3 types (   1 public),   1 namespaces, read    1.0 ms
+    HultUI.Syntax                                5 types (   3 public),   1 namespaces, read    1.2 ms
+    HultUI.Text                                 29 types (  12 public),   1 namespaces, read    2.6 ms
+    HultUI.Themes                                4 types (   4 public),   1 namespaces, read    0.4 ms
+    Junction                                   147 types ( 121 public),   6 namespaces, read   40.0 ms
+    unreadable body tokens: 0
+    922 types, 13,538 type-to-type edges: 4,288 inside the set, 9,250 to external types
+      Inherits   on    105 inside edges
+      Implements on    217 inside edges
+      Field      on  1,326 inside edges
+      Signature  on  2,423 inside edges
+      Attribute  on      0 inside edges
+      Calls      on  3,085 inside edges
+      Creates    on  1,261 inside edges
+      Uses       on    870 inside edges
+    external assemblies referenced: HarfBuzzSharp, Markdig, Microsoft.Win32.Primitives, Microsoft.Win32.Registry, SDL3-CS, SkiaSharp, SkiaSharp.HarfBuzz, System.Collections, System.Collections.Concurrent, System.Collections.Immutable, System.ComponentModel.Primitives, System.Console, System.Diagnostics.Process, System.IO.FileSystem.Watcher, System.IO.Pipes, System.Linq, System.Memory, System.Net.Http, System.Net.Primitives, System.Net.Sockets, System.Numerics.Vectors, System.Runtime, System.Runtime.InteropServices, System.Security.Cryptography, System.Text.Encoding.Extensions, System.Text.Json, System.Text.RegularExpressions, System.Threading, System.Threading.Thread, System.Threading.ThreadPool, TextMateSharp, TextMateSharp.Grammars, Tmds.DBus.Protocol, Vortice.Vulkan
+    spot checks (inside edges, kinds, references):
+      Junction|Junction.JunctionApp  HultUI|HultUI.Application: Field, Signature, Calls x15
+      HultUI|HultUI.Application  HultUI.Platform.SDL3|HultUI.Platform.SDL3.SdlWindowingPlatform: Creates, Uses x4
+      HultUI.Core|HultUI.Core.Elements.TextInputElement  HultUI.Core|HultUI.Core.Elements.Element: Signature, Calls x78
+      HultUI.Core|HultUI.Core.Builders.TableView`1  HultUI.Core|HultUI.Core.Elements.VirtualListElement`1: Signature, Calls x3
+    heaviest inside edges between assemblies:
+      Junction  HultUI.Core: 160 type pairs, 15935 references
+      HultUI  HultUI.Core: 328 type pairs, 5671 references
+      HultUI.Rendering.Skia  HultUI.Core: 89 type pairs, 1185 references
+      HultUI.Platform.Accessibility.Windows  HultUI.Core: 62 type pairs, 946 references
+      HultUI.Platform.Accessibility.Linux  HultUI.Core: 43 type pairs, 684 references
+      HultUI.Text  HultUI.Core: 43 type pairs, 632 references
+      HultUI.Platform.SDL3  HultUI.Core: 70 type pairs, 426 references
+      HultUI.Rendering.Skia  HultUI.Text: 25 type pairs, 401 references
+
+Q2/Q3. MSAGL layered layout, nested clusters, spline routing (cold = first layout in the process):
+    A. namespaces in assembly containers: 37 leaves, 13 containers (depth 1), 186 edges (50026 references)
+      Spline               397 ms, again      355 ms; 1904x1525 px; 186/186 edges routed
+      Spline+tuned         311 ms, again      268 ms; 2496x1567 px; 186/186 edges routed
+      SplineBundling       984 ms, again     1105 ms; 1904x1525 px; 186/186 edges routed
+      Rectilinear         1023 ms, again      946 ms; 1904x1627 px; 186/186 edges routed
+    B. drilled into HultUI.Core.Layout: 60 leaves, 2 containers (depth 2), 278 edges (43760 references)
+      Spline               148 ms, again      129 ms; 3004x1393 px; 278/278 edges routed
+      Spline+tuned         136 ms, again      128 ms; 3182x2432 px; 278/278 edges routed
+      SplineBundling       609 ms, again      584 ms; 3004x1393 px; 278/278 edges routed
+      Rectilinear         1215 ms, again     1217 ms; 3337x1654 px; 278/278 edges routed
+    C. Junction expanded to types, HultUI collapsed: 159 leaves, 5 containers (depth 2), 422 edges (43446 references)
+      Spline               266 ms, again      241 ms; 3519x2678 px; 422/422 edges routed
+      Spline+tuned         254 ms, again      195 ms; 3519x3589 px; 422/422 edges routed
+      SplineBundling      1170 ms, again     1210 ms; 3550x2678 px; 422/422 edges routed
+      Rectilinear         2591 ms, again     2596 ms; 3587x2879 px; 422/422 edges routed
+    D. stress: every HultUI.Core type: 532 leaves, 19 containers (depth 2), 2507 edges (27317 references)
+      Spline              1598 ms, again     1755 ms; 37847x8074 px; 2507/2507 edges routed
+      Spline+tuned        1465 ms, again     1536 ms; 38256x24173 px; 2507/2507 edges routed
+      SplineBundling      3730 ms, again     3541 ms; 37847x8074 px; 0/2507 edges routed
+      Rectilinear     skipped (ran > 10 min on this view)

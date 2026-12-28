@@ -116,6 +116,36 @@ public class ServedItemsTests
         Assert.Equal(AndroidSelectionMode.Single, h.Node(list).Collection!.Value.SelectionMode);
     }
 
+    /// <summary>The item TalkBack is on, chosen (a double tap on a table's row), is said to be selected, as one
+    /// with a node of its own is: it was chosen in silence. Another one is not, nor one that stays chosen.</summary>
+    [Theory]
+    [InlineData(30)]
+    [InlineData(Count)]   // served on demand
+    public void TheItemTalkBackIsOn_Chosen_IsSaidSelected_AndAnotherNot(int count)
+    {
+        var list = List(count).SelectedIndex(1);
+        using var h = Page(list);
+        h.ReadAll();
+        Assert.True(h.Bridge.Perform(Children(h, list)[3].Id, AndroidActions.AccessibilityFocus));
+        h.Sink.Clear();
+        bool Said() => h.Sink.Events.Any(e => e.Source == AndroidIds.Announcer);
+
+        list.SelectedIndex(5);
+        h.Apply();
+        Assert.False(Said());
+
+        list.SelectedIndex(3);
+        h.Apply();
+        Assert.True(Said());
+        Assert.Equal("Selected", h.Bridge.Node(AndroidIds.Announcer)!.Text);
+
+        h.Sink.Clear();
+        h.Apply();
+        list.SelectedIndex(-1);
+        h.Apply();
+        Assert.False(Said());
+    }
+
     [Fact]
     public void TheIdsOfItemsPastTheListsNewEnd_AreLetGo_AndTheOthersKept()
     {
@@ -201,5 +231,15 @@ public class ServedItemsTests
         h.Bridge.NotifyFocusChanged(NodeOf(h, pane));
         var focused = Assert.Single(h.Sink.Events);
         Assert.Equal(h.Id(pane), focused.Source);
+    }
+
+    /// <summary>An item served on demand is a node with no parent: it has its list's language all the same.</summary>
+    [Fact]
+    public void AnItem_IsInItsListsLanguage()
+    {
+        var list = List();
+        using var h = Page(Flex.Column().Language("fr").Children(list));
+
+        Assert.Equal("fr", Children(h, list)[0].Language);
     }
 }

@@ -35,9 +35,13 @@ public sealed class DownloadedLibrary : IMediaLibrary
 
     /// <summary>A downloaded item with the watch state that counts now: what was watched offline
     /// since, else what the server said when it was downloaded.</summary>
-    private MediaItem ToItem(DownloadedItem item)
+    private MediaItem ToItem(DownloadedItem item) => ItemOf(item, _progress.Get(item.Id));
+
+    /// <summary>A downloaded item with <paramref name="offline"/>, what was watched offline since, or else what
+    /// the server said when it was downloaded.</summary>
+    internal static MediaItem ItemOf(DownloadedItem item, ProgressEntry? offline)
     {
-        if (_progress.Get(item.Id) is { } offline)
+        if (offline is not null)
             return item.ToMediaItem(offline.Played, offline.PositionTicks > 0 ? new TimeSpan(offline.PositionTicks) : null);
         return item.ToMediaItem(item.Played, item.ResumeTicks is > 0 and var ticks ? new TimeSpan(ticks) : null);
     }
@@ -137,6 +141,11 @@ public sealed class DownloadedLibrary : IMediaLibrary
 
     public Task<ApertureResult<IReadOnlyList<MediaGenre>>> GetGenresAsync(string libraryId, CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<IReadOnlyList<MediaGenre>>.Success([]));
+
+    public Task<ApertureResult<IReadOnlyList<MediaSegment>>> GetSegmentsAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<IReadOnlyList<MediaSegment>>.Success(
+            [.. (Done().FirstOrDefault(r => r.ItemId == itemId)?.Item.Segments ?? [])
+                .Select(s => new MediaSegment(s.Kind, new TimeSpan(s.StartTicks), new TimeSpan(s.EndTicks)))]));
 
     public Task<ApertureResult<MediaItem>> GetItemAsync(string itemId, CancellationToken ct = default)
     {

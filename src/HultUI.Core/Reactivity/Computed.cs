@@ -13,6 +13,12 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
     private readonly IEqualityComparer<T> _comparer;
     private T _value;
     private bool _dirty = true;
+    // The last run threw, so _value is older than the inputs. Kept apart from _dirty, which says the
+    // subscribers have been told: a computed left dirty by a throw told nobody of the change that
+    // mended it, and an effect reading it never ran again.
+    private bool _failed;
+    // The code _value was computed with: hot reload can replace what _compute does (CodeUpdates).
+    private byte _code;
     private int _version;
     private HashSet<IReactiveNode>? _subscribers;
     private List<IReactiveSource>? _dependencies;
@@ -32,7 +38,7 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
         get
         {
             ReactiveScope.TrackRead(this);
-            if (_dirty)
+            if (IsStale)
                 Recompute();
             return _value;
         }
@@ -47,12 +53,16 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
 
     void IReactiveSource.Refresh()
     {
-        if (_dirty)
+        if (IsStale)
             Recompute();
     }
 
+    private bool IsStale => _dirty || _failed || _code != CodeUpdates.Version;
+
     private void Recompute()
     {
+        _code = CodeUpdates.Version;
+
         // Unsubscribe from old dependencies
         if (_dependencies is not null)
         {
@@ -65,10 +75,26 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
         var previous = ReactiveScope.SetSubscriber(this);
         try
         {
-            var newValue = _compute();
+            T newValue;
+            try
+            {
+                newValue = _compute();
+            }
+            catch
+            {
+                // Still subscribed to what it read before it threw: the next change of that marks
+                // it dirty and tells the subscribers, and until then every read tries again.
+                _dirty = false;
+                _failed = true;
+                throw;
+            }
             _dirty = false;
 
-            if (!_comparer.Equals(_value, newValue))
+            // The first value after a throw is news even when it equals the last good one: whoever
+            // read the computed meanwhile got the exception and stopped half way.
+            bool recovered = _failed;
+            _failed = false;
+            if (recovered || !_comparer.Equals(_value, newValue))
             {
                 _value = newValue;
                 _version++;
@@ -130,5 +156,5 @@ public sealed class Computed<T> : IReactiveSource, IReactiveNode, IDependencyTra
         _dependencies.Add(source);
     }
 
-    public override string ToString() => $"Computed({(_dirty ? "dirty" : _value?.ToString() ?? "null")})";
+    public override string ToString() => $"Computed({(_failed ? "failed" : _dirty ? "dirty" : _value?.ToString() ?? "null")})";
 }

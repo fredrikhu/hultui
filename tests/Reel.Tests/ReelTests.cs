@@ -5,6 +5,7 @@ using HultUI.Core.Platform;
 using HultUI.Headless;
 using HultUI.Media;
 using HultUI.Media.Testing;
+using HultUI.Testing;
 using Reel;
 using Xunit;
 
@@ -901,5 +902,160 @@ public class ReelTests : IDisposable
         Assert.Equal(120, stills.Made);
         Assert.Equal(builds, app.Builds);
         Assert.Equal("12:00", CardTime(session));
+    }
+
+    /// <summary>Every still at once: the same 704 × 396 PNG, wider than any card, so what the stills
+    /// come out as is the width Reel asked for.</summary>
+    private sealed class WideStills : IScrubFrameSource
+    {
+        private static readonly byte[] Png = MakePng();
+        public Task<bool> OpenAsync(string path, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<byte[]?> GrabAsync(TimeSpan position, CancellationToken cancellationToken) => Task.FromResult<byte[]?>(Png);
+        public void Dispose() { }
+
+        private static byte[] MakePng()
+        {
+            using var bitmap = new SkiaSharp.SKBitmap(704, 396);
+            bitmap.Erase(new SkiaSharp.SKColor(40, 80, 200));
+            using var image = SkiaSharp.SKImage.FromBitmap(bitmap);
+            using var data = image.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
+            return data.ToArray();
+        }
+    }
+
+    /// <summary>The width of the still the card would draw for that time, or 0 with none.</summary>
+    private static int StillWidthAt(ReelApp app, TimeSpan time) =>
+        (int)(app.VideoPlayer!.PreviewFrame?.Invoke(time)?.Image.IntrinsicSize.Width ?? 0);
+
+    /// <summary>
+    /// Reel asks for stills at the card's width in the window's pixels, 176 points times the display
+    /// scale: 176 at 100 %, 352 at 200 %. It used to ask 352 everywhere, four times the pixels a
+    /// display at 100 % draws (33 MB for a film's 120 stills where 8 MB does). A move to a display at
+    /// a larger scale arrives as a resize; the stills are made again at the new width, so the card
+    /// stays sharp there.
+    /// </summary>
+    [Fact]
+    public void StillsAreMadeAtTheCardsWidthInTheWindowsPixels_AndAgainAtALargerScale()
+    {
+        var path = File_("film.mkv");
+        var (session, app, _) = Host();
+        using var _s = session;
+        app.ScrubFrameSource = () => new WideStills();
+        app.Open(path);
+        session.PumpFrames(4);
+        session.PumpUntil(() => app.Previews is { } p && p.Count > 0 && p.Ready == p.Count, TimeSpan.FromSeconds(10));
+
+        Assert.Equal(1f, session.Window.Window.DisplayScale);
+        Assert.Equal(176, app.Previews!.StillWidth);
+        Assert.Equal(176, StillWidthAt(app, TimeSpan.FromMinutes(12)));
+        Assert.Equal(176, StillWidthAt(app, TimeSpan.FromMinutes(24)));
+
+        session.Window.SetScale(2f);              // as a move to a display at 200 % arrives
+        session.PumpFrames(2);
+        Assert.Equal(352, app.Previews.StillWidth);
+        session.PumpUntil(() => StillWidthAt(app, TimeSpan.FromMinutes(24)) == 352, TimeSpan.FromSeconds(10));
+        Assert.Equal(352, StillWidthAt(app, TimeSpan.FromMinutes(12)));
+    }
+
+    /// <summary>
+    /// The card is its still and its time inside its padding, and no taller, at 150 % and 200 %. The
+    /// still is made at the window's pixels, 264 × 148 or 352 × 198 for the card's 176, and the card
+    /// took the still's pixel height for the picture's (148 or 198 for about 99), drawing empty scrim
+    /// above and below it, with the time pushed down under that (plan 17 round 22).
+    /// </summary>
+    [Theory]
+    [InlineData(1.5f)]
+    [InlineData(2f)]
+    public void TheCardIsItsStillAndItsTime_AtAScaleAbove100(float scale)
+    {
+        var path = File_("film.mkv");
+        var (session, app, _) = Host();
+        using var _s = session;
+        app.ScrubFrameSource = () => new WideStills();
+        session.Window.SetScale(scale);
+        session.PumpFrames(2);
+        app.Open(path);
+        session.PumpFrames(4);
+        app.Player!.Pause();                  // the bar stays up while paused
+        session.PumpFrames(2);
+        session.PumpUntil(() => StillWidthAt(app, TimeSpan.FromMinutes(12)) == (int)(176 * scale), TimeSpan.FromSeconds(10));
+        RestOnTheScrubber(session);
+
+        var card = session.Window.FindByAutomationId("video-preview-card")!.Element;
+        var image = card.Children.OfType<HultUI.Core.Elements.ImageElement>().Single();
+        var picture = LayoutProbe.Painted(image);
+        var time = LayoutProbe.Painted(card.Children.OfType<HultUI.Core.Elements.TextElement>().Single());
+        var box = LayoutProbe.Painted(card);
+        // The still's own shape at the card's width: whole pixels make 264 × 148 a hair wider than 16:9.
+        var still = image.Source!.IntrinsicSize;
+        Assert.Equal(176 * scale, still.Width, 0.01f);
+        Assert.Equal(176f, picture.Width, 0.01f);
+        Assert.Equal(176f * still.Height / still.Width, picture.Height, 0.01f);
+        Assert.InRange(picture.Height, 98.5f, 99.01f);
+        // Padding 4, the picture, a gap of 2, the time, padding 4: nothing above, between or below.
+        Assert.Equal(box.Y + 4f, picture.Y, 0.01f);
+        Assert.Equal(picture.Bottom + 2f, time.Y, 0.01f);
+        Assert.Equal(time.Bottom + 4f, box.Bottom, 0.01f);
+    }
+
+    /// <summary>
+    /// The card over the scrubber draws a still mpv made from the file, the clip's colour at the
+    /// still's time. mpv used to write each still as a PNG, which the trimmed libmpv cannot do (it
+    /// has no image encoders), so in the real app the card never came at all.
+    /// </summary>
+    [MpvFact]
+    public void TheCardDrawsAStillMpvMadeFromTheFile()
+    {
+        var path = ColourClip.Write(Path.Combine(_folder, "film.y4m"), seconds: 8);
+        var (session, app, backend) = Host();
+        using var _s = session;
+        backend.Duration = TimeSpan.FromSeconds(7);     // stills at 0, 2, 4 and 6 s
+        try
+        {
+            app.Open(path);
+            session.PumpFrames(4);
+            app.Player!.Pause();                  // the bar stays up while paused
+            session.PumpFrames(2);
+            session.PumpUntil(() => app.VideoPlayer!.PreviewFrame?.Invoke(TimeSpan.FromSeconds(6))?.Time
+                == TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(20));
+            RestOnTheScrubber(session);           // 3.5 s, whose nearest still is the one for 4 s
+
+            Assert.Equal("0:04", CardTime(session));
+            var picture = session.Window.FindByAutomationId("video-preview-card")!.Element.Children
+                .OfType<HultUI.Core.Elements.ImageElement>().Single();
+            var box = picture.Layout.AbsoluteContentBox;
+            using var frame = session.Window.CapturePixels();
+            float scale = frame.Width / 900f;
+            var colour = frame.PeekPixels().GetPixelColor((int)((box.X + box.Width / 2) * scale), (int)((box.Y + box.Height / 2) * scale));
+            var got = (colour.Red, colour.Green, colour.Blue);
+            var want = ColourClip.At(TimeSpan.FromSeconds(4));
+            Assert.True(ColourClip.Near(want, got), $"the card drew {got}, not the clip's {want} at 0:04");
+        }
+        finally
+        {
+            app.Dispose();                        // the stills' mpv lets go of the file
+            for (var deadline = DateTime.UtcNow.AddSeconds(10); IsOpen(path) && DateTime.UtcNow < deadline;)
+                Thread.Sleep(10);
+        }
+    }
+
+    private static bool IsOpen(string path)
+    {
+        try
+        {
+            using var exclusive = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (IOException) { return true; }
+    }
+}
+
+/// <summary>A fact that skips, visibly, when libmpv cannot be loaded on this machine.</summary>
+public sealed class MpvFactAttribute : FactAttribute
+{
+    public MpvFactAttribute()
+    {
+        if (!HultUI.Media.Mpv.MpvFrameSource.IsAvailable)
+            Skip = "libmpv not found: point HULTUI_MPV_PATH at it.";
     }
 }

@@ -64,8 +64,8 @@ partial class Counter : Component
     {
         return Flex.Row(gap: 12).AlignItems(AlignItems.Center).Children(
             Box.New().Padding(12).Background(Color.FromHex("#4F46E5")).CornerRadius(8f)
-                .TextColor(Color.White).Cursor(CursorType.Pointer)
-                .OnClick(_ => Count++)
+                .TextColor(Color.White)
+                .Pressable(() => Count++)
                 .Children(Text.New("Increment")),
             Text.New($"Count: {Count}").FontSize(18f)
         );
@@ -88,9 +88,11 @@ HultUI                      Meta-package. Application class ties everything toge
 HultUI.Icons                Optional. SVG icons: the Phosphor set.
 HultUI.Icons.Files          Optional. File-type glyphs; code is what HultUI.Syntax can colour.
 HultUI.Syntax               Optional. TextMate syntax highlighting for code views.
+HultUI.Charts               Optional. Bar, line, scatter, histogram, flame graph and sparkline charts.
+HultUI.Diagrams             Optional. Nodes and routed edges on a surface to pan, zoom and drill into.
 ```
 
-The last three are satellites an app references directly; nothing in the framework depends on
+The optional ones are satellites an app references directly; nothing in the framework depends on
 them, so an app pays only for the ones it references.
 
 ### Dependency Graph
@@ -180,16 +182,22 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [Reactivity Guide](docs/REACTIVITY.md) -- signals, computed values, effects, and components
 - [Animations](docs/ANIMATIONS.md) -- tweens, easing, chaining, and cancellation
 - [Drag and Drop](docs/DRAG-AND-DROP.md) -- internal element drag and OS file/text drops
+- [Saving a PDF](docs/PDF.md) -- a window, an element or a page made for paper, as one page of PDF
 - [Custom Window Chrome](docs/CUSTOM-CHROME.md) -- borderless windows with custom title bars
 - [Multi-Window](docs/MULTI-WINDOW.md) -- multiple windows with shared state
 - [Icons](docs/ICONS.md) -- SVG icon rendering, the bundled Phosphor set, and file-type glyphs
 - [DevTools](docs/DEVTOOLS.md) -- element inspector (Ctrl+Shift+I) and performance HUD (F12)
+- [Hot Reload](docs/HOT-RELOAD.md) -- see a change in the running app with `dotnet watch`, and what needs a restart
+- [Errors](docs/ERRORS.md) -- going on after your code throws, what is left when you do, and a fallback for a part that fails
 - [Threading Model](docs/THREADING.md) -- what the UI thread owns, and how to get back onto it
+- [Accessibility](docs/ACCESSIBILITY.md) -- what an app has to do for WCAG 2.2 AA, and how to check it
 - [Headless Testing](docs/HEADLESS.md) -- drive an app with a virtual clock and assert on what it rendered
 - [NativeAOT](docs/NATIVE-AOT.md) -- publishing a self-contained native executable
 - [Packaging](docs/PACKAGING.md) -- what ships, and the gates before anything is published
 - [Continuous Integration](docs/CI.md) -- the workflows, the GitHub-hosted runners they use, and the rules for a public repository
 - [Design Decisions](docs/DECISIONS.md) -- architectural rationale
+- [Changelog](CHANGELOG.md) -- what changed in each version, and what an app has to do about it
+- [Release notes by month](docs/release-notes/README.md) -- what was built, why, and what it took
 
 ### Building the docs site
 
@@ -221,6 +229,12 @@ these carry a whole product's worth of them.
   with the framework's video player behind Play ([tests](tests/Aperture.Tests/))
 - [`Reel`](apps/Reel/) -- local video player: a file, its folder as the running order, and
   where you stopped; the same video overlay as Aperture ([tests](tests/Reel.Tests/))
+- [`Tempo`](apps/Tempo/) -- benchmark results: BenchmarkDotNet reports and perf-suite
+  captures as bar charts, two runs compared, marking only real changes, and profiles as hot
+  paths and flame graphs ([tests](tests/Tempo.Tests/))
+- [`Lattice`](apps/Lattice/) -- architecture diagrams of .NET solutions from their built
+  assemblies: namespaces as frames, drill-down with a zoom, saved views
+  ([tests](tests/Lattice.Tests/))
 
 ## Samples
 
@@ -240,12 +254,24 @@ these carry a whole product's worth of them.
 - [`HultUI.Samples.RichTextTable`](samples/HultUI.Samples.RichTextTable/) -- a rich text editor holding a 300-row, 10-column table, with the DevTools HUD on continuous redraw: scroll and read the FPS at each depth
 - [`HultUI.Samples.VideoPlayer`](samples/HultUI.Samples.VideoPlayer/) -- open a video file (dialog, drop, or argument) and play it through libmpv, with the overlay that appears on pointer movement and fades
 - [`HultUI.Samples.ProceduralVideo`](samples/HultUI.Samples.ProceduralVideo/) -- video from an algorithm: plasma, a Julia set, Life, computed per frame from the playhead's time, no decoder; a slider sets the delivery pace from 1 to 250 fps
+- [`HultUI.Samples.Godot`](samples/HultUI.Samples.Godot/) -- a small Godot game with its HUD, pause menu and name entry in HultUI, by mouse, keyboard or gamepad; opened in Godot, not by `dotnet run` ([docs/GODOT.md](docs/GODOT.md))
 
 ## Requirements
 
 - .NET 11.0+
 - OpenGL 3.3+ capable GPU
-- Linux (X11 or Wayland), Windows, or macOS
+- Windows, Linux (X11 or Wayland), or Android 10 and later ([ANDROID.md](docs/ANDROID.md))
+
+Not supported:
+
+- **macOS:** the libraries compile there, but no window has been tested on a Mac, and there is no
+  accessibility, notification or credential support for it.
+- **iOS:** put off for now, because there are no Apple devices here to build and test on
+  ([the plan](docs/plans/20-mobile-support.md)).
+- **The browser (WebAssembly):** not planned. HultUI is for native windows.
+- **Vertical text:** lines run horizontally only, so Japanese or Chinese cannot be set from top to bottom.
+- **Global hotkeys:** no keys that work while another program has the keyboard. An app for Windows
+  only can register them with Windows ([how](docs/MULTI-WINDOW.md#global-hotkeys)).
 
 ## Security
 

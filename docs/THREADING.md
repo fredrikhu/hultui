@@ -58,7 +58,8 @@ half the display's interval on the platform's clock (8.3 ms at 60 Hz, 4.2 ms at 
 What is left waits for the next pass, which comes right after the frame: at once when
 nothing needs drawing, after what is left of the interval when something does (a post
 from another thread ends that wait early; one from the UI thread does not). An action
-that throws ends the pass there, and what was posted after it runs in the next one.
+that throws ends the pass there, and what was posted after it runs in the next one, unless the
+application handles the exception ([ERRORS.md](ERRORS.md)): then the rest runs on in order.
 Until plan 17's round 15 a pass ran everything, posts made while it ran included, so a
 worker that posted faster than the UI thread ran its work held the thread there: no
 input was handled and no frame drawn until the stream stopped (a framework user's list,
@@ -154,6 +155,10 @@ while a window is minimized runs after the restore, not on the next pass, and
 nothing that must keep going while minimized should be driven by frames. A
 forced frame, `RunFrame(forceRender: true)`, still draws. The minimized state is
 SDL's, which the real-window test checks on Windows only.
+
+**A hidden window is treated the same** ([`Window.Hide`](MULTI-WINDOW.md#hiding-a-window)):
+`Show` brings the frame that draws what changed, and reveals the window after it. A
+forced frame draws and does not reveal it.
 
 A video in a minimized window keeps playing, because the window still serves its GPU
 image sources without drawing them (`IGpuImageSource.ServiceUndrawn`): on each pass

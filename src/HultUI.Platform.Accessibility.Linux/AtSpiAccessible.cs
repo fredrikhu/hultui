@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 
 namespace HultUI.Platform.Accessibility.Linux;
 
@@ -31,7 +32,21 @@ internal sealed class AtSpiAccessible
 {
     public required ElementId ElementId { get; init; }
     public required string Path { get; init; }
-    public required bool IsRoot { get; init; }
+    /// <summary>The application: no node's, and the parent of its window.</summary>
+    public bool IsRoot { get; init; }
+
+    /// <summary>The window: the object of the node at the root of the tree.</summary>
+    public bool IsWindow { get; init; }
+
+    /// <summary>For the window: whether it is the foreground one. Orca looks for the window that is
+    /// among each application's children at every key, and with none it forgets what has the focus, and
+    /// is silent about what changes in it.</summary>
+    public bool Active
+    {
+        get => Volatile.Read(ref _active);
+        set => Volatile.Write(ref _active, value);
+    }
+    private bool _active;
 
     public uint Role
     {
@@ -55,12 +70,12 @@ internal sealed class AtSpiAccessible
     }
     private string _name = "";
 
-    /// <summary>For an item of a list served on demand, which has no node: the list's items, which
-    /// it reads its name, states and box from when asked (<see cref="AtSpiServedItems"/>); null for
-    /// every other object.</summary>
-    public AtSpiServedItems? ItemOf { get; init; }
+    /// <summary>For an item of a list served on demand (<see cref="AtSpiServedItems"/>) or a cell of a
+    /// table's row (<see cref="AtSpiTableCells"/>), which has no node: what it reads its name, states and
+    /// box from when asked; null for every other object.</summary>
+    public AtSpiOnDemand? ItemOf { get; init; }
 
-    /// <summary>The item's index in its list, with <see cref="ItemOf"/>.</summary>
+    /// <summary>The item's index in its list, or the cell's row, with <see cref="ItemOf"/>.</summary>
     public int ItemIndex { get; init; }
 
     /// <summary>For a list whose items are served on demand: its items, which its children are (it
@@ -265,18 +280,34 @@ internal sealed class AtSpiAccessible
     }
     private byte _action;
 
-    /// <summary>How many children: a list served on demand's items, however many, or the children
-    /// the snapshot has.</summary>
-    public int ChildCount => Served is { } served ? served.Count : ChildPaths.Count;
+    /// <summary>For a table's row that has no nodes for its cells: the table's columns, one child each,
+    /// made when a client asks (<see cref="AtSpiTableCells"/>); null for every other object.</summary>
+    internal AccessibleColumns? Cells =>
+        ItemOf is { } items ? (items as AtSpiServedItems)?.List.Node?.Columns
+        : Node is { Role: AccessibilityRole.Row, Children.Count: 0, Parent.Columns: { } columns } ? columns : null;
+
+    /// <summary>How many children: a list served on demand's items, however many, a table's row's cells,
+    /// or the children the snapshot has.</summary>
+    public int ChildCount => Served is { } served ? served.Count : Cells is { } cells ? cells.Count : ChildPaths.Count;
 
     /// <summary>The path of child <paramref name="index"/>, or null past the end: an item of a list
     /// served on demand is made when it is first asked for (<see cref="AtSpiServedItems.Item"/>).</summary>
     public string? ChildPathAt(int index) =>
         Served is { } served ? served.Item(index)?.Path
+        : Cells is { } cells ? (uint)index < (uint)cells.Count ? AtSpiTableCells.PathFor(Path, cells.KeyOf(index)) : null
         : (uint)index < (uint)ChildPaths.Count ? ChildPaths[index] : null;
     public bool HasAction => Action is not null;
 
-    /// <summary>The AT-SPI action name reported via the Action interface.</summary>
+    /// <summary>The action's name in the app's language, as a screen reader says it.</summary>
+    public string LocalizedActionName => Action switch
+    {
+        AtSpiActionKind.Click => HultUIStrings.Current.ActionClick,
+        AtSpiActionKind.Toggle => HultUIStrings.Current.ActionToggle,
+        AtSpiActionKind.Select => HultUIStrings.Current.ActionSelect,
+        _ => "",
+    };
+
+    /// <summary>The AT-SPI action name reported via the Action interface, the same in every language.</summary>
     public string ActionName => Action switch
     {
         AtSpiActionKind.Click => "click",
@@ -293,9 +324,9 @@ internal sealed class AtSpiAccessible
             var list = new List<string>(5)
             {
                 AtSpiConstants.AccessibleInterface,
-                AtSpiConstants.ComponentInterface,
+                // An application has no box.
+                IsRoot ? AtSpiConstants.ApplicationInterface : AtSpiConstants.ComponentInterface,
             };
-            if (IsRoot) list.Add(AtSpiConstants.ApplicationInterface);
             if (HasAction) list.Add(AtSpiConstants.ActionInterface);
             // Not Value for a string value: AT-SPI's Value is a number (a slider's), and it was
             // advertised here with no handler behind it, so a client asking got UnknownMethod.
@@ -303,15 +334,17 @@ internal sealed class AtSpiAccessible
             // A number in a range, as Chromium and GTK advertise it for a slider, a progress bar and
             // a spin button.
             if (Range is not null) list.Add(AtSpiConstants.ValueInterface);
+            if (AtSpiTable.IsTable(this)) list.Add(AtSpiConstants.TableInterface);
+            if (ItemOf is AtSpiTableCells || Node is { Column: >= 0 }) list.Add(AtSpiConstants.TableCellInterface);
             return [.. list];
         }
     }
 
-    /// <summary>Builds the object path for a node from its element id (root is well-known).</summary>
-    public static string PathFor(AccessibilityNode node, bool isRoot) =>
-        isRoot ? AtSpiConstants.RootPath : PathFor(node.ElementId);
+    /// <summary>Builds the object path for a node from its element id (the window's is well-known).</summary>
+    public static string PathFor(AccessibilityNode node, bool isWindow) =>
+        isWindow ? AtSpiConstants.WindowPath : PathFor(node.ElementId);
 
-    /// <summary>The object path of an element that is not the root: the id written straight into
+    /// <summary>The object path of an element that is not the window: the id written straight into
     /// the path's one string. Adding the id to the prefix made the id's own string first, then
     /// the path, and the snapshot makes a path for every node on every rebuild. (Not an
     /// interpolated string: until the JIT optimizes it, its generic append boxes the id.)</summary>
@@ -333,8 +366,8 @@ internal sealed class AtSpiAccessible
         ?? "HultUI";
 
     public static AtSpiAccessible From(
-        AccessibilityNode node, bool isRoot, string parentPath, int indexInParent, float scale)
-        => From(node, PathFor(node, isRoot), isRoot, parentPath, indexInParent, scale, ChildPathsOf(node));
+        AccessibilityNode node, bool isWindow, string parentPath, int indexInParent, float scale)
+        => From(node, PathFor(node, isWindow), isWindow, parentPath, indexInParent, scale, ChildPathsOf(node));
 
     /// <summary>Whether the object keeps the node's value: a node that offers no text, or a one-line
     /// field's, which is short and told as its value too; not a document's, read when asked.</summary>
@@ -358,20 +391,20 @@ internal sealed class AtSpiAccessible
     /// a child under its parent and publishes the child at the same string.
     /// </summary>
     public static AtSpiAccessible From(
-        AccessibilityNode node, string path, bool isRoot, string parentPath, int indexInParent, float scale,
+        AccessibilityNode node, string path, bool isWindow, string parentPath, int indexInParent, float scale,
         string[] childPaths)
     {
-        uint role = isRoot ? AtSpiConstants.RoleApplication : RoleOf(node);
+        uint role = isWindow ? AtSpiConstants.RoleFrame : RoleOf(node);
 
         return new AtSpiAccessible
         {
             ElementId = node.ElementId,
             Path = path,
-            IsRoot = isRoot,
+            IsWindow = isWindow,
             Role = role,
-            // The root is the application, named as one; the window's content is its children.
-            Name = isRoot ? ApplicationName : node.Name ?? "",
-            Description = node.Description ?? "",
+            // The window has its title for a name, which the bridge gives it.
+            Name = isWindow ? "" : node.Name ?? "",
+            Description = node.ErrorAndDescription ?? "",
             // A node that offers text is read through its source when asked: its text and value
             // are made only then (a long document's are 1.5 MB), and its changes are text changes.
             // A one-line field keeps its value, which is short and told as its value too
@@ -385,13 +418,11 @@ internal sealed class AtSpiAccessible
             Focused = node.IsFocused,
             Enabled = node.IsEnabled,
             Selectable = SelectableOf(node),
-            // From the node's selected state, which a checked radio and a selected tab carry. It
-            // was read from IsToggled, which neither ever had: no radio or tab read as selected.
             Selected = SelectedOf(node),
-            Toggled = node.IsToggled,
+            Toggled = ToggledOf(node),
             Expanded = node.Expanded,
             Range = node.Range,
-            Text = node.TextSource is null ? node.Text : null,
+            Text = TextOf(node, null),
             TextSource = node.TextSource,
             Scale = scale,
             ParentPath = parentPath,
@@ -411,11 +442,11 @@ internal sealed class AtSpiAccessible
     public void Refresh(AccessibilityNode node, string parentPath, int indexInParent, float scale)
     {
         if (!ReferenceEquals(_node, node)) Node = node;
-        uint role = IsRoot ? AtSpiConstants.RoleApplication : RoleOf(node);
+        uint role = IsWindow ? AtSpiConstants.RoleFrame : RoleOf(node);
         if (_role != role) Role = role;
-        string name = IsRoot ? ApplicationName : node.Name ?? "";
+        string name = IsWindow ? _name : node.Name ?? "";
         if (!string.Equals(_name, name)) Name = name;
-        string description = node.Description ?? "";
+        string description = node.ErrorAndDescription ?? "";
         if (!string.Equals(_description, description)) Description = description;
         var textSource = node.TextSource;
         // The value before the range: the range's setter keeps the value it finds.
@@ -431,9 +462,10 @@ internal sealed class AtSpiAccessible
         if (_selectable != selectable) Selectable = selectable;
         bool selected = SelectedOf(node);
         if (_selected != selected) Selected = selected;
-        if (FromTriState(_toggled) != node.IsToggled) Toggled = node.IsToggled;
+        bool? toggled = ToggledOf(node);
+        if (FromTriState(_toggled) != toggled) Toggled = toggled;
         if (FromTriState(_expanded) != node.Expanded) Expanded = node.Expanded;
-        var text = textSource is null ? node.Text : null;
+        var text = TextOf(node, _text);
         if (!ReferenceEquals(_text, text)) Text = text;
         if (!ReferenceEquals(_textSource, textSource)) TextSource = textSource;
         if (_scale != scale) Scale = scale;
@@ -443,27 +475,83 @@ internal sealed class AtSpiAccessible
         if (Action != action) Action = action;
     }
 
-    /// <summary>One of a set a reader can select in: a node with a selected state, a radio, a tab,
-    /// an item.</summary>
+    /// <summary>One of a set a reader can select in: a node with a selected state, a tab, an item. Not a
+    /// radio button, which is checked (<see cref="ToggledOf"/>).</summary>
     private static bool SelectableOf(AccessibilityNode node) =>
-        node.Role != AccessibilityRole.MenuItem && (node.IsSelected is not null || node.Role is AccessibilityRole.RadioButton
-            or AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.TreeItem);
+        node.Role is not (AccessibilityRole.MenuItem or AccessibilityRole.RadioButton)
+        && (node.IsSelected is not null || node.Role is AccessibilityRole.Tab or AccessibilityRole.ListItem
+            or AccessibilityRole.Row or AccessibilityRole.TreeItem);
 
     /// <summary>Selected, from the node's state: not a menu's entry, which is no choice of a set to a
     /// reader (as a Win32 or a WinUI menu's is not): the entry the keyboard is on has the focus.</summary>
-    internal static bool SelectedOf(AccessibilityNode node) => node.IsSelected == true && node.Role != AccessibilityRole.MenuItem;
+    internal static bool SelectedOf(AccessibilityNode node) =>
+        node.IsSelected == true && node.Role is not (AccessibilityRole.MenuItem or AccessibilityRole.RadioButton);
 
-    /// <summary>The role a reader is told, for anything but the root. A password is a role of
+    /// <summary>Checked or not: a radio button's selected state is this on AT-SPI, as GTK and browsers give
+    /// it. Orca reads a radio button by it, and said "not selected" of the one that was.</summary>
+    internal static bool? ToggledOf(AccessibilityNode node) =>
+        node.Role == AccessibilityRole.RadioButton ? node.IsSelected == true : node.IsToggled;
+
+    /// <summary>
+    /// Whether what the node is set to is its text here: a field or a combo box that offers no text (a time
+    /// field's parts, a dropdown's choice). AT-SPI's Value is a number, so a reader has no other place to
+    /// read it, and Orca said "entry" of a time field and not the time.
+    /// </summary>
+    internal static bool ValueIsText(AccessibilityNode node) =>
+        node.Role is AccessibilityRole.TextInput or AccessibilityRole.ComboBox
+        && node is { TextSource: null, Text: null, Range: null, Value: not null };
+
+    /// <summary>The object's text: the node's, or its value (<see cref="ValueIsText"/>), for which
+    /// <paramref name="now"/> is kept while it says the same.</summary>
+    internal static AccessibleText? TextOf(AccessibilityNode node, AccessibleText? now) =>
+        ValueIsText(node) ? now?.Text == node.Value ? now : new AccessibleText(node.Value!)
+        : node.TextSource is null ? node.Text : null;
+
+    /// <summary>The <c>valuetext</c> attribute: a combo box's choice; null for anything else, or none.</summary>
+    public static string? ValueTextOf(AccessibilityNode node) =>
+        node is { Role: AccessibilityRole.ComboBox, Value: { Length: > 0 } value } ? value : null;
+
+    /// <summary>The role a reader is told, for anything but the window. A password is a role of
     /// its own on AT-SPI, where UIA has a flag on an edit control.</summary>
     public static uint RoleOf(AccessibilityNode node) =>
         node.IsPassword ? AtSpiConstants.RolePasswordText : AtSpiConstants.MapRole(node.Role);
+
+    /// <summary>What the node is related to: its label, or the field it labels, each the other's; null for
+    /// neither. What is wrong with a field is in its description: <c>error-message</c> wants an object to
+    /// point at, and the message need not be one.</summary>
+    public static (uint Type, ElementId Target)? RelationOf(AccessibilityNode node) =>
+        node.LabelledBy is { } label ? (AtSpiConstants.RelationLabelledBy, label)
+        : node.LabelFor is { } field ? (AtSpiConstants.RelationLabelFor, field) : null;
+
+    /// <summary>The language the object, or one above it, was given (<see cref="AccessibilityNode.Language"/>).</summary>
+    public string? Language => ItemOf is { } items ? items.Language : Node?.Language;
+
+    /// <summary>
+    /// The locale of an object with words in <paramref name="language"/>, or else in the app's: "sv_SE.UTF-8",
+    /// as ATK's objects have it from the C library. Empty where neither is known, and Orca keeps its
+    /// voice. It takes the language and the region of it, so a script in the tag is left out.
+    /// </summary>
+    public static string LocaleOf(string? language)
+    {
+        if ((language ?? Strings.Language) is not { } tag) return "";
+        string[] parts = tag.Split('-');
+        string? region = null;
+        for (int i = 1; i < parts.Length && region is null && parts[i].Length > 1; i++)
+            if (parts[i].Length == 2 || parts[i].Length == 3 && char.IsAsciiDigit(parts[i][0])) region = parts[i].ToUpperInvariant();
+        return parts[0].ToLowerInvariant() + (region is null ? "" : "_" + region) + ".UTF-8";
+    }
+
+    /// <summary>The <c>level</c> attribute: a heading's level; null for a node that is none.</summary>
+    public static string? LevelOf(AccessibilityNode node) =>
+        node.HeadingLevel is > 0 and var level ? level.ToString(CultureInfo.InvariantCulture) : null;
 
     private static AtSpiActionKind? ActionFor(AccessibilityRole role) => role switch
     {
         AccessibilityRole.Button or AccessibilityRole.Link or AccessibilityRole.ColumnHeader => AtSpiActionKind.Click,
         AccessibilityRole.Checkbox or AccessibilityRole.Switch => AtSpiActionKind.Toggle,
         AccessibilityRole.RadioButton => AtSpiActionKind.Select,
-        AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.TreeItem or AccessibilityRole.MenuItem => AtSpiActionKind.Click,
+        AccessibilityRole.Tab or AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.TreeItem
+            or AccessibilityRole.MenuItem => AtSpiActionKind.Click,
         _ => null,
     };
 }

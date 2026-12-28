@@ -63,7 +63,7 @@ internal sealed class UiaTextProvider(WindowsAccessibilityBridge bridge, Element
 
     public int GetSupportedTextSelection(out int pRetVal)
     {
-        // A selection is reported (and the caret as an empty one); a reader cannot set one yet.
+        // A selection is reported, and the caret as an empty one; a reader sets one in a field (Select).
         pRetVal = UiaInterop.SupportedTextSelection_Single;
         return 0;
     }
@@ -91,9 +91,10 @@ internal sealed class UiaTextProvider(WindowsAccessibilityBridge bridge, Element
 /// </summary>
 /// <remarks>
 /// Units: a character steps over a surrogate pair whole; a word is a run with the blanks after
-/// it (<see cref="AccessibleText.WordRange"/>); a line is a line with its line break. Units the
-/// text has no notion of take the next larger one, as UIA asks: format is word, paragraph is
-/// line, page is the document.
+/// it (<see cref="AccessibleText.WordRange"/>); a line is a line with its line break. A format is a
+/// run of text that looks alike, in a text that has formats (<see cref="AccessibleText.Formats"/>).
+/// Units the text has no notion of take the next larger one, as UIA asks: format is word elsewhere,
+/// page is the document.
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed class UiaTextRange : INativeTextRange, IElementBound
@@ -163,14 +164,18 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     public int ExpandToEnclosingUnit(int unit)
     {
         var text = Current(out int start, out _);
-        (_start, _end) = Enclosing(text, Normalize(unit), start);
+        (_start, _end) = Enclosing(text, Normalize(text, unit), start);
         return 0;
     }
 
     public int FindAttribute(int attributeId, UiaVariant value, int backward, out IntPtr pRetVal)
     {
-        // The text carries no attributes worth finding a run of.
+        // The formats a rich text has: its next heading of a level, its next bold text.
         pRetVal = IntPtr.Zero;
+        var text = Current(out int start, out int end);
+        if (text.Formats is not { } formats || value.AsObject() is not { } wanted) return 0;
+        if (UiaTextFormat.Find(formats, start, end, attributeId, wanted, backward != 0) is { } f)
+            pRetVal = Create(_bridge, _elementId, f.Start, f.End);
         return 0;
     }
 
@@ -194,10 +199,29 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
             pRetVal = UiaVariant.FromBool(TextOf(_bridge, _elementId).IsReadOnly);
             return 0;
         }
-        // Any other attribute: UIA's reserved "not supported" object, a reference handed over.
-        UiaInterop.UiaGetReservedNotSupportedValue(out var notSupported);
-        if (notSupported != IntPtr.Zero) Marshal.AddRef(notSupported);
-        pRetVal = UiaVariant.FromUnknown(notSupported);
+        // What a field holds the user may have written: in the app's language is more than is known.
+        if (attributeId == UiaInterop.UIA_CultureAttributeId && UiaInterop.LocaleOf(_bridge.LanguageOf(_elementId)) is { } locale)
+        {
+            pRetVal = UiaVariant.FromInt(locale);
+            return 0;
+        }
+        IntPtr reserved;
+        if (Current(out int start, out int end).Formats is { } formats)
+        {
+            var (value, mixed) = UiaTextFormat.ValueOver(formats, start, end, attributeId);
+            if (value is not null)
+            {
+                pRetVal = UiaVariant.FromObject(value);
+                return 0;
+            }
+            // Text of several formats: UIA's reserved "mixed" object, a reference handed over.
+            if (mixed) UiaInterop.UiaGetReservedMixedAttributeValue(out reserved);
+            else UiaInterop.UiaGetReservedNotSupportedValue(out reserved);
+        }
+        // Any other attribute, and all of a text that has no formats: its "not supported" one.
+        else UiaInterop.UiaGetReservedNotSupportedValue(out reserved);
+        if (reserved != IntPtr.Zero) Marshal.AddRef(reserved);
+        pRetVal = UiaVariant.FromUnknown(reserved);
         return 0;
     }
 
@@ -238,7 +262,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         pRetVal = 0;
         if (count == 0) return 0;
         var text = Current(out int start, out int end);
-        unit = Normalize(unit);
+        unit = Normalize(text, unit);
         bool degenerate = start == end;
         int p = start, moved = 0;
         for (int i = 0; i < Math.Abs(count); i++)
@@ -259,7 +283,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     public int MoveEndpointByUnit(int endpoint, int unit, int count, out int pRetVal)
     {
         var text = Current(out int start, out int end);
-        unit = Normalize(unit);
+        unit = Normalize(text, unit);
         int p = endpoint == UiaInterop.TextPatternRangeEndpoint_Start ? start : end, moved = 0;
         for (int i = 0; i < Math.Abs(count); i++)
         {
@@ -295,8 +319,18 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         }
     }
 
-    // Readers read the text; selecting it from a reader is not offered yet.
-    public int Select() => UiaInterop.UIA_E_INVALIDOPERATION;
+    /// <summary>Selects the range in a field, or places the caret at an empty one. Narrator's heading key
+    /// needs it: it goes to a heading in an editor's text by placing the caret there, and where that was
+    /// refused it said nothing and never got past the editor (plan 24, 7.3).</summary>
+    public int Select()
+    {
+        if (!_bridge.OffersTextSelection(_elementId)) return UiaInterop.UIA_E_INVALIDOPERATION;
+        _ = Current(out int start, out int end);
+        _bridge.SetSelection(_elementId, start, end);
+        return 0;
+    }
+
+    // One selection at a time.
     public int AddToSelection() => UiaInterop.UIA_E_INVALIDOPERATION;
     public int RemoveFromSelection() => UiaInterop.UIA_E_INVALIDOPERATION;
 
@@ -311,9 +345,9 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     // ──── Units ────
 
     /// <summary>A unit the text has no notion of becomes the next larger one.</summary>
-    private static int Normalize(int unit) => unit switch
+    private static int Normalize(AccessibleText text, int unit) => unit switch
     {
-        UiaInterop.TextUnit_Format => UiaInterop.TextUnit_Word,
+        UiaInterop.TextUnit_Format when text.Formats is null => UiaInterop.TextUnit_Word,
         UiaInterop.TextUnit_Page => UiaInterop.TextUnit_Document,
         < UiaInterop.TextUnit_Character or > UiaInterop.TextUnit_Document => UiaInterop.TextUnit_Document,
         _ => unit,
@@ -322,6 +356,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     internal static int Next(AccessibleText text, int unit, int p) => unit switch
     {
         UiaInterop.TextUnit_Character => text.NextCharacter(p),
+        UiaInterop.TextUnit_Format => text.Formats!.RunAt(p).End,
         UiaInterop.TextUnit_Word => text.NextWordStart(p),
         UiaInterop.TextUnit_Line => text.LineRange(text.LineAt(p)).End,
         UiaInterop.TextUnit_Paragraph => text.ParagraphRange(p).End,
@@ -333,6 +368,9 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         switch (unit)
         {
             case UiaInterop.TextUnit_Character: return text.PreviousCharacter(p);
+            case UiaInterop.TextUnit_Format:
+                int part = text.Formats!.RunAt(p).Start;
+                return p == part && part > 0 ? text.Formats.RunAt(part - 1).Start : part;
             case UiaInterop.TextUnit_Word: return text.PreviousWordStart(p);
             case UiaInterop.TextUnit_Line:
                 int line = text.LineAt(p);
@@ -344,9 +382,17 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         }
     }
 
+    /// <remarks>
+    /// At the end of the text there is no character to enclose: the Character unit there is empty, as a
+    /// WPF TextBox's is (the native edit that offers a text pattern), and NVDA reads it as "blank", as it
+    /// reads every native edit's end (plan 24's reference runs, plan 17 round 22 step 24). Round 22's
+    /// step 10 had it the character before the end, as a Win32 EDIT's UI Automation proxy answers, and
+    /// NVDA read that character where a native edit reads blank.
+    /// </remarks>
     internal static (int Start, int End) Enclosing(AccessibleText text, int unit, int p) => unit switch
     {
         UiaInterop.TextUnit_Character => (p, text.NextCharacter(p)),
+        UiaInterop.TextUnit_Format when text.Formats!.RunAt(p) is var part => (part.Start, part.End),
         UiaInterop.TextUnit_Word when p >= text.Length => (text.PreviousWordStart(p), text.Length),
         UiaInterop.TextUnit_Word => text.WordRange(p),
         UiaInterop.TextUnit_Line => text.LineRange(text.LineAt(p)),

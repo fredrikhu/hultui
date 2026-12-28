@@ -28,6 +28,11 @@ public interface IUiaHostBridge
     /// <summary>ScrollItem: scrolls the element (or list item) into view. The default does nothing.</summary>
     void ScrollElementIntoView(ElementId id) { }
 
+    /// <summary>TextRange.Select: selects a field's text from <paramref name="anchor"/> to
+    /// <paramref name="caret"/>, offsets in the text it offers a reader; equal offsets place the caret.
+    /// The default does nothing.</summary>
+    void SetSelection(ElementId id, int anchor, int caret) { }
+
     /// <summary>
     /// Current display scale (OS DPI factor, e.g. 1.5 at 150%). Element bounds
     /// are in density-independent layout units; the bridge multiplies by this to
@@ -35,6 +40,13 @@ public interface IUiaHostBridge
     /// the window moving between monitors of different scaling.
     /// </summary>
     float ContentScale { get; }
+
+    /// <summary>
+    /// The window's title, which the window's root answers as its name
+    /// (<see cref="WindowsAccessibilityBridge.WindowTitle"/>). Read from UI Automation's worker threads: a
+    /// kept string, no message to the window. The default, null, leaves the name to Windows.
+    /// </summary>
+    string? WindowTitle => null;
 
     // Reads from UIA. Should be safe to call from worker threads — hosts
     // either snapshot or marshal internally. The bridge no longer calls them

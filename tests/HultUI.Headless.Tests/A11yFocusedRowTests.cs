@@ -648,6 +648,118 @@ public sealed class A11yFocusedRowTests : IDisposable
         AssertFresh(rig.Session, rig.Bridge.RootNode!);
     }
 
+    // ── A focus move into a row, out of one, or from one to another, is patched in ──
+    // Each built and diffed the whole window's tree with a reader (plan 17, round 22, step 17): a click on a
+    // line of Vesper's reader 22.5 KB against 8.7 without a reader, on a code line of Junction's Commit diff
+    // 452 against 407. The rows the move opens and closes are patched in the applied tree.
+
+    /// <summary>The window's counters of trees built and walked in place, to see a move built neither.</summary>
+    private static (int Trees, int Walks) Counts(HeadlessSession session) =>
+        (session.Window.AccessibilityTreesBuilt, session.Window.Window.AccessibilityLayoutRefreshesInPlace);
+
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_AFocusMoveIntoARow_PatchesItsNodesUnderItsItem_AndBuildsNoTree()
+    {
+        using var session = HeadlessSession.Create(700, 400);
+        using var reader = HeadlessUiaReader.Install(session.Window);
+        var rig = Mount(session);
+        var tree = reader.Tree!;
+        var counts = Counts(session);
+        reader.Clear();
+
+        session.Window.Click(rig.EditorElement);
+        session.PumpFrames(2);
+
+        Assert.Equal(counts, Counts(session));
+        Assert.Same(tree, reader.Tree);
+        // The row's nodes under its item, the editor's focused, and every other item as it was.
+        var list = ListNode(tree, rig);
+        var item = list.Children[CardRow];
+        Assert.Equal(
+            [(AccessibilityRole.Label, "New comment"), (AccessibilityRole.TextInput, "Comment"), (AccessibilityRole.Button, "Post")],
+            item.Children.Select(c => (c.Role, c.Name)));
+        Assert.All(list.Children.Where(c => c != item), other => Assert.Empty(other.Children));
+        var editor = rig.EditorElement.Id;
+        Assert.True(reader.Node(editor)!.IsFocused);
+        // What a reader hears: one focus event, on the editor, named, with the keyboard focus; its item's
+        // place in the list; and UIA's GetFocus answers it.
+        Assert.Equal([editor], reader.FocusEvents());
+        Assert.Equal("Comment", reader.Name(editor));
+        Assert.True(reader.HasKeyboardFocus(editor));
+        Assert.Equal(editor, reader.GetFocus());
+        Assert.Equal((CardRow + 1, 40), reader.Place(VirtualItemId.For(rig.List.Id, CardRow)));
+        // The next full build agrees with the patched tree.
+        AssertFresh(session, tree);
+    }
+
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_AFocusMoveFromRowToRow_PatchesBothRows_AndBuildsNoTree()
+    {
+        using var session = HeadlessSession.Create(700, 400);
+        using var reader = HeadlessUiaReader.Install(session.Window);
+        var rig = Mount(session);
+        session.Window.Click(rig.EditorElement);
+        Settle(session);
+        var tree = reader.Tree!;
+        var counts = Counts(session);
+        var editor = rig.EditorElement.Id;
+        reader.Clear();
+
+        rig.Reply.Current!.Focus();
+        session.PumpFrames(2);
+
+        Assert.Equal(counts, Counts(session));
+        Assert.Same(tree, reader.Tree);
+        // The row left is its item again, its nodes gone from the bridge; the row entered has its nodes.
+        var list = ListNode(tree, rig);
+        Assert.Empty(list.Children[CardRow].Children);
+        Assert.Null(reader.Node(editor));
+        Assert.Contains(editor, reader.Disconnected);
+        Assert.Equal([(AccessibilityRole.Label, "A thread"), (AccessibilityRole.Button, "Reply")],
+            list.Children[ReplyRow].Children.Select(c => (c.Role, c.Name)));
+        var reply = rig.Reply.Current!.Id;
+        Assert.True(reader.Node(reply)!.IsFocused);
+        Assert.Same(list.Children[ReplyRow], reader.Node(reply)!.Parent);
+        Assert.Equal([reply], reader.FocusEvents());
+        Assert.Equal("Reply", reader.Name(reply));
+        Assert.True(reader.HasKeyboardFocus(reply));
+        Assert.Equal(reply, reader.GetFocus());
+        Assert.Equal((ReplyRow + 1, 40), reader.Place(VirtualItemId.For(rig.List.Id, ReplyRow)));
+        Assert.Equal("Item 6", reader.Name(VirtualItemId.For(rig.List.Id, ReplyRow)));
+        AssertFresh(session, tree);
+    }
+
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_AFocusMoveOutOfARow_PatchesItsItemBack_AndBuildsNoTree()
+    {
+        using var session = HeadlessSession.Create(700, 400);
+        using var reader = HeadlessUiaReader.Install(session.Window);
+        var rig = Mount(session);
+        session.Window.Click(rig.EditorElement);
+        Settle(session);
+        var tree = reader.Tree!;
+        var counts = Counts(session);
+        var editor = rig.EditorElement.Id;
+        reader.Clear();
+
+        rig.Above.Focus();
+        session.PumpFrames(2);
+
+        Assert.Equal(counts, Counts(session));
+        Assert.Same(tree, reader.Tree);
+        Assert.All(ListNode(tree, rig).Children, item => Assert.Empty(item.Children));
+        Assert.Null(reader.Node(editor));
+        Assert.Contains(editor, reader.Disconnected);
+        Assert.Equal([rig.Above.Id], reader.FocusEvents());
+        Assert.Equal("Above", reader.Name(rig.Above.Id));
+        Assert.True(reader.HasKeyboardFocus(rig.Above.Id));
+        Assert.Equal(rig.Above.Id, reader.GetFocus());
+        AssertFresh(session, tree);
+    }
+
     [WindowsFact]
     [SupportedOSPlatform("windows")]
     public void UIA_APointOverTheEditor_FindsTheEditor()

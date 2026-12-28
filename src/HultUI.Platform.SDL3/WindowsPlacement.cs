@@ -29,8 +29,11 @@ internal static unsafe class WindowsPlacement
 {
     private const int SW_SHOWMAXIMIZED = 3;
     private const int SW_SHOWNOACTIVATE = 4;
+    private const int SW_SHOWNA = 8;
+    private const int SW_RESTORE = 9;
     private const uint WPF_RESTORETOMAXIMIZED = 0x0002;
     private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOZORDER = 0x0004;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_NOOWNERZORDER = 0x0200;
@@ -54,6 +57,44 @@ internal static unsafe class WindowsPlacement
         }
         bool maximized = zoomed || (wp.flags & WPF_RESTORETOMAXIMIZED) != 0;
         return new(r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top, maximized);
+    }
+
+    /// <summary>Gives the window a client area of this size, in pixels, whatever its frame takes. Twice at
+    /// most: a caption's height changes with Windows' text size, and a window has the new one only once it
+    /// is given a size.</summary>
+    public static void SetClientSize(IntPtr hwnd, int width, int height)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (!GetWindowRect(hwnd, out var outer) || !GetClientRect(hwnd, out var client)) return;
+            int dw = width - client.Right, dh = height - client.Bottom;
+            if (dw == 0 && dh == 0) return;
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, outer.Right - outer.Left + dw, outer.Bottom - outer.Top + dh,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+        }
+    }
+
+    /// <summary>How far the standard frame of a window with this style reaches from each edge of its client
+    /// area at a DPI, in pixels: negative to the left and above. The custom frame has all of it but the part
+    /// above.</summary>
+    public static (int Left, int Top, int Right, int Bottom) StandardFrame(uint style, uint dpi)
+    {
+        var rect = new RECT();
+        return AdjustWindowRectExForDpi(ref rect, style, false, 0, dpi) ? (rect.Left, rect.Top, rect.Right, rect.Bottom) : default;
+    }
+
+    public static uint StyleOf(IntPtr hwnd) => unchecked((uint)GetWindowLongPtrW(hwnd, -16 /* GWL_STYLE */).ToInt64());
+
+    /// <summary>The bounds with a client area of this size and the frame there is at a display scale; the
+    /// top left corner stays.</summary>
+    public static WindowPlacement WithClient(WindowPlacement outer, int width, int height, uint style, bool customFrame, float scale)
+    {
+        var frame = StandardFrame(style, (uint)MathF.Round(96f * scale));
+        return outer with
+        {
+            Width = width + frame.Right - frame.Left,
+            Height = height + frame.Bottom - (customFrame ? 0 : frame.Top),
+        };
     }
 
     /// <summary>The work area of every monitor, in screen coordinates.</summary>
@@ -154,6 +195,8 @@ internal static unsafe class WindowsPlacement
     [DllImport("shcore")]
     private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
+    public static bool IsMinimized(IntPtr hwnd) => IsIconic(hwnd);
+
     public static bool IsMaximizedOrMinimized(IntPtr hwnd) => IsZoomed(hwnd) || IsIconic(hwnd);
 
     // ──── By the visible rectangle (Window.VisiblePlacement) ────
@@ -227,6 +270,36 @@ internal static unsafe class WindowsPlacement
     /// own restore is posted, for the handlers that call it from inside a window message.</summary>
     public static void RestoreNow(IntPtr hwnd) => ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 
+    /// <summary>Takes a minimized window back to what it was before, maximized or not, before this
+    /// returns.</summary>
+    public static void OpenNow(IntPtr hwnd) => ShowWindow(hwnd, SW_RESTORE);
+
+    /// <summary>Shows a hidden window in the state it has, maximized or minimized too, without activating it.</summary>
+    public static void ShowAsItIs(IntPtr hwnd) => ShowWindow(hwnd, SW_SHOWNA);
+
+    /// <summary>The side of an icon in the notification area, in pixels, at the scale of the task bar it is on.</summary>
+    public static int TrayIconSize()
+    {
+        var bar = FindWindowW("Shell_TrayWnd", null);
+        uint dpi = bar == 0 ? 96 : GetDpiForWindow(bar);
+        return GetSystemMetricsForDpi(SM_CXSMICON, dpi == 0 ? 96 : dpi) is > 0 and var size ? size : 16;
+    }
+
+    private const int SM_CXSMICON = 49;
+
+    [DllImport("user32", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindowW(string className, string? windowName);
+
+    /// <summary>Maximizes the window, and shows it, before this returns.</summary>
+    public static void MaximizeNow(IntPtr hwnd) => ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+
+    /// <summary>Keeps DWM from drawing the window, shown or not, until <see cref="Uncloak"/>.</summary>
+    public static void Cloak(IntPtr hwnd)
+    {
+        int cloak = 1;
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref cloak, sizeof(int));
+    }
+
     /// <summary>
     /// Moves and sizes a window that is neither maximized nor minimized to the bounds' outer
     /// rectangle, without activating it or changing its z-order.
@@ -263,8 +336,7 @@ internal static unsafe class WindowsPlacement
     /// </remarks>
     public static void ShowMaximizedCloaked(IntPtr hwnd)
     {
-        int cloak = 1;
-        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref cloak, sizeof(int));
+        Cloak(hwnd);
         ShowWindow(hwnd, SW_SHOWMAXIMIZED);
         if (!IsZoomed(hwnd)) ShowWindow(hwnd, SW_SHOWMAXIMIZED);
     }
@@ -312,6 +384,12 @@ internal static unsafe class WindowsPlacement
 
     [DllImport("user32")]
     private static extern uint GetDpiForWindow(IntPtr hWnd);
+
+    [DllImport("user32")]
+    private static extern bool AdjustWindowRectExForDpi(ref RECT rect, uint style, bool menu, uint exStyle, uint dpi);
+
+    [DllImport("user32", EntryPoint = "GetWindowLongPtrW")]
+    private static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
 
     [DllImport("user32")]
     private static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint dwFlags);

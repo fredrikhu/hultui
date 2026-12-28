@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Platform.Accessibility.Android;
@@ -341,7 +342,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 // the focus.
                 if (id == Volatile.Read(ref _accessibilityFocused) && node.Expanded is { } open
                     && node.Role != AccessibilityRole.ComboBox)
-                    Announce(node, open ? "Expanded" : "Collapsed", AnnouncementPoliteness.Polite);
+                    Announce(node, open ? HultUIStrings.Current.StateExpanded : HultUIStrings.Current.StateCollapsed, AnnouncementPoliteness.Polite);
                 break;
             case AccessibilityProperties.IsSelected:
                 if (node.Role == AccessibilityRole.RadioButton)
@@ -349,16 +350,19 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                     Content(id, AndroidContentChange.StateDescription | AndroidContentChange.Checked);
                     ClickedIfFocused(id);
                 }
-                else if (node.IsSelected == true)
-                {
+                // Of the selection event TalkBack says the node's name. That is right for one it is not on: a search
+                // field keeps the focus while its arrow keys choose in a list. Not for a row a sort moved,
+                // which was chosen before.
+                else if (node.IsSelected == true && id != Volatile.Read(ref _accessibilityFocused) && !Renamed(id, node))
                     _events.Add(new AndroidEvent(AndroidEventType.ViewSelected, id));
-                    // The node TalkBack is on was picked: said. Of the selection event TalkBack says
-                    // the name alone, which it had just said: a double tap on a Fluent accent swatch
-                    // gave "Blue" and no "Selected" (a Galaxy S25). Not a menu's cursor.
-                    if (id == Volatile.Read(ref _accessibilityFocused) && node.Role != AccessibilityRole.MenuItem)
-                        Announce(node, "Selected", AnnouncementPoliteness.Polite);
+                else
+                {
+                    Content(id, AndroidContentChange.Undefined);
+                    // The node TalkBack is on was picked: that is said, and not its name, which TalkBack had
+                    // just said and "Selected" then waited for. Not a menu's cursor.
+                    if (node.IsSelected == true && id == Volatile.Read(ref _accessibilityFocused) && node.Role != AccessibilityRole.MenuItem)
+                        Announce(node, HultUIStrings.Current.StateSelected, AnnouncementPoliteness.Polite);
                 }
-                else Content(id, AndroidContentChange.Undefined);
                 break;
             case AccessibilityProperties.IsEnabled:
                 Content(id, AndroidContentChange.Enabled);
@@ -386,16 +390,36 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 Content(id, AndroidContentChange.Subtree);
                 break;
             case AccessibilityProperties.ItemSelection:
+                Content(id, AndroidContentChange.Subtree);
+                ServedItemChosen(node, change.Previous);
+                break;
             case AccessibilityProperties.NativeContent:
+            case AccessibilityProperties.Columns:
                 Content(id, AndroidContentChange.Subtree);
                 break;
+            case AccessibilityProperties.IsRequired:
+                Content(id, AndroidContentChange.StateDescription);
+                break;
+            case AccessibilityProperties.Error:
+                Content(id, AndroidContentChange.Error);
+                break;
+            // Not the label (AccessibilityProperties.Label): its words are the field's name, which goes as
+            // its hint. Linked as well (setLabeledBy), TalkBack says them twice: "…, for Email address".
             case AccessibilityProperties.Role:
+            case AccessibilityProperties.HeadingLevel:
+            case AccessibilityProperties.Language:
             case AccessibilityProperties.IsPassword:
             case AccessibilityProperties.Description:
                 Content(id, AndroidContentChange.Undefined);
                 break;
         }
     }
+
+    /// <summary>Whether this call's changes gave the node another name, told before its selection: an item keeps its
+    /// id by its place, so it is another item now, which moved there.</summary>
+    private bool Renamed(int id, AccessibilityNode node) =>
+        NameChange(node) is var words && words != AndroidContentChange.Undefined
+        && _contentChanges.TryGetValue(id, out var told) && (told & words) == words;
 
     /// <summary>Which of the node's words a change of its name or value changes (<see cref="AndroidNodeMapper"/>'s
     /// split): an image's content description, a dialog's pane title, a container's title, else its text.</summary>
@@ -404,7 +428,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         AccessibilityRole.Image or AccessibilityRole.Slider or AccessibilityRole.ProgressBar
             or AccessibilityRole.SpinButton => AndroidContentChange.ContentDescription | AndroidContentChange.StateDescription,
         AccessibilityRole.Dialog => AndroidContentChange.PaneTitle,
-        AccessibilityRole.List or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
+        AccessibilityRole.List or AccessibilityRole.Table or AccessibilityRole.Tree or AccessibilityRole.Menu or AccessibilityRole.MenuBar
             or AccessibilityRole.TabList or AccessibilityRole.TabPanel or AccessibilityRole.Group
             or AccessibilityRole.ScrollView or AccessibilityRole.Document or AccessibilityRole.Application => AndroidContentChange.Undefined,
         _ => AndroidContentChange.Text,
@@ -476,6 +500,19 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             Content(AndroidIds.Host, AndroidContentChange.Subtree);
         else
             Content(focused, AndroidContentChange.Undefined);
+    }
+
+    /// <summary>
+    /// The item TalkBack is on, served on demand by <paramref name="list"/>, was chosen: said, as an item with a
+    /// node of its own is (IsSelected). A double tap on a row of a table of 3,000 chose it in silence.
+    /// </summary>
+    private void ServedItemChosen(AccessibilityNode list, AccessibilityNode? previous)
+    {
+        if (Volatile.Read(ref _accessibilityFocused) is var focused && focused != AndroidIds.None
+            && Lookup(focused, out _, out var served) is not null
+            && served is { } item && item.List.ElementId == list.ElementId
+            && list.Served.IsSelected(item.Index) && previous?.Served.IsSelected(item.Index) == false)
+            Announce(list, HultUIStrings.Current.StateSelected, AnnouncementPoliteness.Polite);
     }
 
     private static int Px(float layout, float scale) => (int)MathF.Round(layout * scale);
@@ -645,7 +682,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             return null;
         string? label = null;
         bool? toggled = null, expanded = null;
-        bool enabled = true;
+        bool enabled = list.IsEnabled;
         try
         {
             if (list.ItemSource is { } source)
@@ -653,7 +690,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                 label = source.GetItemLabel(index);
                 toggled = source.ItemIsToggled(index);
                 expanded = source.ItemIsExpanded(index);
-                enabled = source.ItemIsEnabled(index);
+                enabled &= source.ItemIsEnabled(index);
             }
         }
         catch { /* the live list, read on Android's thread */ }
@@ -663,6 +700,8 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
             IsOffscreen = offscreen,
             // A long press on a row finds what the list's does.
             OffersLongPress = list.OffersLongPress,
+            // It has no parent to take the list's language from.
+            Semantics = list.Language is { } language ? new() { Language = language } : null,
         };
     }
 
@@ -680,7 +719,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         {
             var box = ServedVisibleBox(item.List, node.BoundingRect);
             return AndroidNodeMapper.Map(node, id, ShownSelfOrAncestor(item.List) is { } shown ? IdOf(shown.ElementId) : AndroidIds.Host,
-                [], Pixels(box, originX, originY), id == AccessibilityFocusedId, servedIndex: item.Index);
+                [], Pixels(box, originX, originY), id == AccessibilityFocusedId, servedIndex: item.Index, servedBy: item.List);
         }
         var bounds = ScreenBounds(node, originX, originY);
         if (id == AndroidIds.Host)
@@ -836,7 +875,7 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         {
             var child = children[i];
             if (child.Role == AccessibilityRole.ScrollBar || child.IsOffscreen) continue;
-            if (!VisibleBox(child).Contains(point)) continue;
+            if (!VisibleBox(child).Contains(point) || !child.Covers(point)) continue;
             return Deepest(child, point) ?? child;
         }
         return null;

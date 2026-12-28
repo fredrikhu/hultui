@@ -58,6 +58,50 @@ static partial class Scenarios
                 };
             });
 
+        // A large diagram's edges (plan 23, docs/design/CANVAS-PATHS.md §4): 2,000 cubic paths built
+        // once and kept, stroked through a pan transform, every one in view. Each step pans; the
+        // paths keep their native copies, so the render column is Skia stroking them.
+        yield return new Scenario("paint/canvas 2,000 retained cubic paths, panned",
+            "A canvas strokes 2,000 kept cubic edges (dashed every fifth) under a pan; each step pans by 7 px",
+            ctx =>
+            {
+                var edges = new HultUI.Core.Rendering.CanvasPath[2_000];
+                for (int i = 0; i < edges.Length; i++)
+                {
+                    float x0 = ctx.Rng.NextSingle() * 1000, y0 = ctx.Rng.NextSingle() * 720;
+                    float x1 = ctx.Rng.NextSingle() * 1000, y1 = ctx.Rng.NextSingle() * 720;
+                    edges[i] = new HultUI.Core.Rendering.CanvasPath().MoveTo(new(x0, y0))
+                        .CubicTo(new(x0, (y0 + y1) / 2), new(x1, (y0 + y1) / 2), new(x1, y1));
+                }
+                var solid = new HultUI.Core.Rendering.StrokeStyle(1.5f);
+                var dashed = HultUI.Core.Rendering.StrokeStyle.Dashed(1.5f, 6, 3);
+                var ink = Color.FromHex("#475569");
+                float panX = 0;
+                int drawn = 0;
+                var canvas = Canvas.New(c =>
+                {
+                    drawn = 0;
+                    c.PushTransform(System.Numerics.Matrix3x2.CreateTranslation(panX % 40 - 20, 0));
+                    for (int i = 0; i < edges.Length; i++)
+                    {
+                        c.StrokePath(edges[i], ink, i % 5 == 0 ? dashed : solid);
+                        drawn++;
+                    }
+                    c.Pop();
+                }).FlexGrow(1);
+                ctx.Mount(canvas);
+                return new Op
+                {
+                    Run = step =>
+                    {
+                        panX += 7;
+                        canvas.MarkPaintDirty();
+                    },
+                    Check = _ => drawn == edges.Length && edges[1].RendererCopy is not null
+                        ? null : $"{drawn} of {edges.Length} edges drawn, kept copy: {edges[1].RendererCopy is not null}",
+                };
+            });
+
         yield return new Scenario("paint/dense text screen",
             "A screen packed with ~1,600 small labels; one label changes colour, the whole view repaints",
             ctx =>

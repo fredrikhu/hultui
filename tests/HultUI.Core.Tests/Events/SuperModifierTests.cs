@@ -62,6 +62,17 @@ public sealed class SuperModifierTests
         Assert.Equal(KeyModifiers.Ctrl, super.Modifiers);
     });
 
+    /// <summary>A Mac's own signs and order, with no plus; saved as on any other computer.</summary>
+    [Fact]
+    public void OnTheMac_AChordIsShownAsAMacDoes() => Under(true, () =>
+    {
+        var chord = new KeyChord(KeyCode.P, KeyModifiers.Super | KeyModifiers.Shift);
+        Assert.Equal("⇧⌘P", chord.ToDisplayString());
+        Assert.Equal("Ctrl+Shift+P", chord.ToString());
+        Assert.Equal("⌥⇧⌘↑", new KeyChord(KeyCode.Up, KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift).ToDisplayString());
+        Assert.Equal("Esc", new KeyChord(KeyCode.Escape).ToDisplayString());
+    });
+
     [Fact]
     public void LettersAndCharacters_KeepSuperApartOffTheMac() => Under(false, () =>
     {

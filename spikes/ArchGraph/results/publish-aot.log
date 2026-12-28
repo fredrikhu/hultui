@@ -1,0 +1,5 @@
+  Determining projects to restore...
+  Restored spikes\ArchGraph\ArchGraph.csproj (in 9 ms).
+  ArchGraph -> spikes\ArchGraph\bin\Release\net11.0\win-x64\ArchGraph.dll
+  Generating native code
+  ArchGraph -> spikes\ArchGraph\publish\

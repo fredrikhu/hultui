@@ -132,6 +132,15 @@ public sealed partial class HeadlessSession : IDisposable
     /// </summary>
     public HeadlessPermissions Permissions => _platform.Permissions;
 
+    /// <summary>The icons the app has in the simulated tray (<see cref="TrayIcon"/>), oldest first: each
+    /// can be read, clicked and its menu pressed. Empty while <see cref="TrayIsSupported"/> is false.</summary>
+    public IReadOnlyList<HeadlessTrayIcon> TrayIcons => _platform.TrayIcons;
+
+    /// <summary>Whether the simulated desktop shows tray icons (<see cref="TrayIcon.IsSupported"/>), true
+    /// unless set. False is GNOME without an extension: the app can make an icon and nobody sees it. Set
+    /// back to true, the icons appear, as when a Linux panel starts.</summary>
+    public bool TrayIsSupported { get => _platform.IsTraySupported; set => _platform.IsTraySupported = value; }
+
     /// <summary>The simulated monitors (<see cref="HeadlessOptions.Monitors"/>); empty when the
     /// session has no desktop.</summary>
     public IReadOnlyList<Core.Platform.MonitorInfo> Monitors => _platform.Monitors;
@@ -159,6 +168,40 @@ public sealed partial class HeadlessSession : IDisposable
     {
         ThrowIfDisposed();
         _platform.SetColorScheme(scheme);
+    }
+
+    /// <summary>
+    /// Has the simulated desktop ask for less motion, or stop asking, announced as
+    /// <see cref="SetColorScheme"/> is. Tweens running when the frame takes it go to their end.
+    /// </summary>
+    public void SetReducedMotion(bool reduced = true)
+    {
+        ThrowIfDisposed();
+        _platform.SetReducedMotion(reduced);
+    }
+
+    /// <summary>
+    /// Has the simulated desktop ask for more contrast, or stop asking, announced as
+    /// <see cref="SetColorScheme"/> is: <c>new(true)</c> as on Linux and Android, with
+    /// <see cref="Core.Platform.ContrastColors"/> as a Windows contrast theme.
+    /// </summary>
+    public void SetContrast(Core.Platform.ContrastPreference contrast)
+    {
+        ThrowIfDisposed();
+        _platform.SetContrast(contrast);
+    }
+
+    /// <summary>
+    /// Changes the simulated desktop's text size (1 is the usual), announced as
+    /// <see cref="SetColorScheme"/> is. The windows follow it unless the app has said no
+    /// (<c>Application.FollowsDesktopTextScale</c>): one that has drawn a frame keeps its size in
+    /// pixels, so at 2 a window of 800 x 600 has 400 x 300 layout units.
+    /// </summary>
+    public void SetTextScale(float scale)
+    {
+        ThrowIfDisposed();
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(scale);
+        _platform.SetTextScale(scale);
     }
 
     /// <summary>

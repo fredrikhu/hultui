@@ -32,6 +32,21 @@ not. The harness therefore says itself that a reader listens
 (`AccessibilityClients.Force`), as `HULTUI_ACCESSIBILITY=1` does for any HultUI app; an app
 inspected with a plain pyatspi script needs that variable (docs/ENVIRONMENT.md).
 
+With `ATSPI_HEADINGS=1` the harness shows a title whose heading level changes every two seconds and a rich
+text editor with headings; `atspi_headings.py` then checks the `level` attribute, that a client which keeps it follows a change, and the
+editor's `paragraph-style` runs, and exits with 1 if one is wrong.
+
+With `ATSPI_FORMATS=1` it shows a rich text editor with bold, coloured and struck text, for `atspi_formats.py`:
+the attribute runs Orca reads a text's fonts and colours from, with and without the defaults.
+
+With `ATSPI_FORM=1` it shows a labelled, required field that turns invalid and valid again every two seconds;
+`atspi_form.py` then checks the label's relation both ways, the `required` and `invalid-entry` states and the
+description, from the cache of a client that keeps them, and exits with 1 if one is wrong.
+
+With `ATSPI_TABLE=1` it shows a short table and one of 5,000 rows, whose Size column is hidden and shown again
+every two seconds; `atspi_table.py` then checks their rows, columns, cells and headers, both ways round, and that a
+client which keeps a row's cells follows the column, and exits with 1 if one is wrong.
+
 ## What "good" looks like
 
 `atspi_inspect.py` should print the app with toolkit `HultUI`, a root
@@ -39,3 +54,8 @@ inspected with a plain pyatspi script needs that variable (docs/ENVIRONMENT.md).
 `check box`, `label`), non-zero extents, and `Action`/`Component` interfaces.
 `atspi_events.py` should show `state-changed:checked` and
 `property-change:accessible-name` events as the harness mutates state.
+
+With `ATSPI_FIELDS=1` the harness shows text fields, and `atspi_selection.py` places the caret and selects in
+them as Orca does, reads each back at once, and checks that a password, a disabled field and a canvas refuse.
+In fields with emoji it checks that every offset, in answers, setters and events, counts characters as Python's
+strings do. It exits with 1 if one is wrong.

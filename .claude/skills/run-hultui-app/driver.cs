@@ -4,6 +4,7 @@
 #:project ../../../apps/Meridian/Meridian/Meridian.csproj
 #:project ../../../apps/Aperture/Aperture/Aperture.csproj
 #:project ../../../apps/Reel/Reel.csproj
+#:project ../../../apps/Tempo/Tempo/Tempo.csproj
 #:project ../../../samples/HultUI.Samples.Fluent/HultUI.Samples.Fluent.csproj
 #:project ../../../samples/HultUI.Samples.VideoPlayer/HultUI.Samples.VideoPlayer.csproj
 #:project ../../../samples/HultUI.Samples.ProceduralVideo/HultUI.Samples.ProceduralVideo.csproj
@@ -28,14 +29,18 @@
 
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Platform;
 using HultUI.Headless;
 
 string app = "junction", outDir = "shots", repo = "", dir = "", dir2 = "";
 int width = 1400, height = 900;
 float scale = 1f;
+float textSize = 1f;
+MonitorInfo[] screens = [];
 bool fluentDark = true;
 int fluentAccent = 0;
 string? mediaPath = null;
+var opens = new List<string>();
 string jellyfinServer = "", jellyfinKeyFile = "", jellyfinUser = "";
 string seerrServer = "", seerrKeyFile = "";
 bool seerrDemo = false;
@@ -56,6 +61,8 @@ for (int i = 0; i < args.Length; i++)
         case "--dark": fluentDark = bool.Parse(args[++i]); break;
         case "--accent": fluentAccent = int.Parse(args[++i]); break;
         case "--media": mediaPath = args[++i]; break;
+        // Tempo: a results file or folder to open; give it once per path.
+        case "--open": opens.Add(Path.GetFullPath(args[++i])); break;
         // Aperture: which Jellyfin to browse, and the API key to browse it with. Without
         // them it mounts a fixture library instead, so the shell still renders offline.
         case "--server": jellyfinServer = args[++i]; break;
@@ -76,6 +83,14 @@ for (int i = 0; i < args.Length; i++)
         // Windows runs most machines at 125% or 150%, and a frame captured at 1.0 cannot show
         // what a hairline does on the pixel grid there — which is where borders go soft.
         case "--scale": scale = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
+        // The desktop's text size in per cent, and the work area it opens in: the window grows with the
+        // first and stops at the second, as the real one does.
+        case "--text-size": textSize = int.Parse(args[++i]) / 100f; break;
+        case "--screen":
+            var area = args[++i].Split('x');
+            var bounds = new HultUI.Core.Primitives.Rect(0, 0, int.Parse(area[0]), int.Parse(area[1]));
+            screens = [new MonitorInfo("screen", "screen", bounds, bounds, scale, IsPrimary: true)];
+            break;
         case "--gitlab": gitlab = true; break;
         case "--theme": theme = args[++i]; break;
         default: steps.Add(args[i]); break;
@@ -94,7 +109,7 @@ Directory.CreateDirectory(scratchConfig);
 Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", scratchConfig);      // Junction
 Environment.SetEnvironmentVariable("VESPER_CONFIG_DIR", scratchConfig);    // Vesper Commander
 
-using var session = HeadlessSession.Create(width, height, scale);
+using var session = HeadlessSession.Create(width, height, scale, options: new HeadlessOptions { TextScale = textSize, Monitors = screens });
 IDisposable? instance = null;
 try
 {
@@ -105,11 +120,12 @@ try
         "meridian" => MountMeridian(),
         "aperture" => MountAperture(),
         "reel" => MountReel(),
+        "tempo" => MountTempo(),
         "fluent" => MountFluent(),
         "player" => MountPlayer(),
         "procedural" => MountProcedural(),
         "terminal" => MountTerminal(),
-        _ => throw new ArgumentException($"unknown --app '{app}' (junction | vesper | meridian | aperture | reel | fluent | player | procedural | terminal)"),
+        _ => throw new ArgumentException($"unknown --app '{app}' (junction | vesper | meridian | aperture | reel | tempo | fluent | player | procedural | terminal)"),
     };
     session.Application.SetRoot(root);
     session.PumpFrames(3);
@@ -410,6 +426,56 @@ Aperture.Core.Testing.FakeMediaLibrary DemoLibrary()
         fake.ResumeIds.Add("m" + i);
     }
     fake.NextUpIds.Add("e5");
+    // Signed in as the server's administrator, so the metadata can be refreshed too, and one film with
+    // the lot for its Metadata page.
+    fake.IsAdministrator = true;
+    fake.Update(fake.Item("m1")! with
+    {
+        Genres = ["Science Fiction", "Mystery"], CommunityRating = 7.9f, OfficialRating = "PG-13",
+        Overview = "A made-up film with every kind of metadata there is.", DateAdded = fake.Made.AddDays(-40),
+    });
+    fake.Metadata["m1"] = new Aperture.Core.ItemMetadata
+    {
+        Item = fake.Item("m1")!,
+        OriginalTitle = "Solens gång", Tagline = "Nothing drifts for ever.",
+        Released = new DateTimeOffset(1965, 3, 20, 0, 0, 0, TimeSpan.Zero), CriticRating = 92,
+        Studios = ["Northlight Pictures", "Studio Alder"], Countries = ["Sweden", "France"], OriginalLanguage = "Swedish",
+        Tags = ["space station", "memory", "based on a novel", "slow cinema"],
+        Ids = [new("Imdb", "tt0000001"), new("Tmdb", "1"), new("TmdbCollection", "22")],
+        Links = [new("IMDb", new Uri("https://www.imdb.com/title/tt0000001")), new("TMDB", new Uri("https://www.themoviedb.org/movie/1"))],
+        LockedFields = ["Overview", "OfficialRating"],
+        Path = "/media/films/Soldrift (1965)/Soldrift (1965) Remux-2160p.mkv",
+        Files =
+        [
+            new Aperture.Core.MediaFile
+            {
+                Name = "Soldrift (1965) Remux-2160p", Container = "mkv", Size = 63_700_000_000, BitRate = 54_200_000,
+                Path = "/media/films/Soldrift (1965)/Soldrift (1965) Remux-2160p.mkv",
+                Tracks =
+                [
+                    new(Aperture.Core.MediaTrackKind.Video)
+                    {
+                        Width = 3840, Height = 1634, Codec = "hevc", Profile = "Main 10", FrameRate = 23.976, BitDepth = 10,
+                        BitRate = 49_100_000, DynamicRange = "Dolby Vision with HDR10", AspectRatio = "2.35:1",
+                        ColorSpace = "bt2020nc", PixelFormat = "yuv420p10le",
+                    },
+                    new(Aperture.Core.MediaTrackKind.Audio)
+                    {
+                        Language = "Swedish", Codec = "truehd", Profile = "Dolby TrueHD + Dolby Atmos", ChannelLayout = "7.1",
+                        SampleRate = 48000, BitDepth = 24, BitRate = 4_300_000, Default = true,
+                    },
+                    new(Aperture.Core.MediaTrackKind.Audio)
+                    {
+                        Language = "English", Codec = "aac", Profile = "LC", ChannelLayout = "stereo", SampleRate = 48000,
+                        BitRate = 192_000, Title = "Director's commentary",
+                    },
+                    new(Aperture.Core.MediaTrackKind.Subtitle) { Language = "English", Codec = "PGSSUB", Default = true },
+                    new(Aperture.Core.MediaTrackKind.Subtitle) { Language = "English", Codec = "subrip", HearingImpaired = true, Title = "SDH" },
+                    new(Aperture.Core.MediaTrackKind.Subtitle) { Language = "Swedish", Codec = "subrip", External = true, Forced = true },
+                ],
+            },
+        ],
+    };
     return fake;
 }
 
@@ -449,6 +515,19 @@ Element MountReel()
     instance = a;
     var root = a.Mount();
     if (mediaPath is not null) a.Open(Path.GetFullPath(mediaPath));
+    return root;
+}
+
+// The benchmark viewer. --open <path> (once per file or folder) reads results at once, off the UI
+// thread, so `waitfor:` a benchmark's name before a shot; --dark false opens it light.
+Element MountTempo()
+{
+    var settings = new Tempo.TempoSettings(Path.Combine(scratchConfig, "tempo.json"));
+    settings.Data.Light = !fluentDark;
+    session.Application.Theme = Tempo.TempoApp.ThemeFor(settings.Data);
+    var a = new Tempo.TempoApp(session.Application, session.Window.Window, settings);
+    var root = a.Mount();
+    if (opens.Count > 0) a.Open(opens);
     return root;
 }
 

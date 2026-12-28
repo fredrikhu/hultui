@@ -118,6 +118,15 @@ public partial class CommanderApp
     /// (see the Parts note).</summary>
     private void MarkViewDirty()
     {
+        CompareParts();
+        base.MarkDirty();
+    }
+
+    /// <summary>The compare <see cref="MarkViewDirty"/> makes, alone: each part whose input a
+    /// view-only change moved builds again, with no build of the window when none follows (a change
+    /// of the active pane shown on the live elements, <see cref="ShowActivePaneLive"/>).</summary>
+    private void CompareParts()
+    {
         for (int si = 0; si < 2; si++)
         {
             char side = si == 0 ? 'L' : 'R';
@@ -126,7 +135,6 @@ public partial class CommanderApp
             if (p.FootKey != FootKeyNow(side)) p.FootRevision.Value++;
         }
         if (_cmdKey != CmdKeyNow()) _cmdRevision.Value++;
-        base.MarkDirty();
     }
 
     /// <summary>A pane went to another folder, or a tab in it was opened, switched to, closed or
@@ -184,9 +192,10 @@ public partial class CommanderApp
     /// <summary>A change of the active pane, on the trail as it stands: the one thing in a trail
     /// that shows which pane is active, the drive crumb's label or a result set's pill, recoloured
     /// on the live element with no build. Tab and a click into the other pane built both trails
-    /// for it, about 80 KB a change. False when the trail on screen has no such element, as when
-    /// its shape changed (a result set fed in or left) and the build that makes it is still to
-    /// come; the trail then builds.</summary>
+    /// for it, about 80 KB a change; where nothing else shows the change, neither builds the window
+    /// now either (<see cref="ShowActivePaneLive"/>). False when the trail on screen has no such
+    /// element, as when its shape changed (a result set fed in or left) and the build that makes it
+    /// is still to come; the trail then builds.</summary>
     private bool LightTrail(char side)
     {
         var p = PaneOf(side);

@@ -45,6 +45,17 @@ public sealed record AccessibleContentNode(int Key, AccessibilityRole Role, stri
     /// <summary>Expanded or collapsed, for a node that is either; null otherwise.</summary>
     public bool? Expanded { get; init; }
 
+    /// <summary>A heading's level, 1 to 9 (<see cref="Elements.Element.HeadingLevel"/>); 0 for a node that
+    /// is no heading, or whose level is not known.</summary>
+    public int HeadingLevel { get; init; }
+
+    /// <summary>The boxes of a node that is not one rectangle, measured as <see cref="Bounds"/> is, which is
+    /// then the box round them all: a link that wraps has one a line. What is under a finger or a pointer
+    /// is asked of these, so the text beside the link's lines is not the link. Null for one box; empty for
+    /// a node that is drawn nowhere now (cut off by an ellipsis, scrolled out of an element that scrolls
+    /// itself), which a reader is told is off screen.</summary>
+    public IReadOnlyList<Rect>? Parts { get; init; }
+
     public IReadOnlyList<AccessibleContentNode> Children { get; init; } = [];
 }
 

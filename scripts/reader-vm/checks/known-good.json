@@ -1,0 +1,33 @@
+{
+  "about": "Reads the user heard right on 2026-12-07 (plan 17 question 88, parts A-D). Each must PASS on today's code; a failure here is a harness fault, not an app finding. docs/plans/24-reader-vm.md 5.4.",
+  "checks": [
+    {
+      "name": "fluent-menu-reads-items",
+      "proves": "announced, says",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "f10-to-the-bar", "keys": ["F10"], "expect": { "announced": true, "says": ["file"] } },
+        { "name": "down-opens-file", "keys": ["Down"], "expect": { "announced": true, "says": ["home"] } },
+        { "name": "down-to-exit", "keys": ["Down"], "expect": { "says": ["exit"], "saysNot": ["home"] } },
+        { "name": "escape-moves-back", "keys": ["Escape"], "expect": { "announced": true, "saysNot": ["exit"] } },
+        { "name": "escape-leaves-the-bar", "keys": ["Escape"] }
+      ]
+    },
+    {
+      "name": "meridian-second-character",
+      "proves": "says, saysNot (passing)",
+      "app": "meridian",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "ctrl-n-folder-picker", "keys": ["Ctrl+N"], "waitMs": 2500, "expect": { "says": ["select folder"] } },
+        { "name": "type-the-folder", "type": "C:\\fixtures", "typeGapMs": 150 },
+        { "name": "tab-to-select-folder", "keys": ["Tab"], "expect": { "nvda": { "says": ["select folder"] } } },
+        { "name": "enter-picks-it", "keys": ["Enter"], "waitMs": 3000, "shot": true, "expect": { "says": ["new collection"] } },
+        { "name": "type-h", "type": "h", "expect": { "says": ["h"] } },
+        { "name": "type-t", "type": "t", "expect": { "says": ["t"], "saysNot": ["new line", "blank"] } },
+        { "name": "escape-closes-the-prompt", "keys": ["Escape"] }
+      ]
+    }
+  ]
+}

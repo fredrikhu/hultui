@@ -14,8 +14,9 @@ internal static class SpinnerRingPainter
 {
     /// <summary>Draws the ring centred on (<paramref name="cx"/>, <paramref name="cy"/>), with the
     /// dot that <paramref name="phase"/> (0 to 1, clockwise) puts in the lead fully opaque and the
-    /// tail fading behind it to <paramref name="tailAlpha"/>.</summary>
-    internal static void Draw(IRenderContext ctx, float cx, float cy, float size, Color color, int dotCount, float phase, float tailAlpha)
+    /// tail fading behind it to <paramref name="tailAlpha"/>; or, <paramref name="pulsing"/>, with every
+    /// dot as strong as the others (<see cref="BusyPulse"/>).</summary>
+    internal static void Draw(IRenderContext ctx, float cx, float cy, float size, Color color, int dotCount, float phase, float tailAlpha, bool pulsing)
     {
         int n = Math.Max(3, dotCount);
         // Dot diameter and ring radius from the size: dots touch neither each other nor
@@ -29,7 +30,7 @@ internal static class SpinnerRingPainter
         {
             float behind = ((lead - i) % n + n) % n;      // 0 = leading, n-1 = furthest back
             float alpha = 1f - (1f - tailAlpha) * (behind / (n - 1));
-            var colour = new Color(color.R, color.G, color.B, (byte)Math.Round(color.A * alpha));
+            var colour = pulsing ? BusyPulse.At(phase, color) : new Color(color.R, color.G, color.B, (byte)Math.Round(color.A * alpha));
             double angle = -Math.PI / 2 + i * (2 * Math.PI / n);
             float x = cx + radius * (float)Math.Cos(angle);
             float y = cy + radius * (float)Math.Sin(angle);

@@ -19,8 +19,9 @@ def main():
         print("HultUI app not found"); return
 
     def order():
-        return [app.get_child_at_index(i).get_name()
-                for i in range(app.get_child_count())]
+        window = app.get_child_at_index(0)
+        return [window.get_child_at_index(i).get_name()
+                for i in range(window.get_child_count())]
 
     prev = order()
     print("initial order:", prev)

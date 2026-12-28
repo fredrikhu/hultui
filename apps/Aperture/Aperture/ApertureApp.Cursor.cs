@@ -304,6 +304,7 @@ public sealed partial class ApertureApp
     {
         var mark = MarkOf(index);
         card.IsFocusable = true;
+        card.ShowsFocusVisual = false;   // the cursor's ring is the focus's
         // On a D-pad (Window.ArrowKeysMoveFocus) every card is a stop the window's arrows can reach, and
         // the keyboard reaching one puts the cursor on it (OnWalkCardFocused). With only the cursor's card
         // a stop, the window's moves from anything that is not a card (the rail, a shelf's arrows) went
@@ -560,10 +561,11 @@ public sealed partial class ApertureApp
                 return true;
 
             // The card's menu, from the keyboard: the dedicated menu key where a keyboard
-            // has one, and Shift+F10 where it does not.
+            // has one, and Shift+F10 where it does not. A focused chip's is the chip's own, which the
+            // window opens.
             case KeyCode.Menu:
             case KeyCode.F10 when e.Modifiers.HasFlag(KeyModifiers.Shift):
-                return OpenCursorMenu();
+                return (e.Target.ContextMenuItems is null || ReferenceEquals(e.Target, _cursorCard.Current)) && OpenCursorMenu();
 
             // Space plays what is under the cursor — a series opens instead, because
             // "play a series" is a question the detail page answers better than a guess.

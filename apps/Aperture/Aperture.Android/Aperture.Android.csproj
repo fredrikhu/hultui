@@ -57,4 +57,8 @@
                   Condition="Exists('..\..\..\native\mpv\out\android-arm64\LICENCE-REPORT.txt')" />
   </ItemGroup>
 
+  <!-- What the package's buildTransitive targets do for an app that references the package: complete
+       the activity's configuration changes, or the app closes when the system's colours change. -->
+  <Import Project="..\..\..\src\HultUI.Platform.Android\HultUI.Platform.Android.targets" />
+
 </Project>

@@ -22,6 +22,10 @@
     <!-- The WinForms host pumps the frame loop from a timer in WinForms' message loop: it asks
          for the loop's next deadline and parks it between ticks, as Run does (Application.Host*). -->
     <InternalsVisibleTo Include="HultUI.WinForms" />
+    <!-- The Godot host shows the game where the tree draws nothing (Window.IsSeeThrough), and its bridge starts over
+         when the control leaves the scene (Window.ForgetAccessibilityTree). -->
+    <InternalsVisibleTo Include="HultUI.Godot" />
+    <InternalsVisibleTo Include="HultUI.Godot.Tests" />
     <!-- A media player pauses when its application enters the background (Application.Current,
          docs/design/APP-LIFECYCLE.md §6). -->
     <InternalsVisibleTo Include="HultUI.Media" />

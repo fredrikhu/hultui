@@ -73,9 +73,14 @@ sealed class Op
 }
 
 /// <summary>A scenario's handle on its session.</summary>
-sealed class Ctx(HeadlessSession session)
+sealed class Ctx(HeadlessSession session, bool hasPixels = true)
 {
     public HeadlessSession Session { get; } = session;
+
+    /// <summary>Whether frames are rasterized. The counted ones are only recorded, so a check has no
+    /// pixels to look at there.</summary>
+    public bool HasPixels { get; } = hasPixels;
+
     public HeadlessWindow Window => Session.Window;
 
     /// <summary>Fixed seed, so every run of a scenario does the same work.</summary>
@@ -102,8 +107,11 @@ sealed class Samples
     public readonly List<double> Figures = [];
     public string? FigureUnit;
     public string? Detail;
-    public long AllocatedBytes;
+    /// <summary>What each timed step allocated on the UI thread, in the order they ran.</summary>
+    public readonly List<long> Allocated = [];
     public long ShaperCalls;
+    /// <summary>Component builds the steps ran, elements they made, and frames the harness drew for them.</summary>
+    public long Builds, ElementsMade, Frames;
     public int Count;
     public int Elements;
     public int UnrenderedSteps;
@@ -122,7 +130,7 @@ sealed record Options
     public int Warmup { get; init; } = 2;
 }
 
-static class Runner
+static partial class Runner
 {
     /// <summary>Print every timed step as it happens (<c>--verbose</c>).</summary>
     public static bool Verbose { get; set; }
@@ -193,29 +201,38 @@ static class Runner
         return scenarios.Select((s, i) => Summarize(s, samples[i])).ToList();
     }
 
-    private static void RunScenario(Scenario s, int warmup, int measured, Samples? into)
+    private static void RunScenario(Scenario s, int warmup, int measured, Samples? into, bool counting = false)
     {
-        using var session = HeadlessSession.Create(s.Width, s.Height, title: s.Name);
-        var ctx = new Ctx(session);
+        using var session = HeadlessSession.Create(s.Width, s.Height, title: s.Name,
+            options: new HeadlessOptions { PinnedText = counting, RecordOnly = counting });
+        var ctx = new Ctx(session, hasPixels: !counting);
         var op = s.Setup(ctx);
 
         int step = 0;
         for (; step < warmup; step++)
         {
             Step(ctx, op, step, null);
-            if (into is null && op.Check?.Invoke(step) is { } failure)
-                Failures.Add($"{s.Name}, step {step}: {failure}");
+            if (into is null || counting) Check(step);
         }
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
 
-        for (int k = 0; k < measured; k++, step++) Step(ctx, op, step, into);
+        for (int k = 0; k < measured; k++, step++)
+        {
+            Step(ctx, op, step, into);
+            if (counting) Check(step);
+        }
 
         // After the steps, so a create scenario reports the tree it built, not the empty one.
         if (into is not null && ctx.Root is not null)
             into.Elements = PerformanceCounters.CountElements(ctx.Root);
+
+        void Check(int at)
+        {
+            if (op.Check?.Invoke(at) is { } failure) Failures.Add($"{s.Name}, step {at}: {failure}");
+        }
     }
 
     private static void Step(Ctx ctx, Op op, int step, Samples? into)
@@ -226,6 +243,8 @@ static class Runner
             ctx.Session.PumpFrame();
         }
 
+        long builds0 = Element.BuildsBegun;
+        ulong id0 = ElementId.New().Value;   // ids are handed out in order: the next element gets the next one
         long alloc0 = GC.GetAllocatedBytesForCurrentThread();
         long shaped0 = ctx.Window.TextShaperCalls;
         int gc0 = GC.CollectionCount(0);
@@ -249,6 +268,8 @@ static class Runner
         long t2 = Stopwatch.GetTimestamp();
         long alloc1 = GC.GetAllocatedBytesForCurrentThread();
         long shaped1 = ctx.Window.TextShaperCalls;
+        long builds1 = Element.BuildsBegun;
+        ulong id1 = ElementId.New().Value;
 
         if (into is null) return;
         double build = Ms(t1 - t0), total = Ms(t2 - t0);
@@ -258,7 +279,10 @@ static class Runner
         into.Layout.Add(layout);
         into.Render.Add(render);
         into.Other.Add(Math.Max(0, total - build - style - layout - render));
-        into.AllocatedBytes += alloc1 - alloc0;
+        into.Allocated.Add(alloc1 - alloc0);
+        into.Builds += builds1 - builds0;
+        into.ElementsMade += (long)(id1 - id0) - 1;
+        into.Frames += rendered;
         into.ShaperCalls += shaped1 - shaped0;
         into.Gcs.Add(GC.CollectionCount(0) - gc0);
         if (op.Figure is not null)
@@ -290,7 +314,7 @@ static class Runner
         return new Result(s.Name, s.Description, x.Elements, x.Count,
             x.Total.Count == 0 ? 0 : x.Total.Min(), Median(x.Total),
             Median(x.Build), Median(x.Style), Median(x.Layout), Median(x.Render), Median(x.Other),
-            x.Count == 0 ? 0 : x.AllocatedBytes / 1024.0 / x.Count, x.UnrenderedSteps,
+            x.Count == 0 ? 0 : x.Allocated.Sum() / 1024.0 / x.Count, x.UnrenderedSteps,
             x.Figures.Count == 0 ? null : x.Figures.Average(), x.FigureUnit, x.Detail,
             x.Count == 0 ? 0 : (double)x.ShaperCalls / x.Count);
     }

@@ -14,7 +14,7 @@ namespace HultUI.Core.Elements;
 /// or in columns (<see cref="Flow"/>).
 /// Extends ScrollViewElement to reuse scroll rendering, hit testing, and scrollbar UI.
 /// </summary>
-public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSource
+public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSource, IAccessibleItemSections
 {
     private IReadOnlyList<T> _items = [];
     private float _itemHeight = 40f;
@@ -329,8 +329,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     }
     private Func<T, int, bool>? _hoverRowFor;
 
-    private bool TakesHover(int index) =>
-        _hoverRowFor is null || (uint)index < (uint)_items.Count && _hoverRowFor(_items[index], index);
+    private bool TakesHover(int index, Element row) =>
+        row.IsEffectivelyEnabled
+        && (_hoverRowFor is null || (uint)index < (uint)_items.Count && _hoverRowFor(_items[index], index));
 
     /// <summary>
     /// An element the list holds over the selected row (<see cref="SelectedIndex"/>), against the
@@ -535,6 +536,26 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return LabelOf(item);
     }
 
+    string? IAccessibleItemSource.GetCellText(int index, int column)
+    {
+        if ((uint)index >= (uint)_items.Count || AccessibleColumns is not AccessibleColumns<T> columns
+            || (uint)column >= (uint)columns.Count) return null;
+        if (columns.TextOf(_items[index], column) is { } text) return text;
+        // A column with only a cell of the app's own making has no text to give: what the cell holds, while
+        // its row is on screen. Asked on a reader's thread, whose bridge takes whatever that throws.
+        return _activeElements.TryGetValue(index, out var row) && CellIn(row.Element, column + 1) is { } cell
+            ? AccessibilityTreeBuilder.GetContentText(cell) : null;
+    }
+
+    private static Element? CellIn(Element element, int column)
+    {
+        if (element.Semantics?.Column == column) return element;
+        var children = element.Children;
+        for (int i = 0; i < children.Count; i++)
+            if (CellIn(children[i], column) is { } cell) return cell;
+        return null;
+    }
+
     private string? LabelOf(T item) => _accessibleLabel is { } label ? label(item) : item?.ToString();
 
     int IAccessibleItemSource.ItemOfRow(Element row)
@@ -544,8 +565,30 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return -1;
     }
 
+    int IAccessibleItemSource.ItemOfRowId(ElementId row)
+    {
+        foreach (var (index, realized) in _activeElements)
+            if (realized.Element.Id == row) return index;
+        return -1;
+    }
+
     Element? IAccessibleItemSource.RowOfItem(int index) =>
         _activeElements.TryGetValue(index, out var row) ? row.Element : null;
+
+    // A sticky row is a section's header (StickyRowFor): a reader counts a row among its section's items,
+    // the header in no set. Without sticky rows the list is one set. A binary search of the sticky rows.
+    (int At, int Of) IAccessibleItemSections.PlaceOfItem(int index)
+    {
+        int count = _items.Count;
+        if ((uint)index >= (uint)count) return default;
+        if (_stickyRowFor is null) return (index + 1, count);
+        EnsureStickyRows();
+        int place = StickyPlaceOf(index);
+        if (place >= 0 && _stickyRows[place] == index) return default;
+        int first = place < 0 ? 0 : _stickyRows[place] + 1;
+        int end = place + 1 < _stickyCount ? _stickyRows[place + 1] : count;
+        return (index - first + 1, end - first);
+    }
 
     void IAccessibleItemSource.ActivateItem(int index)
     {
@@ -569,6 +612,10 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// <summary>A realized row and what it was made from. With <see cref="ItemRowTemplate"/> a
     /// rebuild keeps the row while its item and its selected state are still these.</summary>
     private readonly record struct Row(Element Element, T Item, ListItemState State);
+
+    /// <summary>Stands for a row whose template threw: empty, and never kept by a rebuild, which
+    /// tries the template again.</summary>
+    private sealed class FailedRow : BoxElement;
 
     // The indices of rows about to be let go, gathered before the dictionary is changed. Kept
     // so that letting go of a row or two on a selection move allocates nothing.
@@ -608,6 +655,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// When true (and the list is focused), Up/Down scroll by one item, PageUp/PageDown
     /// by a viewport, and Home/End jump to the ends. Off by default so a list whose
     /// owner already drives selection from these keys doesn't get double handling.
+    /// A list that is not focusable and has no cursor needs it not: Tab stops at it, and the
+    /// same keys scroll it (docs/FOCUS.md, "Scrolling with the keys").
     /// </summary>
     /// <remarks>
     /// Chorded keys are deliberately left alone: a key held with Shift, Ctrl, Alt or
@@ -650,35 +699,57 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     internal override bool PansOneAxisAtATime => PansSideways && _flow == ListFlow.Rows;
 
-    /// <summary>The modifiers that make a key a chord belonging to someone else.
-    /// Excludes the lock states, which say nothing about what is being held.</summary>
-    private const KeyModifiers ChordModifiers =
-        KeyModifiers.Shift | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super;
-
     public VirtualListElement()
     {
         // Column direction so children stack vertically
         Flex.Direction = FlexDirection.Column;
-        OnOwn<KeyDownEvent>(HandleKeyboardScroll);
     }
 
-    private void HandleKeyboardScroll(KeyDownEvent e)
+    /// <summary>
+    /// A list the app made focusable without <see cref="KeyboardScrollEnabled"/>, one whose ancestor takes
+    /// its keys, and one with a cursor (<see cref="CurrentIndex"/>, else <see cref="SelectedIndex"/>) under
+    /// a key handler, as a palette's rows under its field: the arrows move the cursor there, and the list
+    /// follows it.
+    /// </summary>
+    internal override bool AppHasKeys
+    {
+        get
+        {
+            if (KeyboardScrollEnabled) return false;
+            if (IsFocusable || TakesAncestorFocus) return true;
+            if (KeyboardIndex < 0) return false;
+            for (Element? e = this; e is not null; e = e.Parent)
+                if (e.HasAppHandler<KeyDownEvent>()) return true;
+            return false;
+        }
+    }
+
+    private protected override void OnKeyDown(KeyDownEvent e)
     {
         if (ScrollSidewaysByKey(e)) return;
-        if (!KeyboardScrollEnabled) return;
-        if ((e.Modifiers & ChordModifiers) != 0) return;   // someone else's shortcut
+        if (!KeyboardScrollEnabled) { base.OnKeyDown(e); return; }
+        if (!IsScrollKey(e)) return;   // not ours, or someone else's shortcut; let it bubble
+        bool across = e.Key is KeyCode.Left or KeyCode.Right;
+        if (across != (_flow == ListFlow.Columns) && (across || e.Key is KeyCode.Up or KeyCode.Down)) return;
         // On a D-pad (ArrowKeysMoveFocus) an arrow pressed on a focused row inside is the focus's: it
         // moves to the next row, which the window scrolls into view. docs/design/DPAD-FOCUS.md §4.
         if (e.Key is KeyCode.Up or KeyCode.Down or KeyCode.Left or KeyCode.Right
             && !ReferenceEquals(e.Target, this) && FocusManager is { ArrowKeysMoveFocus: true })
             return;
+        e.StopPropagation = true;
+        ScrollByKey(e.Key);
+    }
 
+    /// <summary>A row an arrow and a viewport less a row a page; in <see cref="ListFlow.Columns"/> the
+    /// same across, by columns, and Up and Down are not the list's.</summary>
+    private protected override bool ScrollByKey(KeyCode key)
+    {
         float beforeX = _scrollOffsetX, beforeY = _scrollOffsetY;
         if (_flow == ListFlow.Columns)
         {
-            // Sideways: a column per arrow, a viewport less a column per page; Up and Down are not ours.
+            // Sideways: a column per arrow, a viewport less a column per page.
             float pageX = Math.Max(_columnWidth, Layout.AbsoluteContentBox.Width - _columnWidth);
-            switch (e.Key)
+            switch (key)
             {
                 case KeyCode.Right: MoveOffsetX(beforeX + _columnWidth); break;
                 case KeyCode.Left: MoveOffsetX(beforeX - _columnWidth); break;
@@ -686,30 +757,31 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
                 case KeyCode.PageUp: MoveOffsetX(beforeX - pageX); break;
                 case KeyCode.Home: MoveOffsetX(0); break;
                 case KeyCode.End: MoveOffsetX(float.MaxValue); break;   // it clamps
-                default: return;
+                default: return false;
             }
-            e.StopPropagation = true;
-            NotifyUserScrolled(beforeX, beforeY);
-            return;
         }
-
-        // A page keeps one row of context, matching how editors page. With unequal rows the
-        // step follows whichever row is at the top, so a line-at-a-time key moves a line.
-        float step = _offsets is null ? _itemHeight : HeightOf(IndexAt(_scrollOffsetY));
-        float page = Math.Max(step, RowsViewHeight - step);
-        // The user's, so the list moves now (MoveOffsetY), as the wheel moves it.
-        switch (e.Key)
+        else
         {
-            case KeyCode.Down: MoveOffsetY(beforeY + step); break;
-            case KeyCode.Up: MoveOffsetY(beforeY - step); break;
-            case KeyCode.PageDown: MoveOffsetY(beforeY + page); break;
-            case KeyCode.PageUp: MoveOffsetY(beforeY - page); break;
-            case KeyCode.Home: MoveOffsetY(0); break;
-            case KeyCode.End: MoveOffsetY(_contentHeight); break;   // it clamps
-            default: return;                                        // not ours; let it bubble
+            // A page keeps one row of context, matching how editors page. With unequal rows the
+            // step follows whichever row is at the top, so a line-at-a-time key moves a line.
+            float step = _offsets is null ? _itemHeight : HeightOf(IndexAt(_scrollOffsetY));
+            float page = Math.Max(step, RowsViewHeight - step);
+            // The user's, so the list moves now (MoveOffsetY), as the wheel moves it.
+            switch (key)
+            {
+                case KeyCode.Down: MoveOffsetY(beforeY + step); break;
+                case KeyCode.Up: MoveOffsetY(beforeY - step); break;
+                case KeyCode.PageDown: MoveOffsetY(beforeY + page); break;
+                case KeyCode.PageUp: MoveOffsetY(beforeY - page); break;
+                case KeyCode.Home: MoveOffsetY(0); break;
+                case KeyCode.End: MoveOffsetY(_contentHeight); break;   // it clamps
+                // Rows wider than the list, unless the app chose the keys that move them across.
+                default: return SidewaysKeys == SidewaysKeys.None && base.ScrollByKey(key);
+            }
         }
-        e.StopPropagation = true;
+        bool moved = _scrollOffsetX != beforeX || _scrollOffsetY != beforeY;
         NotifyUserScrolled(beforeX, beforeY);
+        return moved;
     }
 
     /// <summary><see cref="SidewaysKeys"/>: whether the key moved the rows across, and is then
@@ -756,6 +828,9 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     /// <summary>The rows' heights were measured in the face their family found before.</summary>
     internal override void OnFontsChanged() => InvalidateHeights();
+
+    /// <summary>The rows and the items' labels may hold words of the language before.</summary>
+    internal override void OnStringsChanged() => InvalidateItems();
 
     /// <summary>Measured without its rows: a parent's measurement of the list is its own size, and
     /// the rows are laid out once, at the list's width (ScrollViewElement.MeasuredAsLeaf).</summary>
@@ -1250,6 +1325,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// <see cref="ScrollViewElement.ScrollRangeIntoView(float, float)"/> leaves a row clear of the row held at the top.
     /// With <see cref="RowsAreComposite"/> the held row is in the accessibility tree where it is
     /// drawn, before the rows on screen; otherwise its item's node is told where it is drawn.
+    /// </para>
+    /// <para>
+    /// With <see cref="RowsAreComposite"/> a reader counts a row among its section's rows, the ones
+    /// between the sticky row before it and the next, and a sticky row in no set, as a native list with
+    /// groups counts its items within their group (UIA's PositionInSet and SizeOfSet).
     /// </para>
     /// </summary>
     public Func<T, int, bool>? StickyRowFor
@@ -1815,7 +1895,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         if (_hoverHighlight is { } hover)
         {
             foreach (var (index, row) in _activeElements)
-                if (row.Element.IsHovered && !IsItemSelected(index) && !DrawsOverItsFill(row.Element) && TakesHover(index))
+                if (row.Element.IsHovered && !IsItemSelected(index) && !DrawsOverItsFill(row.Element) && TakesHover(index, row.Element))
                     DrawHighlight(ctx, in hover, row.Element);
         }
         if (_selectionHighlight is not { } highlight) return;
@@ -1844,7 +1924,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         // Which row it is, from where it is laid out: a list holds few of these.
         int index = IndexAt(row.Layout.AbsoluteBorderBox.Y - Layout.AbsoluteContentBox.Y - _headerHeight + 0.5f);
         bool selected = IsItemSelected(index);
-        if (_hoverHighlight is { } hover && row.IsHovered && !selected && TakesHover(index))
+        if (_hoverHighlight is { } hover && row.IsHovered && !selected && TakesHover(index, row))
             DrawHighlight(ctx, in hover, row);
         if (_selectionHighlight is { } highlight && selected)
             DrawHighlight(ctx, in highlight, row);
@@ -1866,7 +1946,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         bool selected = IsItemSelected(index);
         RowHighlight highlight;
         if (selected && _selectionHighlight is { } chosen) highlight = chosen;
-        else if (!selected && _hoverHighlight is { } hover && row.IsHovered && TakesHover(index)) highlight = hover;
+        else if (!selected && _hoverHighlight is { } hover && row.IsHovered && TakesHover(index, row)) highlight = hover;
         else return;
         // The context is moved by the cell's shift: clipped where the cell is drawn, the row's
         // highlight is drawn where the row is.
@@ -2106,9 +2186,18 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         _dropping.Clear();
 
         // Create or reuse elements for newly visible items
-        if (held >= 0) RealizeRow(held);
-        for (int i = newStart; i < newEnd; i++)
-            RealizeRow(i);
+        var making = Components.Making.Now;
+        making.Push(this);
+        try
+        {
+            if (held >= 0) RealizeRow(held, making);
+            for (int i = newStart; i < newEnd; i++)
+                RealizeRow(i, making);
+        }
+        finally
+        {
+            making.Pop();
+        }
         // Whatever was held back and not asked for again has left the viewport for good.
         _retained = null;
         _moving?.Clear();
@@ -2171,7 +2260,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     /// <summary>Makes row <paramref name="index"/> when it is not realized, and forces it to what the
     /// list decides about it.</summary>
-    private void RealizeRow(int index)
+    private void RealizeRow(int index, Components.Making making)
     {
         if (_activeElements.TryGetValue(index, out var live))
         {
@@ -2219,9 +2308,21 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             return;
         }
 
-        var element = _itemStateTemplate is { } stateTemplate ? stateTemplate(item, state)
-            : _itemRowTemplate is { } rowTemplate ? rowTemplate(item, state.IsSelected)
-            : _itemTemplate!(item);
+        Element element;
+        int mark = making.Mark;
+        try
+        {
+            element = _itemStateTemplate is { } stateTemplate ? stateTemplate(item, state)
+                : _itemRowTemplate is { } rowTemplate ? rowTemplate(item, state.IsSelected)
+                : _itemTemplate!(item);
+        }
+        catch (Exception e) when (UnhandledExceptions.Catches(e, this, UnhandledExceptionSource.Build))
+        {
+            making.Lose(mark);
+            // Told once the rows are made: the application's answer may change this list.
+            UnhandledExceptions.Hold(e, UnhandledExceptionSource.Build, this);
+            element = new FailedRow();
+        }
 
         // A keyed row that was on screen before the invalidation is patched from the
         // fresh one and kept, the way the reconciler keeps a keyed child: same object,
@@ -2497,6 +2598,12 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Name);
         foreach (var (index, row) in _activeElements)
         {
+            // Not made at all: made again, wherever its item is now.
+            if (row.Element is FailedRow)
+            {
+                _dropping.Add(index);
+                continue;
+            }
             if (index < items.Count && comparer.Equals(row.Item, items[index]))
             {
                 // The same item: kept, or made again in its other state.

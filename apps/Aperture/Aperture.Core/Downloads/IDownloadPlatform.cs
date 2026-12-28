@@ -32,6 +32,11 @@ public interface IDownloadPlatform
     /// <summary>Shows the queue's state outside the app (Android's notification). Called on any
     /// thread, at most a few times a second.</summary>
     void ShowProgress(DownloadQueueStatus status);
+
+    /// <summary>Whether <see cref="ShowProgress"/> shows anything. False on the desktop, which has no
+    /// notification: the queue then works out no status while bytes move, as each copies every record
+    /// (plan 17 round 22: 42.6 KB twice a second at 212 records). It still says when the queue is idle.</summary>
+    bool ShowsProgress => true;
 }
 
 /// <summary>The queue in a line: what runs, how far, and how many wait.</summary>

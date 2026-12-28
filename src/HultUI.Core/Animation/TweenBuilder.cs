@@ -14,6 +14,7 @@ public sealed class TweenBuilder<T>
     private Action? _markDirty;
     private int _cycles = 1;
     private bool _yoyo;
+    private bool _essential;
 
     internal TweenBuilder(T from, T to, Func<T, T, float, T> lerp, Action<T> setter)
     {
@@ -47,10 +48,34 @@ public sealed class TweenBuilder<T>
     /// instead of snapping back to the start. Only meaningful with a repeat.</summary>
     public TweenBuilder<T> Yoyo(bool yoyo = true) { _yoyo = yoyo; return this; }
 
+    /// <summary>
+    /// Keeps the tween for a user who asked the desktop for less motion
+    /// (<see cref="Animate.ReducedMotion"/>), where any other jumps to its end: for one whose steps
+    /// are what the user is there to see, or that counts time rather than moves something.
+    /// </summary>
+    public TweenBuilder<T> Essential() { _essential = true; return this; }
+
+    /// <summary>
+    /// Starts the tween. For a user who asked for less motion it waits out its
+    /// <see cref="Delay"/>, goes to the value it would have ended with and completes, with no frame
+    /// between; see <see cref="Essential"/>.
+    /// </summary>
     public TweenHandle Start()
     {
+        // The tweens that say what they mark write an element's own property. Any other writes
+        // what its app says, and one of those that never ends may be a clock or a busy mark: it has
+        // no end to jump to, and goes on.
+        bool ofElement = _markDirty is not null;
+        bool jumps = !_essential && (_cycles > 0 || ofElement);
+        // Two tweens that start each other as they complete, a pulse, would jump to and fro at every
+        // frame: a flicker, for those who asked for less. One started by a jump's completion
+        // completes when it would have.
+        float hold = AnimationManager.CompletingJump ? _duration * Math.Max(1, _cycles) : 0f;
         var tween = new Tween<T>(_from, _to, _duration, _delay, _easing, _lerp, _setter, _onComplete, _markDirty,
-            _cycles, _yoyo);
+            _cycles, _yoyo, jumps, hold);
+        // Its first step comes before the next frame, except where a build starts it: that frame
+        // would draw the start.
+        if (jumps && ofElement && _delay <= 0f && AnimationManager.ReducedMotion) tween.SetEnd();
         AnimationManager.Add(tween);
         return new TweenHandle(tween);
     }

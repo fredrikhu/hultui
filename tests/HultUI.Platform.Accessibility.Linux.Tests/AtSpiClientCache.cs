@@ -15,7 +15,10 @@ namespace HultUI.Platform.Accessibility.Linux.Tests;
 /// <item>A children-changed:add takes the child out of the parent's list and puts it back at the
 /// index the signal names; past the end, the parent's list is dropped and read from the bus.</item>
 /// <item>A children-changed:remove takes the child out of the parent's list.</item>
-/// <item>A cache-remove disposes the object: it leaves its parent's list.</item>
+/// <item>A child read by its index stays in the list, and does not learn its parent by it (a table's cells,
+/// step 3.2 of plan 25).</item>
+/// <item>A cache-remove disposes the object: it leaves its parent's list if it knows its parent, and else
+/// stays there, dead.</item>
 /// </list>
 /// </summary>
 internal sealed class AtSpiClientCache : IAtSpiSignals
@@ -31,18 +34,18 @@ internal sealed class AtSpiClientCache : IAtSpiSignals
 
     /// <summary>The children a client reads for <paramref name="path"/>: its cached list, an empty
     /// slot read from <paramref name="tree"/>; all of it from the tree when the list was dropped. A
-    /// list that serves its items on demand answers each by its index (GetChildAtIndex).</summary>
+    /// list that serves its items on demand answers each by its index (GetChildAtIndex), as a table's row does its cells.</summary>
     public List<string> ChildrenOf(IAtSpiTree tree, string path)
     {
         var acc = tree.Find(path);
         IReadOnlyList<string> real = acc?.Served is { } served
             ? [.. Enumerable.Range(0, served.Count).Select(served.PathOf)]
+            : acc?.Cells is { } cells ? [.. Enumerable.Range(0, cells.Count).Select(i => acc.ChildPathAt(i)!)]
             : acc?.ChildPaths ?? [];
         if (_uncached.Contains(path) || !_children.TryGetValue(path, out var cached)) return [.. real];
-        var result = new List<string>(cached.Count);
         for (int i = 0; i < cached.Count; i++)
-            result.Add(cached[i] ?? (i < real.Count ? real[i] : "<none>"));
-        return result;
+            cached[i] ??= i < real.Count ? real[i] : null;
+        return [.. cached.Select(c => c ?? "<none>")];
     }
 
     public void EmitCacheAdd(IAtSpiTree tree, AtSpiAccessible node)
@@ -58,8 +61,12 @@ internal sealed class AtSpiClientCache : IAtSpiSignals
         siblings[node.IndexInParent] = node.Path;
     }
 
+    /// <summary>Runs as a cache-remove arrives: a client that asks again in the middle of a change.</summary>
+    public Action? CacheRemoved;
+
     public void EmitCacheRemove(string path)
     {
+        CacheRemoved?.Invoke();
         if (_parent.Remove(path, out var parent) && _children.TryGetValue(parent, out var siblings))
             siblings.Remove(path);
         _children.Remove(path);

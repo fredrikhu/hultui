@@ -5,6 +5,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 using HultUI.Rendering.Skia;
@@ -18,7 +19,7 @@ namespace HultUI.Samples.Fluent;
 using Text = HultUI.Core.Builders.Text;
 
 /// <summary>
-/// The four pages. They are ordinary functions returning elements — there is no page type, no
+/// The pages. They are ordinary functions returning elements — there is no page type, no
 /// registration and no frame: <see cref="FluentApp"/> switches on an enum and builds one.
 /// </summary>
 public static class Pages
@@ -175,7 +176,7 @@ public static class Pages
             // thing selecting a swatch did was shrink its colour from 38px to 34px. Measured.
             // An outline also keeps both states the same size, and the row's 8px gap has room
             // for the 4px it reaches, since only one swatch is ever selected.
-            swatches.Add(F.Focusable(Box.New().FlexShrink(0)
+            swatches.Add(Box.New().FlexShrink(0)
                 .Width(40f).Height(40f)
                 .CornerRadius(Fluent.ControlRadius)
                 .Background(color)
@@ -184,7 +185,7 @@ public static class Pages
                 .Cursor(CursorType.Pointer)
                 .Opacity(selected ? 1f : 0.9f)
                 .OnHover(b => b.Opacity(1f))
-                .OnClick(_ => app.SetAccent(index))
+                .Pressable(() => app.SetAccent(index))
                 .AccessibleRole(AccessibilityRole.Button)
                 .AccessibleName(preset.Name)
                 // One of a set to pick from: a reader says which is chosen (TalkBack said nothing
@@ -192,7 +193,7 @@ public static class Pages
                 .AccessibleSelected(selected)
                 .Children(selected
                     ? IconRenderer.Draw(Icons.Success, 16f, p.TextOnAccent)
-                    : Box.New()), () => app.SetAccent(index)));
+                    : Box.New()));
         }
 
         return F.Card(p)
@@ -208,13 +209,13 @@ public static class Pages
     }
 
     private static Element LinkCard(FluentPalette p, Icon icon, string title, string description) =>
-        F.Focusable(F.Card(p)
+        F.Card(p)
             .MinHeight(60f)
             .Padding(new Thickness(10, 16, 10, 16))
             .FlexDirection(FlexDirection.Row)
             .Gap(16f)
             .AlignItems(AlignItems.Center)
-            .Cursor(CursorType.Pointer)
+            .Pressable(() => { })
             .OnHover(b => b.Background(p.CardHover))
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(title)
@@ -226,7 +227,7 @@ public static class Pages
                 Flex.Column(gap: 2f).FlexGrow(1).Children(
                     F.Body(p, title),
                     F.Secondary(p, description)),
-                IconRenderer.Draw(Icons.ChevronRight, 12f, p.TextSecondary)), () => { });
+                IconRenderer.Draw(Icons.ChevronRight, 12f, p.TextSecondary));
 
     // ──────────────────────────────────────────────────────────────────────
     // Controls gallery
@@ -239,10 +240,12 @@ public static class Pages
             .Width(240f);
 
         var combo = Dropdown.New(["Never", "When plugged in", "Always"], app.ComboChoice)
-            .Changed(i => app.ComboChoice = i);
+            .Changed(i => app.ComboChoice = i)
+            .AccessibleName("Download updates");
 
         var volume = Slider.New(app.Volume, 0, 100)
             .OnValueChanged(v => app.Volume = v)
+            .AccessibleName("Volume")
             .Width(260f);
         volume.ThumbRadius = 10f;
 
@@ -298,7 +301,7 @@ public static class Pages
         items.Add(Section(p, "Table",
             Flex.Column(gap: 0).Height(250f).Children(
                 app.Downloads.Header(),
-                app.Downloads.Body(FluentApp.DownloadRows).FlexGrow(1))));
+                DownloadRows(app, p).FlexGrow(1))));
 
         items.Add(Section(p, "Ranges",
             Flex.Column(gap: 16f).Children(
@@ -324,6 +327,41 @@ public static class Pages
         return Column([.. items]);
     }
 
+    /// <summary>The gallery's table's rows: one is chosen by a press, and by the arrow keys, Home and End
+    /// while the table has the keyboard. A screen reader reads the row, and its cells one by one.</summary>
+    private static VirtualListElement<FluentApp.Download> DownloadRows(FluentApp app, FluentPalette p)
+    {
+        var rows = app.Downloads.Sort(FluentApp.DownloadRows);
+        var list = app.Downloads.Body(FluentApp.DownloadRows)
+            .SelectedIndex(Chosen())
+            .SelectionHighlight(p.SubtleHover, 4f)
+            .OnActivateItem(row => app.ChosenDownload = row)
+            .OnKeyDown(e =>
+            {
+                int next = e.Key switch
+                {
+                    KeyCode.Up => Math.Max(0, Chosen() - 1),
+                    KeyCode.Down => Math.Min(rows.Count - 1, Chosen() + 1),
+                    KeyCode.Home => 0,
+                    KeyCode.End => rows.Count - 1,
+                    _ => -1,
+                };
+                if (next < 0 || e.Modifiers != KeyModifiers.None) return;
+                e.Handled = true;
+                app.ChosenDownload = rows[next];
+            })
+            .AccessibleName("Downloads");
+        list.IsFocusable = true;
+        return list;
+
+        int Chosen()
+        {
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i] == app.ChosenDownload) return i;
+            return -1;
+        }
+    }
+
     /// <summary>A button with a flyout under it — the framework's popover in WinUI's look.</summary>
     private static Element FlyoutButton(FluentPalette p, FluentApp app)
     {
@@ -337,6 +375,61 @@ public static class Pages
         Flex.Row(gap: 12f).FlexShrink(0).AlignItems(AlignItems.Center).Children(
             F.ToggleSwitch(p, on, onChanged, label),
             F.Body(p, label));
+
+    // ──────────────────────────────────────────────────────────────────────
+    // Form
+    // ──────────────────────────────────────────────────────────────────────
+
+    /// <summary>Fields that say their label, that they are required and what is wrong with them to a screen
+    /// reader. The same as the reader VM's native form (scripts/reader-vm/guest/winui-reference --form),
+    /// which they are compared with.</summary>
+    public static Element Form(FluentApp app, FluentPalette p)
+    {
+        string? postcode = app.FormPostcode.Length == 5 && app.FormPostcode.All(char.IsAsciiDigit) ? null : "Enter five digits.";
+        string? country = app.FormCountry >= 0 ? null : "Choose a country.";
+        string? terms = app.FormTerms ? null : "Accept the terms.";
+        string? age = app.FormAge.Length == 0 || int.TryParse(app.FormAge, out _) ? null : "Enter your age in years.";
+        var nickname = TextInput.New(app.FormNickname).OnTextChanged(v => app.FormNickname = v).Width(280f);
+        nickname.On<BlurEvent>(_ => app.FormNicknameError = app.FormNickname.All(char.IsLetter) ? null : "Use letters only.");
+
+        return Column(
+            F.Title(p, "Form").Margin(new Thickness(0, 0, 8, 0)),
+            F.Body(p, "Each label names its field, and each field says itself whether it is required and "
+                    + "what is wrong with it. Send goes to the first field with an error.")
+                .TextColor(p.TextSecondary).Margin(new Thickness(0, 0, 16, 0)),
+            F.Card(p).Padding(new Thickness(20, 20, 20, 20)).Children(
+                Flex.Column(gap: 16f).AlignItems(AlignItems.FlexStart).WithRef(app.FormFields).Children(
+                    Field.New("Email address", TextInput.New(app.FormEmail).OnTextChanged(v => app.FormEmail = v).Width(280f))
+                        .Required().Error(app.FormEmailError),
+                    Field.New("Postcode", TextInput.New(app.FormPostcode).OnTextChanged(v => app.FormPostcode = v).Width(280f)).Error(postcode),
+                    Field.New("Nickname", nickname).Error(app.FormNicknameError),
+                    Field.New("Country", Dropdown.New(["Denmark", "Norway", "Sweden"], app.FormCountry)
+                        .Changed(i => app.FormCountry = i).Width(280f)).Required().Error(country),
+                    Field.New(Checkbox.New(app.FormTerms, "Terms").OnCheckedChanged(v => app.FormTerms = v)).Required().Error(terms),
+                    Field.New("Age", TextInput.New(app.FormAge).OnTextChanged(v => app.FormAge = v).Width(280f)).Error(age),
+                    Agreement(app, p),
+                    Button.New("Send").OnClick(_ =>
+                    {
+                        app.FormEmailError = app.FormEmail.Contains('@') ? null : "Enter an address with an @.";
+                        Field.FocusFirstError(app.FormFields.Current);
+                    }))),
+            // In another language than the app: a screen reader is told so of each.
+            F.Card(p).Margin(new Thickness(8, 0, 0, 0)).Padding(new Thickness(20, 20, 20, 20)).Children(
+                Flex.Column(gap: 16f).AlignItems(AlignItems.FlexStart).Children(
+                    F.Body(p, "Tout est bien qui finit bien.").Language("fr"),
+                    Field.New("Your answer in French", TextInput.New(app.FormFrench).OnTextChanged(v => app.FormFrench = v)
+                        .Width(280f).Language("fr")))));
+    }
+
+    /// <summary>Links in a text: Tab stops at each, Enter opens it, and a reader finds each as a link.</summary>
+    private static Element Agreement(FluentApp app, FluentPalette p)
+    {
+        const string text = "By signing up you accept the terms of use and the privacy policy.";
+        TextLink To(string words) => new(text.IndexOf(words, StringComparison.Ordinal), words.Length, words);
+        return F.Body(p, text)
+            .Links([To("terms of use"), To("privacy policy")], words => app.FormLinks.Current?.Announce($"Opened the {words}"))
+            .Width(280f).WithRef(app.FormLinks);
+    }
 
     // ──────────────────────────────────────────────────────────────────────
     // Rich text
@@ -353,6 +446,7 @@ public static class Pages
             .OnLinkRequested(app.NotesToolbar.OpenLinkEditor)
             .OnImageRequested(app.NotesToolbar.OpenPictureEditor)
             .Images(app.Picture)
+            .OnImagePasted(app.StorePicture, e => app.NotesExported = "Could not add the picture: " + e.Message)
             .HighlightSearch(app.NotesFind.IsOpen ? app.NotesFind.Search : null)
             .OnLinkActivated(url => app.ClickCount++)
             .ReadOnly(app.NotesReadOnly)
@@ -369,7 +463,8 @@ public static class Pages
             F.Body(p, "A RichTextEditor and its toolbar, on the framework's text pipeline. Markdown "
                     + "shortcuts work as you type, Ctrl+B/I/U format, Ctrl+K adds a link, Ctrl+F "
                     + "finds, and Tab nests a list item. In a table, Tab moves cell to cell and the "
-                    + "context menu adds rows and columns; a picture's address is a file path here.")
+                    + "context menu adds rows and columns. A picture's address is a file path here, and "
+                    + "one that is pasted, a screenshot say, is kept as a file.")
                 .TextColor(p.TextSecondary).Margin(new Thickness(0, 0, 16, 0)),
             Section(p, "Editor",
                 Flex.Column(gap: 10f).Children([

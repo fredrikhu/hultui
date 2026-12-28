@@ -130,6 +130,185 @@ internal static class HelloApp
     }
 
     /// <summary>
+    /// Plan 25 step 1.5b (scripts/talkback-fields-check.ps1): a form's fields. One with a label, required, that
+    /// turns wrong when a letter is typed in it; and a required check box that is wrong until it is checked.
+    /// </summary>
+    private static void RunFields(Stopwatch clock)
+    {
+        using var app = new Application("HultUI fields", 400, 800);
+        var age = new HultUI.Core.Reactivity.Ref<HultUI.Core.Elements.TextInputElement>();
+        var field = TextInput.New("").FlexShrink(0).AccessibleRequired();
+        field.AccessibleDescription = "In years.";
+        field.OnTextChanged(v =>
+        {
+            field.AccessibleError = v.All(char.IsAsciiDigit) ? null : "Enter only digits.";
+            Info($"field: {v}, error {field.AccessibleError ?? "none"}");
+        });
+        field.WithRef(age);
+        var terms = Checkbox.New(false, "Terms").AccessibleRequired().AccessibleError("Accept the terms.");
+        terms.OnCheckedChanged(on => terms.AccessibleError = on ? null : "Accept the terms.");
+        app.SetRoot(Flex.Column(gap: 12).Padding(16).Children(
+            Text.New("A form").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0),
+            Text.New("Age").LabelFor(age), field, terms));
+        Info($"fields sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
+    /// Plan 25 step 2.3 (scripts/talkback-links-check.ps1): a label with two links, the second of which wraps.
+    /// </summary>
+    private static void RunLinks(Stopwatch clock)
+    {
+        using var app = new Application("HultUI links", 400, 800);
+        const string text = "You accept the terms of use, and what we wrote in the privacy policy, by signing up.";
+        HultUI.Core.Elements.TextLink To(string words) => new(text.IndexOf(words, StringComparison.Ordinal), words.Length, words);
+        var label = Text.New(text).FontSize(22f).Links([To("terms of use"), To("what we wrote in the privacy policy")],
+            words => Info($"opened {words}"));
+        app.SetRoot(Flex.Column(gap: 24).Padding(16).Children(
+            Text.New("Links").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0), label, HultUI.Core.Builders.Button.New("Next")));
+        Info($"links sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
+    /// Plan 25 step 3.4 (scripts/talkback-language-check.ps1): an app in English with a text and a field in
+    /// French, and a field that says nothing of what is in it.
+    /// </summary>
+    private static void RunLanguage(Stopwatch clock)
+    {
+        using var app = new Application("HultUI language", 400, 800);
+        HultUI.Core.Localization.Strings.Language = "en";
+        app.SetRoot(Flex.Column(gap: 24).Padding(16).Children(
+            Text.New("Reports").FontSize(24f).FlexShrink(0),
+            Text.New("Tout est bien").FontSize(24f).FlexShrink(0).Language("fr"),
+            TextInput.New("Bonne nuit").FlexShrink(0).Language("fr"),
+            TextInput.New("God natt").FlexShrink(0)));
+        Info($"language sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
+    /// Plan 25 step 3.2 (scripts/talkback-table-check.ps1): a table of 40 rows, or of 3,000 (`table-long`), whose
+    /// rows the bridge serves on demand. A press on a row chooses it, and so do the arrow keys, Home and End; a
+    /// press on a header sorts.
+    /// </summary>
+    private static void RunTable(Stopwatch clock, int count)
+    {
+        using var app = new Application("HultUI table", 400, 800);
+        app.SetRoot(new TablePage(count).Mount());
+        Info($"table sample of {count} rows made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    private sealed class TablePage : HultUI.Core.Components.Component
+    {
+        private sealed record Row(string Name, int Kilobytes, string Kind);
+        private readonly Row[] _rows;
+        private readonly TableView<Row> _table;
+        private readonly HultUI.Core.Reactivity.Ref<HultUI.Core.Elements.VirtualListElement<Row>> _list = new();
+        private Row? _chosen;
+
+        public TablePage(int count)
+        {
+            _rows = [.. Enumerable.Range(1, count).Select(i => new Row($"File {i}", i * 7 % 100 + 1, i % 3 == 0 ? "Picture" : "Text"))];
+            _table = new(
+            [
+                new TableColumn<Row> { Id = "name", Header = "Name", Fill = 1, Text = r => r.Name, Compare = (a, b) => string.CompareOrdinal(a.Name, b.Name) },
+                new TableColumn<Row> { Id = "size", Header = "Size", Width = 90, Text = r => $"{r.Kilobytes} KB", Compare = (a, b) => a.Kilobytes.CompareTo(b.Kilobytes) },
+                new TableColumn<Row> { Id = "kind", Header = "Kind", Width = 90, Text = r => r.Kind },
+            ], MarkDirty) { RowHeight = 48f };
+        }
+
+        public override HultUI.Core.Elements.Element Build()
+        {
+            var rows = _table.Sort(_rows);
+            int chosen = -1;
+            for (int i = 0; i < rows.Count && chosen < 0; i++)
+                if (rows[i] == _chosen) chosen = i;
+            var list = _table.Body(_rows).SelectedIndex(chosen).AccessibleName("Files").FlexGrow(1)
+                .OnActivateItem(Choose)
+                .OnKeyDown(e =>
+                {
+                    int next = e.Key switch
+                    {
+                        HultUI.Core.Events.KeyCode.Up => Math.Max(0, chosen - 1),
+                        HultUI.Core.Events.KeyCode.Down => Math.Min(rows.Count - 1, chosen + 1),
+                        HultUI.Core.Events.KeyCode.Home => 0,
+                        HultUI.Core.Events.KeyCode.End => rows.Count - 1,
+                        _ => -1,
+                    };
+                    if (next < 0) return;
+                    e.Handled = true;
+                    Choose(rows[next]);
+                    _list.Current?.ScrollIndexIntoView(next);
+                });
+            list.IsFocusable = true;
+            list.WithRef(_list);
+            return Flex.Column(gap: 12).Padding(16).FlexGrow(1).Children(
+                Text.New("A table").FontSize(24f).FontWeight(FontWeight.Bold).FlexShrink(0),
+                _table.Header(),
+                list,
+                HultUI.Core.Builders.Button.New("Next").FlexShrink(0));
+
+            void Choose(Row row)
+            {
+                _chosen = row;
+                Info($"chose {row.Name}");
+                MarkDirty();
+            }
+        }
+    }
+
+    /// <summary>
+    /// What TalkBack says as something else than a table's row is chosen (scripts/talkback-selected-check.ps1):
+    /// tabs, two swatches, a button that chooses another swatch than the one TalkBack is on, and a search field
+    /// that keeps the keyboard while its arrow keys choose in the list below it.
+    /// </summary>
+    private static void RunSelected(Stopwatch clock)
+    {
+        using var app = new Application("HultUI selected", 400, 800);
+        app.SetRoot(new SelectedPage().Mount());
+        Info($"selected sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    private sealed class SelectedPage : HultUI.Core.Components.Component
+    {
+        private static readonly string[] Colours = ["Blue", "Green"], Towns = ["Oslo", "Paris", "Quito", "Rome", "Sofia"];
+        private int _colour = -1, _town;
+
+        public override HultUI.Core.Elements.Element Build() => Flex.Column(gap: 16).Padding(16).FlexGrow(1).Children(
+            HultUI.Core.Elements.Tabs.New().Height(100).FlexGrow(0).FlexShrink(0)
+                .Tab(new HultUI.Core.Elements.TabItem { Label = "First", Content = () => Text.New("The first page") })
+                .Tab(new HultUI.Core.Elements.TabItem { Label = "Second", Content = () => Text.New("The second page") }),
+            Flex.Row(gap: 16).FlexShrink(0).Children([.. Colours.Select((name, i) => (HultUI.Core.Elements.Element)
+                HultUI.Core.Builders.Button.New(name).AccessibleSelected(_colour == i).OnClick(_ => Colour(i)))]),
+            HultUI.Core.Builders.Button.New("Choose Green").FlexShrink(0).OnClick(_ => Colour(1)),
+            TextInput.New("").AccessibleName("Find a town").FlexShrink(0).OnKeyDown(e =>
+            {
+                int next = e.Key switch
+                {
+                    HultUI.Core.Events.KeyCode.Up => Math.Max(0, _town - 1),
+                    HultUI.Core.Events.KeyCode.Down => Math.Min(Towns.Length - 1, _town + 1),
+                    _ => -1,
+                };
+                if (next < 0) return;
+                e.Handled = true;
+                _town = next;
+                MarkDirty();
+            }),
+            HultUI.Core.Elements.VirtualListElement<string>.New().ItemHeight(48).Height(260).FlexShrink(0)
+                .RenderWith(t => Text.New(t)).Items(Towns).SelectedIndex(_town).AccessibleName("Towns"));
+
+        private void Colour(int i)
+        {
+            _colour = i;
+            Info($"colour {Colours[i]}");
+            MarkDirty();
+        }
+    }
+
+    /// <summary>
     /// Plan 20 phase 5: video through libmpv on GL ES (native/mpv/build-libmpv-android.sh),
     /// scripts/video-check.ps1. Plays <see cref="VideoFile"/> in HultUI's player and logs the first
     /// frame and the frames drawn. With no file it asks for mpv's lavfi test pattern, which the
@@ -259,6 +438,13 @@ internal static class HelloApp
             // SDL_SetMainReady is HultUIActivity's now, before RunApp.
             if (Sample == "fluent") RunFluent(clock);
             else if (Sample == "a11y") RunA11y(clock);
+            else if (Sample == "fields") RunFields(clock);
+            else if (Sample == "links") RunLinks(clock);
+            else if (Sample == "language") RunLanguage(clock);
+            else if (Sample == "table") RunTable(clock, 40);
+            else if (Sample == "table-long") RunTable(clock, 3_000);
+            else if (Sample == "selected") RunSelected(clock);
+            else if (Sample == "targets") TargetsPage.Run(clock);
             else if (Sample == "video") RunVideo(clock);
             else if (Sample == "password") RunPassword(clock);
             else if (Sample == "credentials") TestCredentials();

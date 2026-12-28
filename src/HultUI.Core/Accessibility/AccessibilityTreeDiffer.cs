@@ -156,6 +156,27 @@ public static class AccessibilityTreeDiffer
         // Left out, a tree whose only change it was went unapplied, and the old id was answered.
         if (rare && prev.AutomationId != curr.AutomationId)
             changes.Add(new PropertyChange(curr, AccessibilityProperties.AutomationId));
+        // The same for a menu bar title's mnemonic: no event, as a Win32 menu raises none for it.
+        if (rare && prev.AccessKey != curr.AccessKey)
+            changes.Add(new PropertyChange(curr, AccessibilityProperties.AccessKey));
+        // A heading that says no level has one from its role alone (AccessibilityNode.HeadingLevel).
+        if ((rare || prev.Role != curr.Role) && prev.HeadingLevel != curr.HeadingLevel)
+            changes.Add(new PropertyChange(curr, AccessibilityProperties.HeadingLevel));
+        if (rare && !ReferenceEquals(prev.Semantics, curr.Semantics))
+        {
+            if (prev.Semantics?.Language != curr.Semantics?.Language)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Language));
+            if (prev.IsRequired != curr.IsRequired)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.IsRequired));
+            if (prev.IsReadOnly != curr.IsReadOnly)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.IsReadOnly));
+            if (prev.Error != curr.Error)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Error, prev));
+            if (prev.LabelledBy != curr.LabelledBy || prev.LabelFor != curr.LabelFor)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Label));
+            if (!ReferenceEquals(prev.Columns, curr.Columns) || prev.Column != curr.Column)
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.Columns, prev));
+        }
         // A node that offers text tells a change of it as a text change (UIA TextChanged, AT-SPI
         // text-changed), not as its value: the value of a rich text editor is the whole document,
         // and a keystroke raised it in a UIA property change (a 749,017-character BSTR) and an

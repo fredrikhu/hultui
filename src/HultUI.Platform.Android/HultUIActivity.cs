@@ -36,12 +36,20 @@ public abstract class HultUIActivity : SDLActivity
     /// SDL's recommended set, for the <c>[Activity]</c> attribute: SDL handles these changes
     /// itself, and an activity Android re-created on rotation or a keyboard plugged in would start
     /// a second SDL. A constant, so it fits the attribute.
+    ///
+    /// The last three are the system's bold text, a grammatical gender the app asks for, and the
+    /// system's colours (a wallpaper, a theme colour, a contrast level). .NET for Android's manifest
+    /// generator does not know them and leaves them out, so the package's build step writes them
+    /// into the manifest (HultUI.Platform.Android.targets).
     /// </summary>
+#pragma warning disable CA1416 // bits for the manifest: an older Android passes over the ones it does not know
     public const ConfigChanges ConfigurationChanges =
         ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.ScreenLayout
         | ConfigChanges.SmallestScreenSize | ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden
         | ConfigChanges.Navigation | ConfigChanges.UiMode | ConfigChanges.Density
-        | ConfigChanges.FontScale | ConfigChanges.Locale | ConfigChanges.LayoutDirection;
+        | ConfigChanges.FontScale | ConfigChanges.Locale | ConfigChanges.LayoutDirection
+        | ConfigChanges.FontWeightAdjustment | ConfigChanges.GrammaticalGender | ConfigChanges.AssetsPaths;
+#pragma warning restore CA1416
 
     /// <summary>
     /// One activity per task, for the <c>[Activity]</c> attribute. SDL quits the process when
@@ -166,6 +174,8 @@ public abstract class HultUIActivity : SDLActivity
         // The services that need only a Context (HultUIInitializer registers them first in every
         // process; this covers an app whose manifest left the provider out).
         HultUIInitializer.Register(this);
+        // Less motion, more contrast, the font size: before SDL starts the app, which reads them.
+        _preferences = new AndroidDesktopPreferences(this);
         base.OnCreate(savedInstanceState);
         // Runtime permissions (docs/design/PERMISSIONS.md): made before the first resume, which lets
         // questions be asked.
@@ -236,6 +246,14 @@ public abstract class HultUIActivity : SDLActivity
         AndroidWidgets.Opened(intent);
     }
 
+    private AndroidDesktopPreferences? _preferences;
+
+    public override void OnConfigurationChanged(global::Android.Content.Res.Configuration newConfig)
+    {
+        base.OnConfigurationChanged(newConfig);
+        _preferences?.Read(newConfig);
+    }
+
     // Runtime permissions behind HultUI.Permissions; told of the activity's life below.
     private AndroidPermissions? _permissions;
 
@@ -256,6 +274,7 @@ public abstract class HultUIActivity : SDLActivity
         // Before SDL ends the app's loop: an open request says where its permission stands while the
         // app can still hear it.
         _permissions?.Destroyed();
+        _preferences?.Destroyed();
         base.OnDestroy();
     }
 

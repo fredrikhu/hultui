@@ -14,12 +14,22 @@
       href: REACTIVITY.md
     - name: Animations
       href: ANIMATIONS.md
+    - name: Errors
+      href: ERRORS.md
     - name: Focus and keyboard
       href: FOCUS.md
+    - name: Accessibility
+      href: ACCESSIBILITY.md
     - name: Drag and drop
       href: DRAG-AND-DROP.md
+    - name: Saving a PDF
+      href: PDF.md
     - name: Video playback
       href: MEDIA.md
+    - name: Charts
+      href: CHARTS.md
+    - name: Diagrams
+      href: DIAGRAMS.md
     - name: Web views
       href: WEBVIEW.md
     - name: Multi-window
@@ -28,6 +38,8 @@
       href: CUSTOM-CHROME.md
     - name: Android
       href: ANDROID.md
+    - name: Godot games
+      href: GODOT.md
     - name: System notifications
       href: NOTIFICATIONS.md
     - name: Home-screen widgets
@@ -36,12 +48,16 @@
       href: ICONS.md
     - name: Themes
       href: THEMES.md
+    - name: Localization
+      href: LOCALIZATION.md
 - name: Testing and tooling
   items:
     - name: Headless testing
       href: HEADLESS.md
     - name: DevTools
       href: DEVTOOLS.md
+    - name: Hot reload
+      href: HOT-RELOAD.md
     - name: Native AOT
       href: NATIVE-AOT.md
 - name: Reference
@@ -64,7 +80,13 @@
       href: design/WINFORMS-INTEROP.md
     - name: Media (video player)
       href: design/MEDIA.md
+    - name: Charts (design)
+      href: design/CHARTS.md
+    - name: Diagrams (design)
+      href: design/DIAGRAMS.md
     - name: Runtime permissions
       href: design/PERMISSIONS.md
+    - name: Desktop integration (design)
+      href: design/DESKTOP-INTEGRATION.md
 - name: API
   href: api/toc.yml

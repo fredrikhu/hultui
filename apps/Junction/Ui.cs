@@ -221,14 +221,35 @@ public static class Ui
         return style;
     }
 
+    /// <summary>A square button showing an icon alone, named for a reader by its tooltip less the key
+    /// hint ("Fullscreen diff (F11)" is named "Fullscreen diff"): a tooltip is no name, so each was
+    /// read as "button" and nothing more (plan 17 round 22). A caller's own name, set after, wins.</summary>
     public static ButtonElement IconButton(string glyph, Action onClick, string? tooltip = null, float size = 34f)
     {
         var b = Button.New(ButtonVariant.Secondary).Style(IconStyle(size));
         b.AddChild(Icon(glyph, 15f, Nocturne.Text));
-        if (tooltip != null) b.Tooltip(tooltip);
+        if (tooltip != null)
+        {
+            b.Tooltip(tooltip);
+            b.AccessibleName = IconButtonName(tooltip);
+        }
         b.OnClick(_ => onClick());
         return b;
     }
+
+    /// <summary>A tooltip less a trailing key hint in parentheses, made once for each tooltip: the
+    /// buttons are made on every build.</summary>
+    private static string IconButtonName(string tooltip)
+    {
+        if (IconButtonNames.TryGetValue(tooltip, out var name)) return name;
+        name = tooltip;
+        int open = tooltip.LastIndexOf(" (", StringComparison.Ordinal);
+        if (open > 0 && tooltip.EndsWith(')')) name = tooltip[..open];
+        IconButtonNames[tooltip] = name;
+        return name;
+    }
+
+    private static readonly Dictionary<string, string> IconButtonNames = new(StringComparer.Ordinal);
 
     /// <summary>
     /// An icon button that cannot be pressed: the same footprint, dimmed, its click swallowed

@@ -14,7 +14,7 @@ on:
   workflow_call:
     inputs:
       app:
-        description: vesper, junction, reel, aperture or meridian
+        description: vesper, junction, reel, aperture, meridian, lattice or tempo
         required: true
         type: string
       version:

@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Platform.Accessibility.Android.Tests;
@@ -36,6 +37,33 @@ public class SpokenStateTests
         Assert.Equal("Checked", h.Node(large).StateDescription);
         Assert.True(h.Node(large).Has(AndroidNodeFlags.Checked));
         Assert.False(h.Node(large).Has(AndroidNodeFlags.Selected));
+    }
+
+    /// <summary>A form's field, as Android has one: the label's words as the hint, and not as a link too, which
+    /// TalkBack would say after them ("…, for Age"); required, which Android before 16 has no property for, in
+    /// the words of its state; and what is wrong as its error, which TalkBack says itself, not in the hint.</summary>
+    [Fact]
+    public void AField_SaysItsLabel_ThatItIsRequired_AndWhatIsWrong()
+    {
+        var age = new Core.Reactivity.Ref<TextInputElement>();
+        var terms = Checkbox.New(false, "Terms").AccessibleRequired();
+        var input = TextInput.New("12").AccessibleRequired().AccessibleError("Enter your age.").AccessibleDescription("In years.");
+        input.WithRef(age);
+        var plain = TextInput.New("");
+        using var h = Page(Text.New("Age").LabelFor(age), input, terms, plain);
+
+        var node = h.Node(input);
+        Assert.Equal(("Age, In years.", "Enter your age."), (node.HintText, node.Error));
+        Assert.True(node.Has(AndroidNodeFlags.Required | AndroidNodeFlags.Invalid));
+        Assert.Equal(("Required", (string?)null), (AndroidNodeMapper.StateWords(node, hasRequired: false), AndroidNodeMapper.StateWords(node, hasRequired: true)));
+
+        node = h.Node(terms);
+        Assert.Equal(("Not checked, Required", "Not checked"), (AndroidNodeMapper.StateWords(node, hasRequired: false), AndroidNodeMapper.StateWords(node, hasRequired: true)));
+        Assert.False(node.Has(AndroidNodeFlags.Invalid));
+
+        node = h.Node(plain);
+        Assert.False(node.Has(AndroidNodeFlags.Required) || node.Has(AndroidNodeFlags.Invalid));
+        Assert.Null(AndroidNodeMapper.StateWords(node, hasRequired: false));
     }
 
     /// <summary>A column header has no role word of ours: TalkBack says "column header" for a
@@ -103,8 +131,9 @@ public class SpokenStateTests
             && (e.Changes & AndroidContentChange.Subtree) != 0), events);
     }
 
-    /// <summary>The node TalkBack is on, picked (one of a set, a swatch), is said to be selected: of
-    /// the selection event TalkBack says the name alone. Another one picked is not said.</summary>
+    /// <summary>The node TalkBack is on, picked (one of a set, a swatch), is said to be selected, and that alone:
+    /// of the selection event TalkBack says the name, which it had just said, and "Selected" waited for it.
+    /// Another one picked is said by its name, with that event: a search field's arrow keys choose in a list.</summary>
     [Fact]
     public void ANodeTalkBackIsOn_Picked_IsSaidSelected_AndAnotherNot()
     {
@@ -120,10 +149,13 @@ public class SpokenStateTests
         green.AccessibleSelected = true;
         h.Apply();
         Assert.DoesNotContain(h.Sink.Events, e => e.Source == AndroidIds.Announcer);
+        Assert.Contains(h.Sink.Events, e => e.Type == AndroidEventType.ViewSelected && e.Source == h.Id(green));
 
+        h.Sink.Clear();
         green.AccessibleSelected = false;
         blue.AccessibleSelected = true;
         h.Apply();
+        Assert.DoesNotContain(h.Sink.Events, e => e.Type == AndroidEventType.ViewSelected);
         Assert.Contains(h.Sink.Events, e => e.Source == AndroidIds.Announcer);
         Assert.Equal("Selected", h.Bridge.Node(AndroidIds.Announcer)!.Text);
     }
@@ -167,5 +199,38 @@ public class SpokenStateTests
         notifications.AccessibleExpanded = false;
         h.Apply();
         Assert.Equal("Collapsed", h.Bridge.Node(AndroidIds.Announcer)!.Text);
+    }
+
+    /// <summary>Every word the bridge adds is in the app's language (plan 25, step 1.3b): the states, what
+    /// changed under the reader, and the roles TalkBack has no words for.</summary>
+    [Fact]
+    public void TheBridgesOwnWords_AreInTheAppsLanguage()
+    {
+        using var language = MarkedStrings.Use();
+        AccessibilityRole[] roles = [AccessibilityRole.Link, AccessibilityRole.Tab, AccessibilityRole.MenuItem, AccessibilityRole.Menu,
+            AccessibilityRole.MenuBar, AccessibilityRole.TreeItem, AccessibilityRole.SpinButton];
+        Element[] named = [.. roles.Select(role => (Element)Text.New("text").AccessibleRole(role))];
+        Element[] stated = [Checkbox.New(true, "Wi-Fi"), Checkbox.New(false, "Bluetooth"), ToggleSwitch.New(true, "Sound"), ToggleSwitch.New(false, "Light")];
+        var opened = Button.New("Notifications");
+        opened.AccessibleExpanded = false;
+        var chosen = Button.New("Blue");
+        chosen.AccessibleSelected = false;
+        using var h = Page([.. named, .. stated, opened, chosen]);
+        h.ReadAll();
+
+        Assert.Equal(["«Link»", "«Tab»", "«Menu item»", "«Menu»", "«Menu bar»", "«Tree item»", "«Spin button»"],
+            named.Select(e => h.Node(e).RoleDescription));
+        Assert.Equal(["«Checked»", "«Not checked»", "«On»", "«Off»"], stated.Select(e => h.Node(e).StateDescription));
+        Assert.Equal("«Expanded»", Said(opened, () => opened.AccessibleExpanded = true));
+        Assert.Equal("«Collapsed»", Said(opened, () => opened.AccessibleExpanded = false));
+        Assert.Equal("«Selected»", Said(chosen, () => chosen.AccessibleSelected = true));
+
+        string? Said(Element on, Action change)
+        {
+            h.Bridge.Perform(h.Id(on), AndroidActions.AccessibilityFocus);
+            change();
+            h.Apply();
+            return h.Bridge.Node(AndroidIds.Announcer)!.Text;
+        }
     }
 }

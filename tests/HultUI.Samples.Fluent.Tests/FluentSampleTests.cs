@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using HultUI.Headless;
 using Xunit;
 
@@ -363,6 +364,15 @@ public class FluentSampleTests
         var list = FirstOfType<VirtualListElement<FluentApp.Download>>(root, _ => true)!;
         Assert.Equal("Holiday photos.zip", list.Items[0].Name);
         Assert.Equal("README.txt", list.Items[^1].Name);
+
+        // The keyboard and a press choose a row of the order it is in.
+        list.Focus();
+        session.Window.PressKey(KeyCode.Down);
+        session.Window.PressKey(KeyCode.Down);
+        session.PumpFrames(2);
+        Assert.Equal("setup-x64.msi", app.ChosenDownload?.Name);
+        var chosen = Assert.Single(session.Window.FindByRole(AccessibilityRole.Table, "Downloads")!.Node.Children, r => r.IsSelected == true);
+        Assert.StartsWith("setup-x64.msi, Type Windows Installer", chosen.Name);
     }
 
     /// <summary>
@@ -391,6 +401,51 @@ public class FluentSampleTests
         session.PumpFrames(2);
         Assert.False(app.EmptyBinFlyout.IsOpen);
         Assert.Equal(1, app.ClickCount);
+    }
+
+    /// <summary>The form says what each field needs: its label as the name, required, and what is wrong with
+    /// it, which goes as the field is typed in.</summary>
+    [Fact]
+    public void TheFormsFieldsSayTheirLabel_RequiredAndWhatIsWrong()
+    {
+        var (session, app, _root) = Start();
+        using var _ = session;
+        GoTo(session, "Form");
+        (string? Name, bool Required, string? Error, bool Labelled) Of(AccessibilityRole role, string name)
+        {
+            var node = session.Window.FindByRole(role, name)!.Node;
+            return (node.Name, node.IsRequired, node.Error, node.LabelledBy is not null);
+        }
+        Assert.Equal(("Email address", true, null, true), Of(AccessibilityRole.TextInput, "Email address"));
+        Assert.Equal(("Postcode", false, "Enter five digits.", true), Of(AccessibilityRole.TextInput, "Postcode"));
+        Assert.Equal(("Terms", true, "Accept the terms.", false), Of(AccessibilityRole.Checkbox, "Terms"));
+        Assert.Equal(("Country", true, "Choose a country.", true), Of(AccessibilityRole.ComboBox, "Country"));
+
+        session.Window.FindByRole(AccessibilityRole.TextInput, "Postcode")!.Focus();
+        session.Window.PressKey(KeyCode.End);
+        session.Window.TypeText("345");
+        session.PumpFrames(3);
+        Assert.Equal("12345", app.FormPostcode);
+        Assert.Equal(("Postcode", false, null, true), Of(AccessibilityRole.TextInput, "Postcode"));
+
+        session.Window.FindByRole(AccessibilityRole.Checkbox, "Terms")!.Click();
+        session.PumpFrames(3);
+        Assert.Null(Of(AccessibilityRole.Checkbox, "Terms").Error);
+
+        // Looked at when it is left.
+        session.Window.FindByRole(AccessibilityRole.TextInput, "Nickname")!.Focus();
+        session.Window.TypeText("7");
+        session.PumpFrames(2);
+        Assert.Null(Of(AccessibilityRole.TextInput, "Nickname").Error);
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(2);
+        Assert.Equal("Use letters only.", Of(AccessibilityRole.TextInput, "Nickname").Error);
+
+        // Sent: to the first field with an error.
+        session.Window.FindByRole(AccessibilityRole.Button, "Send")!.Click();
+        session.PumpFrames(2);
+        Assert.Equal("Enter an address with an @.", Of(AccessibilityRole.TextInput, "Email address").Error);
+        Assert.True(session.Window.FindByRole(AccessibilityRole.TextInput, "Email address")!.IsFocused);
     }
 
     /// <summary>
@@ -434,6 +489,40 @@ public class FluentSampleTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    /// <summary>A picture pasted into the notes is kept as a file and drawn from it, and what is typed until
+    /// then stands after it.</summary>
+    [Fact]
+    public void APictureIsPastedIntoTheNotes()
+    {
+        var (session, app, _root) = Start();
+        using var _ = session;
+        GoTo(session, "Rich text");
+        var editor = app.NotesEditor.Current!;
+        var png = Pages.AuroraPng(120, 40);
+        session.Window.Clipboard.Data["image/png"] = png;
+        editor.Focus();
+        editor.State.Select(RichSelection.Caret(1, 4));
+        session.PumpFrame();
+        session.Window.PressKey(KeyCode.V, KeyModifiers.Ctrl);
+        session.PumpFrame();
+        session.Window.TypeText("!");
+        Assert.StartsWith("Text!", app.Notes[1].Text);
+
+        session.PumpUntil(() => app.Notes[2].Kind == BlockKind.Image, TimeSpan.FromSeconds(10));
+        session.PumpFrames(2);
+        var picture = app.Notes[2].Image!;
+        try
+        {
+            Assert.Equal(png, File.ReadAllBytes(picture.Source));
+            Assert.Equal((120, 40), (app.Picture(picture.Source)!.IntrinsicSize.Width, app.Picture(picture.Source)!.IntrinsicSize.Height));
+            Assert.Equal(("Text", "! can be"), (app.Notes[1].Text, app.Notes[3].Text[..8]));
+        }
+        finally
+        {
+            File.Delete(picture.Source);
         }
     }
 
@@ -514,7 +603,7 @@ public class FluentSampleTests
     /// visual, and Space works them.
     ///
     /// <para>They are boxes, and a box is neither focusable nor listening to the keyboard — so
-    /// without this every button, switch and nav item in the sample is mouse-only, invisible to
+    /// without <c>Pressable</c> every button, switch and nav item in the sample is mouse-only, invisible to
     /// Tab and to anything driving the app through the accessibility tree. It looks identical in
     /// a screenshot either way, which is exactly why it needs a test.</para>
     /// </summary>

@@ -1,6 +1,7 @@
 using System.Numerics;
 using HultUI.Core.DevTools;
 using HultUI.Core.Elements;
+using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 
@@ -11,6 +12,90 @@ namespace HultUI.Core.Rendering;
 
 public static class ElementRenderer
 {
+    // ──── Elements that failed to draw ────
+    //
+    // An element whose drawing threw is left out of the picture, with what is in it, until it
+    // changes (UnhandledExceptionSource.Draw): drawn every frame, it would fail every frame. The
+    // window draws the frame again from the start without it, so half an element never shows.
+
+    // The last exception that came out of a draw, and the innermost element it came out of.
+    private static Exception? s_failure;
+    private static Element? s_failed;
+    private static LeavingPicture? s_failedPicture;
+
+    // The elements left out, and the size of each when it failed. Weak: one that has left its
+    // window is nobody's to clear.
+    private static List<(WeakReference<Element> Element, float Width, float Height)>? s_leftOut;
+
+    /// <summary>For the filter in <see cref="RenderInPlace"/>, which the innermost element's runs
+    /// first. Always false: nothing is caught there.</summary>
+    private static bool NoteFailure(Exception e, Element element)
+    {
+        if (!ReferenceEquals(e, s_failure)
+            && (LeavingPicture.Drawing is null
+                ? UnhandledExceptions.Catches(e, element, UnhandledExceptionSource.Draw)
+                : UnhandledExceptions.MayCatch(e)))
+        {
+            s_failure = e;
+            s_failed = element;
+            s_failedPicture = LeavingPicture.Drawing;
+        }
+        return false;
+    }
+
+    /// <summary>When <paramref name="e"/> came out of the picture of something that has left, drops the picture:
+    /// the frame is drawn again without it. Nobody is told. The app has let go of the element, and may have
+    /// disposed of what it draws.</summary>
+    internal static bool DropFailedPicture(Exception e)
+    {
+        if (!IsDrawFailure(e) || s_failedPicture is not { } picture) return false;
+        s_failure = null;
+        s_failed = null;
+        s_failedPicture = null;
+        picture.End();
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="e"/> came out of an element's drawing.</summary>
+    internal static bool IsDrawFailure(Exception e) => ReferenceEquals(e, s_failure);
+
+    /// <summary>The element that <see cref="IsDrawFailure">came</see> out of.</summary>
+    internal static Element? Failed => s_failed;
+
+    /// <summary>Leaves the element the last exception came out of out of the picture, and returns it.</summary>
+    internal static Element LeaveOutFailed()
+    {
+        var element = s_failed!;
+        s_failure = null;
+        s_failed = null;
+        element.LeftOut = true;
+        (s_leftOut ??= []).Add((new WeakReference<Element>(element), element.Layout.Width, element.Layout.Height));
+        return element;
+    }
+
+    /// <summary>
+    /// Lets the elements that were left out and have changed since be drawn again. Twice a frame:
+    /// before the style and layout passes, which clear the marks they act on, and after them, when
+    /// an element may have another size.
+    /// </summary>
+    internal static void RetryChanged()
+    {
+        if (s_leftOut is not { } all) return;
+        for (int i = all.Count - 1; i >= 0; i--)
+        {
+            var (reference, width, height) = all[i];
+            if (reference.TryGetTarget(out var element))
+            {
+                if (element.DirtyFlags == DirtyFlags.None
+                    && element.Layout.Width == width && element.Layout.Height == height)
+                    continue;
+                element.LeftOut = false;
+            }
+            all.RemoveAt(i);
+        }
+        if (all.Count == 0) s_leftOut = null;
+    }
+
     public static void RenderTree(Element root, IRenderContext ctx, FrameTracer? tracer = null)
     {
         // No clip region above the root, so nothing is culled at the top level
@@ -45,8 +130,9 @@ public static class ElementRenderer
     private static void RenderInPlace(Element element, IRenderContext ctx, FrameTracer? tracer,
         float offsetX, float offsetY, Rect? cull)
     {
-        if (cull is Rect clip &&
-            !element.Layout.AbsoluteBorderBox.Translate(offsetX, offsetY).IntersectsWith(clip))
+        if (element.LeftOut) return; // it failed to draw, and has not changed since
+
+        if (cull is Rect clip && IsOutside(element, offsetX, offsetY, clip))
             return; // fully outside the visible clip region — skip the subtree
 
         // At opacity 0 the group would show nothing, so a subtree that only paints is left out as a
@@ -58,127 +144,187 @@ public static class ElementRenderer
 
         using var _trace = tracer is null ? default : tracer.BeginElement("Render", element);
 
-        // A transform rotates/scales the element and its subtree about its centre.
-        // Once transformed, the screen-axis-aligned cull rect no longer bounds the
-        // content, so culling is disabled for the subtree.
-        bool hasTransform = element.Transform is { } tf && !tf.IsIdentity;
-        if (hasTransform)
+        try
         {
-            ctx.PushTransform(TransformMatrix(element));
-            cull = null;
-        }
-
-        // Opacity blends the subtree as one group, drawn offscreen and composited once. The
-        // group is sized to what the subtree paints — unbounded, it is the size of the clip,
-        // the whole window or viewport for every faded element. It is pushed inside the
-        // transform, so its bounds are in the element's own coordinates and the surface maps
-        // them through the transform. A lone shape needs no group at all: it fades itself.
-        bool hasOpacity = false;
-        if (opacity < 1f)
-        {
-            if (element.Children.Count == 0 && element.RenderWithOpacity(ctx, opacity))
+            // A transform rotates/scales the element and its subtree about its centre. The
+            // subtree is culled in its own coordinates: the visible region taken back through
+            // the transform (CullThrough), so a zoomed-in diagram draws the nodes in view only.
+            bool hasTransform = element.HasTransform;
+            if (hasTransform)
             {
+                var matrix = element.TransformMatrix;
+                ctx.PushTransform(matrix);
+                cull = CullThrough(matrix, cull, ref offsetX, ref offsetY);
+            }
+
+            // Opacity blends the subtree as one group, drawn offscreen and composited once. The
+            // group is sized to what the subtree paints — unbounded, it is the size of the clip,
+            // the whole window or viewport for every faded element. It is pushed inside the
+            // transform, so its bounds are in the element's own coordinates and the surface maps
+            // them through the transform. A lone shape needs no group at all: it fades itself.
+            bool hasOpacity = false;
+            if (opacity < 1f)
+            {
+                if (element.Children.Count == 0 && element.Leaving is null && element.RenderWithOpacity(ctx, opacity))
+                {
+                    if (hasTransform)
+                        ctx.Pop();
+                    return;
+                }
+                if (SubtreePaintBounds(element, ctx, offsetX, offsetY, cull) is Rect bounds)
+                    ctx.PushOpacity(opacity, bounds);
+                else
+                    ctx.PushOpacity(opacity);
+                hasOpacity = true;
+            }
+
+            // Render self
+            element.Render(ctx);
+            if (element.PositionRead.Type == PositionType.Sticky)
+                RenderOverSticky(element, ctx);
+
+            // ScrollViewElement: clip + translate children, then draw scrollbars on top
+            if (element is ScrollViewElement scrollView)
+            {
+                // One that has left makes no rows.
+                if (LeavingPicture.Drawing is null) scrollView.UpdateContentSize();
+
+                // None for a popup's part with nothing to scroll: it is drawn as the box it was.
+                var seenThrough = scrollView.ContentClip;
+                var clipRect = seenThrough ?? element.Layout.AbsoluteContentBox;
+                // A list's header stands over the top of the viewport, and the rows are cut off below
+                // it, so one whose fill is see-through never shows a row behind it.
+                var header = ListHeaderHost.Of(element);
+                var rowsClip = clipRect;
+                if (header is not null)
+                {
+                    float band = Math.Min(header.Layout.Height, clipRect.Height);
+                    rowsClip = new Rect(clipRect.X, clipRect.Y + band, clipRect.Width, clipRect.Height - band);
+                }
+                if (seenThrough is not null) ctx.PushClip(rowsClip);
+                ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
+                // Under the children, where they are: a virtual list's own selection highlight.
+                scrollView.RenderUnderContent(ctx);
+
+                // The viewport in screen space (the clip, shifted by the transform in
+                // effect when it was pushed). Children are drawn under an extra scroll
+                // translate, so they carry the reduced offset below.
+                var viewport = clipRect.Translate(offsetX, offsetY);
+                Rect? childCull = seenThrough is null ? cull : cull is Rect outer ? outer.Intersect(viewport) : viewport;
+                float childOffsetX = offsetX - scrollView.ScrollOffsetX;
+                float childOffsetY = offsetY - scrollView.ScrollOffsetY;
+
+                var scrollChildren = ZOrderHelper.GetChildrenInZOrder(element);
+                if (element.Leaving is { } leavingView)
+                    RenderWithLeaving(scrollChildren, leavingView, ctx, tracer, childOffsetX, childOffsetY, childCull);
+                else for (int i = 0; i < scrollChildren.Count; i++)
+                    if (!ReferenceEquals(scrollChildren[i], header))
+                        RenderElement(scrollChildren[i], ctx, tracer, childOffsetX, childOffsetY, childCull);
+
+                ctx.Pop(); // translate
+                if (seenThrough is not null) ctx.Pop(); // clip
+
+                if (header is not null)
+                {
+                    // Over the rows, in the whole viewport.
+                    ctx.PushClip(clipRect);
+                    ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
+                    RenderElement(header, ctx, tracer, childOffsetX, childOffsetY, childCull);
+                    ctx.Pop(); // translate
+                    ctx.Pop(); // clip
+                }
+
+                scrollView.RenderScrollbars(ctx);
+
+                if (hasOpacity)
+                    ctx.Pop();
                 if (hasTransform)
                     ctx.Pop();
                 return;
             }
-            if (SubtreePaintBounds(element, ctx, offsetX, offsetY, cull) is Rect bounds)
-                ctx.PushOpacity(opacity, bounds);
-            else
-                ctx.PushOpacity(opacity);
-            hasOpacity = true;
-        }
 
-        // Render self
-        element.Render(ctx);
-        if (element.PositionRead.Type == PositionType.Sticky)
-            RenderOverSticky(element, ctx);
-
-        // ScrollViewElement: clip + translate children, then draw scrollbars on top
-        if (element is ScrollViewElement scrollView)
-        {
-            scrollView.UpdateContentSize();
-
-            var clipRect = element.Layout.AbsoluteContentBox;
-            // A list's header stands over the top of the viewport, and the rows are cut off below
-            // it, so one whose fill is see-through never shows a row behind it.
-            var header = ListHeaderHost.Of(element);
-            var rowsClip = clipRect;
-            if (header is not null)
+            // Clip to content box if overflow is hidden
+            bool needsClip = element.BoxRead.OverflowX == Overflow.Hidden || element.BoxRead.OverflowY == Overflow.Hidden;
+            Rect? childrenCull = cull;
+            if (needsClip)
             {
-                float band = Math.Min(header.Layout.Height, clipRect.Height);
-                rowsClip = new Rect(clipRect.X, clipRect.Y + band, clipRect.Width, clipRect.Height - band);
-            }
-            ctx.PushClip(rowsClip);
-            ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
-            // Under the children, where they are: a virtual list's own selection highlight.
-            scrollView.RenderUnderContent(ctx);
-
-            // The viewport in screen space (the clip, shifted by the transform in
-            // effect when it was pushed). Children are drawn under an extra scroll
-            // translate, so they carry the reduced offset below.
-            var viewport = clipRect.Translate(offsetX, offsetY);
-            Rect childCull = cull is Rect outer ? outer.Intersect(viewport) : viewport;
-            float childOffsetX = offsetX - scrollView.ScrollOffsetX;
-            float childOffsetY = offsetY - scrollView.ScrollOffsetY;
-
-            var scrollChildren = ZOrderHelper.GetChildrenInZOrder(element);
-            for (int i = 0; i < scrollChildren.Count; i++)
-                if (!ReferenceEquals(scrollChildren[i], header))
-                    RenderElement(scrollChildren[i], ctx, tracer, childOffsetX, childOffsetY, childCull);
-
-            ctx.Pop(); // translate
-            ctx.Pop(); // clip
-
-            if (header is not null)
-            {
-                // Over the rows, in the whole viewport.
-                ctx.PushClip(clipRect);
-                ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
-                RenderElement(header, ctx, tracer, childOffsetX, childOffsetY, childCull);
-                ctx.Pop(); // translate
-                ctx.Pop(); // clip
+                var clipRect = element.Layout.AbsoluteContentBox;
+                // A rounded box clips round, the way `overflow: hidden` does with a
+                // border-radius: otherwise an image inside a circular avatar is still a
+                // square, and the corners of a rounded card square off wherever a child
+                // paints over them.
+                var radius = element is BoxElement rounded ? rounded.CornerRadius : CornerRadius.Zero;
+                if (radius.IsZero) ctx.PushClip(clipRect);
+                else ctx.PushRoundedClip(clipRect, radius);
+                var clipScreen = clipRect.Translate(offsetX, offsetY);
+                childrenCull = cull is Rect outer ? outer.Intersect(clipScreen) : clipScreen;
             }
 
-            scrollView.RenderScrollbars(ctx);
+            // Render children in z-order
+            var children = ZOrderHelper.GetChildrenInZOrder(element);
+            if (element.Leaving is { } leaving)
+                RenderWithLeaving(children, leaving, ctx, tracer, offsetX, offsetY, childrenCull);
+            else for (int i = 0; i < children.Count; i++)
+                RenderElement(children[i], ctx, tracer, offsetX, offsetY, childrenCull);
+
+            if (needsClip)
+                ctx.Pop();
 
             if (hasOpacity)
                 ctx.Pop();
+
             if (hasTransform)
                 ctx.Pop();
-            return;
         }
-
-        // Clip to content box if overflow is hidden
-        bool needsClip = element.BoxRead.OverflowX == Overflow.Hidden || element.BoxRead.OverflowY == Overflow.Hidden;
-        Rect? childrenCull = cull;
-        if (needsClip)
+        catch (Exception e) when (NoteFailure(e, element))
         {
-            var clipRect = element.Layout.AbsoluteContentBox;
-            // A rounded box clips round, the way `overflow: hidden` does with a
-            // border-radius: otherwise an image inside a circular avatar is still a
-            // square, and the corners of a rounded card square off wherever a child
-            // paints over them.
-            var radius = element is BoxElement rounded ? rounded.CornerRadius : CornerRadius.Zero;
-            if (radius.IsZero) ctx.PushClip(clipRect);
-            else ctx.PushRoundedClip(clipRect, radius);
-            var clipScreen = clipRect.Translate(offsetX, offsetY);
-            childrenCull = cull is Rect outer ? outer.Intersect(clipScreen) : clipScreen;
+            throw; // never here: the filter only notes which element it was
         }
+    }
 
-        // Render children in z-order
-        var children = ZOrderHelper.GetChildrenInZOrder(element);
-        for (int i = 0; i < children.Count; i++)
-            RenderElement(children[i], ctx, tracer, offsetX, offsetY, childrenCull);
+    /// <summary>Whether the visible region has nothing of the element's box, and so nothing of what is in it. Not
+    /// where a child has left with a picture: without the child the box may be empty.</summary>
+    private static bool IsOutside(Element element, float offsetX, float offsetY, Rect clip) =>
+        !element.Layout.AbsoluteBorderBox.Translate(offsetX, offsetY).IntersectsWith(clip)
+        && !(LeavingPicture.Count > 0 && element.HadLeavingBelow);
 
-        if (needsClip)
-            ctx.Pop();
+    /// <summary>Draws an element's children, in paint order, and the pictures of those that have left it.</summary>
+    private static void RenderWithLeaving(IReadOnlyList<Element> children, List<LeavingPicture> leaving,
+        IRenderContext ctx, FrameTracer? tracer, float offsetX, float offsetY, Rect? cull)
+    {
+        for (int p = 0; p < leaving.Count; p++)
+        {
+            var picture = leaving[p];
+            picture.Before = children.Count;
+            while (picture.Before > 0 && picture.IsUnder(children[picture.Before - 1])) picture.Before--;
+        }
+        for (int i = 0; i <= children.Count; i++)
+        {
+            for (int p = 0; p < leaving.Count; p++)
+                if (leaving[p].Before == i) RenderPicture(leaving[p], leaving[p].Shift, ctx, tracer, offsetX, offsetY, cull);
+            if (i < children.Count) RenderElement(children[i], ctx, tracer, offsetX, offsetY, cull);
+        }
+    }
 
-        if (hasOpacity)
-            ctx.Pop();
+    /// <summary>Draws an overlay that has closed, where it was.</summary>
+    internal static void RenderOverlayPicture(LeavingPicture picture, IRenderContext ctx) =>
+        RenderPicture(picture, picture.OverlayAt, ctx, tracer: null, offsetX: 0, offsetY: 0, cull: null);
 
-        if (hasTransform)
-            ctx.Pop();
+    private static void RenderPicture(LeavingPicture picture, Point shift, IRenderContext ctx, FrameTracer? tracer,
+        float offsetX, float offsetY, Rect? cull)
+    {
+        ctx.PushTranslate(shift.X, shift.Y);
+        var outer = LeavingPicture.Drawing;
+        LeavingPicture.Drawing = picture;
+        try
+        {
+            RenderInPlace(picture.Content, ctx, tracer, offsetX + shift.X, offsetY + shift.Y, cull);
+        }
+        finally
+        {
+            LeavingPicture.Drawing = outer;
+        }
+        ctx.Pop();
     }
 
     /// <summary>A sticky element is drawn over its siblings and over what its scroll view drew under
@@ -206,10 +352,20 @@ public static class ElementRenderer
         return true;
     }
 
-    private static Matrix3x2 TransformMatrix(Element element)
+    /// <summary>
+    /// The cull region for the subtree of an element drawn through <paramref name="matrix"/>, in the
+    /// coordinates the subtree is drawn in, its own layout space (the offsets start again at zero there);
+    /// null for none. The visible region taken back through the transform: for a scale and a move the
+    /// rectangle itself, under a rotation the box round the rotated one, which holds every point of it,
+    /// so nothing that shows is ever skipped. A transform of no size (no inverse) culls nothing.
+    /// </summary>
+    private static Rect? CullThrough(Matrix3x2 matrix, Rect? cull, ref float offsetX, ref float offsetY)
     {
-        var b = element.Layout.AbsoluteBorderBox;
-        return element.Transform!.Value.ToMatrix(b.X + b.Width * 0.5f, b.Y + b.Height * 0.5f);
+        if (cull is not Rect clip || !Matrix3x2.Invert(matrix, out var inverse)) return null;
+        var local = Element.MapRect(clip.Translate(-offsetX, -offsetY), inverse);
+        offsetX = 0;
+        offsetY = 0;
+        return local;
     }
 
     /// <summary>
@@ -223,8 +379,8 @@ public static class ElementRenderer
         Point shift = root.PositionRead.Type == PositionType.Sticky ? root.StickyShift : default;
         if (SubtreePaintBounds(root, ctx, shift.X, shift.Y, cull: null) is not Rect bounds)
             return null;
-        if (root.Transform is { } tf && !tf.IsIdentity)
-            bounds = Transformed(bounds, TransformMatrix(root));
+        if (root.HasTransform)
+            bounds = Element.MapRect(bounds, root.TransformMatrix);
         return bounds.Translate(shift.X, shift.Y);
     }
 
@@ -238,47 +394,40 @@ public static class ElementRenderer
             return null;
 
         // A clipping element cuts its children to its content box, whatever they paint.
-        if (element is ScrollViewElement
-            || element.BoxRead.OverflowX == Overflow.Hidden || element.BoxRead.OverflowY == Overflow.Hidden)
+        if (element is ScrollViewElement { ContentClip: not null }
+            || element is not ScrollViewElement && (element.BoxRead.OverflowX == Overflow.Hidden || element.BoxRead.OverflowY == Overflow.Hidden))
             return bounds.Union(element.Layout.AbsoluteContentBox);
 
         var children = element.Children;
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
-            float childOffsetX = offsetX, childOffsetY = offsetY;
-            Point shift = default;
-            if (child.PositionRead.Type == PositionType.Sticky)
-            {
-                shift = child.StickyShift;
-                childOffsetX += shift.X;
-                childOffsetY += shift.Y;
-            }
-            if (cull is Rect clip &&
-                !child.Layout.AbsoluteBorderBox.Translate(childOffsetX, childOffsetY).IntersectsWith(clip))
-                continue; // culled: RenderInPlace skips it, subtree and all
-
-            bool transformed = child.Transform is { } tf && !tf.IsIdentity;
-            if (SubtreePaintBounds(child, ctx, childOffsetX, childOffsetY, transformed ? null : cull) is not Rect sub)
-                return null;
-            if (transformed)
-                sub = Transformed(sub, TransformMatrix(child));
-            bounds = bounds.Union(sub.Translate(shift.X, shift.Y));
+            Point shift = child.PositionRead.Type == PositionType.Sticky ? child.StickyShift : default;
+            if (!AddPaintBounds(ref bounds, child, shift, ctx, offsetX, offsetY, cull)) return null;
         }
+        if (element.Leaving is { } leaving)
+            foreach (var picture in leaving)
+                if (!AddPaintBounds(ref bounds, picture.Content, picture.Shift, ctx, offsetX, offsetY, cull)) return null;
         return bounds;
     }
 
-    /// <summary>The axis-aligned box around <paramref name="r"/> mapped through <paramref name="m"/>.</summary>
-    private static Rect Transformed(Rect r, Matrix3x2 m)
+    // Takes a child, drawn moved by `shift`, into the bounds; false when an element in it cannot say.
+    private static bool AddPaintBounds(ref Rect bounds, Element child, Point shift, IRenderContext ctx,
+        float offsetX, float offsetY, Rect? cull)
     {
-        var a = Vector2.Transform(new Vector2(r.X, r.Y), m);
-        var b = Vector2.Transform(new Vector2(r.Right, r.Y), m);
-        var c = Vector2.Transform(new Vector2(r.X, r.Bottom), m);
-        var d = Vector2.Transform(new Vector2(r.Right, r.Bottom), m);
-        float minX = MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X));
-        float minY = MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y));
-        float maxX = MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X));
-        float maxY = MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y));
-        return new Rect(minX, minY, maxX - minX, maxY - minY);
+        offsetX += shift.X;
+        offsetY += shift.Y;
+        if (cull is Rect clip && IsOutside(child, offsetX, offsetY, clip))
+            return true; // culled: RenderInPlace skips it, subtree and all
+
+        // As RenderInPlace culls a transformed child's subtree: in its own coordinates.
+        if (child.HasTransform)
+            cull = CullThrough(child.TransformMatrix, cull, ref offsetX, ref offsetY);
+        if (SubtreePaintBounds(child, ctx, offsetX, offsetY, cull) is not Rect sub)
+            return false;
+        if (child.HasTransform)
+            sub = Element.MapRect(sub, child.TransformMatrix);
+        bounds = bounds.Union(sub.Translate(shift.X, shift.Y));
+        return true;
     }
 }

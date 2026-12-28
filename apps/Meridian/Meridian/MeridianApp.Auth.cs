@@ -15,9 +15,10 @@ public partial class MeridianApp
     private OAuth2 _oauth = null!;
 
     /// <summary>The auth a tab really uses, and the folder it came from when
-    /// inherited — what the inheritance bar reports.</summary>
-    internal (AuthSpec Spec, string? InheritedFrom) EffectiveAuth(RequestTab tab) => EffectiveAuth(tab.Path, tab.Doc);
+    /// inherited — what the inheritance bar reports, as the editor keeps it (<see cref="InheritanceOf"/>).</summary>
+    internal (AuthSpec Spec, string? InheritedFrom) EffectiveAuth(RequestTab tab) => InheritanceOf(tab).Auth;
 
+    /// <summary>The auth a file uses, read afresh.</summary>
     private (AuthSpec Spec, string? InheritedFrom) EffectiveAuth(string requestPath, ReqDocument doc) =>
         Auth.Effective(requestPath, doc, _workspace?.Root ?? Path.GetDirectoryName(requestPath) ?? ".", ReadFolderDoc);
 

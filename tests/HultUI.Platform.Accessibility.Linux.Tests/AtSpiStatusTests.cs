@@ -313,9 +313,10 @@ public class AtSpiStatusTests
         bridge.ApplyChanges(AccessibilityTreeDiffer.Diff(null, first), first);
         Assert.Equal(
         [
-            "cache-add root parent=/org/a11y/atspi/null index=-1",
-            $"cache-add {Id(a)} parent=root index=0",
-            $"cache-add {Id(b)} parent=root index=1",
+            "children-changed:add root window 0",
+            "cache-add window parent=root index=0",
+            $"cache-add {Id(a)} parent=window index=0",
+            $"cache-add {Id(b)} parent=window index=1",
         ], signals.Lines);
 
         signals.Lines.Clear();
@@ -325,8 +326,8 @@ public class AtSpiStatusTests
         Assert.Equal(
         [
             $"cache-remove {Id(b)}",
-            "cache-add root parent=/org/a11y/atspi/null index=-1",
-            $"cache-add {Id(a)} parent=root index=0",
+            "cache-add window parent=root index=0",
+            $"cache-add {Id(a)} parent=window index=0",
         ], signals.Lines);
     }
 }

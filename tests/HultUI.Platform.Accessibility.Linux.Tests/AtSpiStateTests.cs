@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
+using HultUI.Core.Primitives;
 using HultUI.Platform.Accessibility.Linux;
 using Xunit;
 
@@ -13,16 +14,16 @@ namespace HultUI.Platform.Accessibility.Linux.Tests;
 /// </summary>
 public class AtSpiStateTests
 {
-    private static uint Bits(Element element)
+    private static ulong Bits(Element element)
     {
         var root = BoxElement.New();
         root.AddChild(element);
         var tree = AccessibilityTreeBuilder.Build(root);
         var node = tree.Children[0];
-        return AtSpiMarshal.StateBits(AtSpiAccessible.From(node, isRoot: false, AtSpiConstants.RootPath, 0, 1f));
+        return AtSpiMarshal.StateBits(AtSpiAccessible.From(node, isWindow: false, AtSpiConstants.WindowPath, 0, 1f));
     }
 
-    private static bool Has(uint bits, int state) => (bits & (1u << state)) != 0;
+    private static bool Has(ulong bits, int state) => (bits & (1ul << state)) != 0;
 
     [Fact]
     public void AClosedExpanderIsExpandable_AndAnOpenOneExpandedToo()
@@ -34,6 +35,41 @@ public class AtSpiStateTests
         var open = Bits(Expander.New("Details", TextElement.New("More")).DefaultExpanded());
         Assert.True(Has(open, AtSpiConstants.StateExpandable));
         Assert.True(Has(open, AtSpiConstants.StateExpanded));
+    }
+
+    /// <summary>A form's field: the first states of ours in the set's second word.</summary>
+    [Fact]
+    public void AFieldIsRequired_AndInvalidWhenSomethingIsWrongWithIt()
+    {
+        var plain = Bits(TextInputElement.New(""));
+        Assert.False(Has(plain, AtSpiConstants.StateRequired) || Has(plain, AtSpiConstants.StateInvalidEntry));
+        var required = Bits(TextInputElement.New("").AccessibleRequired());
+        Assert.True(Has(required, AtSpiConstants.StateRequired));
+        Assert.False(Has(required, AtSpiConstants.StateInvalidEntry));
+        var wrong = Bits(TextInputElement.New("").AccessibleError("Enter your age."));
+        Assert.True(Has(wrong, AtSpiConstants.StateInvalidEntry));
+        Assert.Equal(plain, wrong & ~(1ul << AtSpiConstants.StateInvalidEntry));
+    }
+
+    /// <summary>A field said neither, and Orca takes a text that is not editable for a read-only one.</summary>
+    [Fact]
+    public void AFieldIsEditable_OrReadOnly()
+    {
+        foreach (var (field, readOnly) in new (Element, Element)[]
+        {
+            (TextInputElement.New("a"), TextInputElement.New("a").ReadOnly()),
+            (TextAreaElement.New("a"), TextAreaElement.New("a").ReadOnly()),
+            (RichTextEditorElement.New(), RichTextEditorElement.New().ReadOnly()),
+            (TimePicker.New(new TimeOnly(9, 30)), TimePicker.New(new TimeOnly(9, 30)).ReadOnly()),
+        })
+        {
+            Assert.Equal((true, false), (Has(Bits(field), AtSpiConstants.StateEditable), Has(Bits(field), AtSpiConstants.StateReadOnly)));
+            Assert.Equal((false, true), (Has(Bits(readOnly), AtSpiConstants.StateEditable), Has(Bits(readOnly), AtSpiConstants.StateReadOnly)));
+        }
+        var date = Bits(DatePicker.New(new DateOnly(2026, 12, 23)).ReadOnly());
+        Assert.True(Has(date, AtSpiConstants.StateReadOnly));
+        Assert.True(Has(Bits(ColorPicker.New(Color.Red).ReadOnly()), AtSpiConstants.StateReadOnly));
+        Assert.False(Has(Bits(ButtonElement.New("Save")), AtSpiConstants.StateEditable));
     }
 
     [Fact]
@@ -72,7 +108,7 @@ public class AtSpiStateTests
 
         var menuNode = AccessibilityTreeBuilder.Build(root).Children[0];
         Assert.Equal(AtSpiConstants.RoleMenu, AtSpiAccessible.RoleOf(menuNode));
-        var entry = AtSpiAccessible.From(menuNode.Children[0], isRoot: false, AtSpiConstants.RootPath, 0, 1f);
+        var entry = AtSpiAccessible.From(menuNode.Children[0], isWindow: false, AtSpiConstants.WindowPath, 0, 1f);
         Assert.Equal(AtSpiConstants.RoleMenuItem, AtSpiAccessible.RoleOf(menuNode.Children[0]));
         Assert.Equal(AtSpiActionKind.Click, entry.Action);
         Assert.False(Has(AtSpiMarshal.StateBits(entry), AtSpiConstants.StateSelectable));
@@ -106,9 +142,17 @@ public class AtSpiStateTests
     }
 
     [Fact]
-    public void ACheckedRadioButtonIsSelected()
+    public void AChosenRadioButton_IsChecked_NotSelected()
     {
-        Assert.True(Has(Bits(new RadioButtonElement { Label = "On", IsChecked = true }), AtSpiConstants.StateSelected));
-        Assert.False(Has(Bits(new RadioButtonElement { Label = "Off" }), AtSpiConstants.StateSelected));
+        // As GTK's and a browser's: Orca reads the checked state, and said "not selected" of the chosen one.
+        ulong on = Bits(new RadioButtonElement { Label = "On", IsChecked = true }), off = Bits(new RadioButtonElement { Label = "Off" });
+        Assert.True(Has(on, AtSpiConstants.StateChecked));
+        Assert.False(Has(off, AtSpiConstants.StateChecked));
+        foreach (ulong bits in new[] { on, off })
+        {
+            Assert.True(Has(bits, AtSpiConstants.StateCheckable));
+            Assert.False(Has(bits, AtSpiConstants.StateSelectable));
+            Assert.False(Has(bits, AtSpiConstants.StateSelected));
+        }
     }
 }

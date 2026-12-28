@@ -1,0 +1,341 @@
+{
+  "about": "Native-control references for round 22's Narrator-only failures (plan 17 ledger d24eec9b, step 24 (b)-(d)): what Narrator and NVDA say for a Win32 menu bar, an empty EDIT and an ES_PASSWORD EDIT, with the same moves as round22.json's checks. native-*: guest/native-reference.ps1 (Windows Forms, which serves its controls through MSAA, so its TextBox has no UIA Text pattern); win32-*: guest/win32-reference.ps1 (CreateWindowEx: the system's EDIT and menu bar, served by UIA's own proxies). wpf-*: guest/wpf-reference.ps1 (WPF's own providers: a TextBox with the Text pattern, a PasswordBox, a Menu with no name). No HultUI. The expectations only record that something was said: the words are the reference. 'dump' saves the focused element's UIA properties. docs/plans/24-reader-vm.md 7.2.",
+  "checks": [
+    {
+      "name": "native-menubar",
+      "finding": "3a reference",
+      "proves": "what a Win32 menu bar says on F10 (compare menubar-name-fluent)",
+      "app": "native",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "f10-to-the-bar",
+          "keys": [
+            "F10"
+          ],
+          "shot": true,
+          "dump": true,
+          "expect": {
+            "says": [
+              "file"
+            ]
+          }
+        },
+        {
+          "name": "escape-leaves-the-bar",
+          "keys": [
+            "Escape"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "native-first-character",
+      "finding": "2 reference",
+      "proves": "what an empty Win32 EDIT says for the first letter, the current character and End (compare first-character-meridian)",
+      "app": "native",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "the-empty-name-field",
+          "dump": true
+        },
+        {
+          "name": "type-first-h",
+          "type": "h",
+          "dump": true,
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "read-current-character",
+          "nvdaKeys": [
+            "numpad2"
+          ],
+          "narratorKeys": [
+            "Narrator+Comma"
+          ],
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "end-key",
+          "keys": [
+            "End"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "native-password",
+      "finding": "3b reference",
+      "proves": "what an ES_PASSWORD EDIT says on focus, per key and on Backspace (compare password-field-junction)",
+      "app": "native",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "tab-to-token",
+          "keys": [
+            "Tab"
+          ],
+          "shot": true,
+          "dump": true,
+          "expect": {
+            "says": [
+              "token"
+            ]
+          }
+        },
+        {
+          "name": "type-abc",
+          "type": "abc",
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "backspace",
+          "keys": [
+            "Backspace"
+          ],
+          "dump": true
+        }
+      ]
+    },
+    {
+      "name": "win32-menubar",
+      "finding": "3a reference",
+      "proves": "what a Win32 menu bar says on F10 (compare menubar-name-fluent) - the system's own controls, served by UIA's own proxies (no Windows Forms)",
+      "app": "win32",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "f10-to-the-bar",
+          "keys": [
+            "F10"
+          ],
+          "shot": true,
+          "dump": true,
+          "expect": {
+            "says": [
+              "file"
+            ]
+          }
+        },
+        {
+          "name": "escape-leaves-the-bar",
+          "keys": [
+            "Escape"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "win32-first-character",
+      "finding": "2 reference",
+      "proves": "what an empty Win32 EDIT says for the first letter, the current character and End (compare first-character-meridian) - the system's own controls, served by UIA's own proxies (no Windows Forms)",
+      "app": "win32",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "the-empty-name-field",
+          "dump": true
+        },
+        {
+          "name": "type-first-h",
+          "type": "h",
+          "dump": true,
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "read-current-character",
+          "nvdaKeys": [
+            "numpad2"
+          ],
+          "narratorKeys": [
+            "Narrator+Comma"
+          ],
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "end-key",
+          "keys": [
+            "End"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "win32-password",
+      "finding": "3b reference",
+      "proves": "what an ES_PASSWORD EDIT says on focus, per key and on Backspace (compare password-field-junction) - the system's own controls, served by UIA's own proxies (no Windows Forms)",
+      "app": "win32",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "tab-to-token",
+          "keys": [
+            "Tab"
+          ],
+          "shot": true,
+          "dump": true,
+          "expect": {
+            "says": [
+              "token"
+            ]
+          }
+        },
+        {
+          "name": "type-abc",
+          "type": "abc",
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "backspace",
+          "keys": [
+            "Backspace"
+          ],
+          "dump": true
+        }
+      ]
+    },
+    {
+      "name": "wpf-menubar",
+      "finding": "3a reference",
+      "proves": "what a WPF Menu (IsMainMenu, no name) says on F10 (compare menubar-name-fluent)",
+      "app": "wpf",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "f10-to-the-bar",
+          "keys": [
+            "F10"
+          ],
+          "shot": true,
+          "dump": true,
+          "expect": {
+            "says": [
+              "file"
+            ]
+          }
+        },
+        {
+          "name": "escape-leaves-the-bar",
+          "keys": [
+            "Escape"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "wpf-first-character",
+      "finding": "2 reference",
+      "proves": "what an empty WPF TextBox (with the Text pattern) says for the first letter, the current character and End (compare first-character-meridian)",
+      "app": "wpf",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "the-empty-name-field",
+          "dump": true
+        },
+        {
+          "name": "type-first-h",
+          "type": "h",
+          "dump": true,
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "read-current-character",
+          "nvdaKeys": [
+            "numpad2"
+          ],
+          "narratorKeys": [
+            "Narrator+Comma"
+          ],
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "end-key",
+          "keys": [
+            "End"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "wpf-password",
+      "finding": "3b reference",
+      "proves": "what a WPF PasswordBox says on focus, per key and on Backspace (compare password-field-junction)",
+      "app": "wpf",
+      "readers": [
+        "nvda",
+        "narrator"
+      ],
+      "steps": [
+        {
+          "name": "tab-to-token",
+          "keys": [
+            "Tab"
+          ],
+          "shot": true,
+          "dump": true,
+          "expect": {
+            "says": [
+              "token"
+            ]
+          }
+        },
+        {
+          "name": "type-abc",
+          "type": "abc",
+          "expect": {
+            "announced": true
+          }
+        },
+        {
+          "name": "backspace",
+          "keys": [
+            "Backspace"
+          ],
+          "dump": true
+        }
+      ]
+    }
+  ]
+}

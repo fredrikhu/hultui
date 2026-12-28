@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>HultUI.Godot</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>HultUI for the Godot game engine (4.8 or later, .NET): a HultUI element tree as a Godot control, over the game's own picture. Godot keeps its window, its loop and its input; what HultUI draws nothing on stays the game's. Screen readers read its controls through Godot's own support for them. Windows and Linux. Its drawing on the graphics card is tested on NVIDIA and Intel, not yet on AMD.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>$(PackageTags);godot;gamedev</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Keys, tiles and file filters are plain code, tested without an engine. -->
+    <InternalsVisibleTo Include="HultUI.Godot.Tests" />
+    <!-- The tests that run inside Godot read what was uploaded. -->
+    <InternalsVisibleTo Include="HultUI.Godot.EngineTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- PrivateAssets none: a game that names this package alone gets the [Reactive] generator and the analyzers inside
+         HultUI's too. By default a package keeps those of what it depends on to itself. -->
+    <ProjectReference Include="..\HultUI\HultUI.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" Version="4.8.0" />
+    <!-- Writes what lets Godot call an overridden method (_HasPoint) of the classes here. Godot.NET.Sdk brings it
+         to a game's own project; a library names it. -->
+    <PackageReference Include="Godot.SourceGenerators" Version="4.8.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- This package's own README replaces the shared one src/Directory.Build.props packs. -->
+    <None Remove="$(MSBuildThisFileDirectory)..\PACKAGE-README.md" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
+    <!-- Under its framework: a targets file outside such a folder tells NuGet that the package fits every framework, and a
+         net10.0 game then restores without a word and finds no HultUI in it. -->
+    <None Include="buildTransitive\HultUI.Godot.targets" Pack="true" PackagePath="buildTransitive\$(TargetFramework)" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- The generators want to know where the game is. A library has no res:// path for its classes, and does not start
+         the game's plugins. -->
+    <GodotProjectDir>$(MSBuildProjectDirectory)\</GodotProjectDir>
+    <GodotDisabledSourceGenerators>ScriptPathAttribute;GodotPluginsInitializer</GodotDisabledSourceGenerators>
+  </PropertyGroup>
+
+</Project>

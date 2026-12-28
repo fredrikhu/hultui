@@ -73,8 +73,8 @@ public static class RichClipboard
                         w.WriteNumber("length", s.Length);
                         var m = s.Marks;
                         if (m.Style != InlineStyle.None) w.WriteNumber("style", (int)m.Style);
-                        if (m.Color is { } c) w.WriteString("color", Hex(c));
-                        if (m.Highlight is { } h) w.WriteString("highlight", Hex(h));
+                        if (m.Color is { } c) w.WriteString("color", c.ToHex());
+                        if (m.Highlight is { } h) w.WriteString("highlight", h.ToHex());
                         if (m.Size is { } size) w.WriteNumber("size", size);
                         if (m.Family is { } family) w.WriteString("family", family);
                         if (m.Link is { } link) w.WriteString("link", link);
@@ -150,7 +150,4 @@ public static class RichClipboard
                 e.TryGetProperty("width", out var width) ? width.GetSingle() : null,
                 e.TryGetProperty("link", out var link) ? link.GetString() : null)
             : null;
-
-    internal static string Hex(Color c) =>
-        c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : $"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";
 }

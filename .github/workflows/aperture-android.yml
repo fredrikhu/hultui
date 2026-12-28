@@ -20,6 +20,11 @@ on:
   push:
     tags: ['aperture-android-v*']
   workflow_dispatch:
+    inputs:
+      release_without_green_main:
+        description: On a tag, release even though main's full test run is not green on this commit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,6 +41,15 @@ env:
   CERT_SHA256: 44a6ee18f3211ca78936db24b2720e7b422522bb0dd22d3d88328960ac0e546b
 
 jobs:
+  # On a tag: main's full test run must be green on this commit (release-gate.yml).
+  green-main:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      override: ${{ inputs.release_without_green_main == true }}
+
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -156,7 +170,7 @@ jobs:
           retention-days: 1
 
   sign:
-    needs: build
+    needs: [green-main, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: android-release

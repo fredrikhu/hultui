@@ -92,6 +92,21 @@ effect.Dispose(); // stop watching -- the effect will not run again
 - Dependencies are re-captured on every run. If a conditional branch causes a signal to not be read in a particular run, that signal is no longer a dependency until it is read again.
 - Only reads made **on the thread running the callback, while it runs**, are tracked. A read on another thread (inside a `Task.Run` the callback starts) or after an `await` in an `async` lambda subscribes nothing — and should not happen: reactive state belongs to the UI thread (see [The thread guard](#the-thread-guard)). The same holds for `Computed` factories and a component's `Build()`.
 
+### When a computed or a build throws
+
+The exception goes to whoever asked: the read of a `Computed`, the signal write that ran an effect,
+the `MarkDirty()` that ran a build. If the application listens to `UnhandledException`, what an effect
+or a build throws goes there instead ([ERRORS.md](ERRORS.md)), and what a build throws inside an
+`ErrorBoundary` goes to that. What is left recovers with the next change
+(2026-12-22):
+
+- **A `Computed`** stays subscribed to what it read before it threw. Every read tries again and throws
+  again until an input changes; the first value after that reaches every reader, even when it equals
+  the last good one. An effect that reads a throwing computed runs, so it can catch the exception itself.
+- **A component whose `Build()` throws** keeps what it showed, its child components included, in their
+  places and still updating. The children the build had already moved into the tree it was making are
+  put back.
+
 ---
 
 ## ReactiveRuntime
@@ -578,6 +593,12 @@ Three things decide whether it stays right and stays cheap:
   keeps the full build whatever its action marks. The view-only clicks there — opening and
   cancelling a dialog, closing a popover with Escape, the search keys, lines picked for staging,
   folders opened and closed — each saved the three chrome parts, 123–137 KB a click.
+  An action whose result a part shows only through a loader it reads can be view-only too, if the
+  action starts that loader's load itself, as the part's build would have: the part hears the
+  value land and builds only when it moved. Junction's stage and unstage reload the repository
+  that way (round 22: 20 → 0 part builds a stage and an unstage, the Changes badge built by its
+  summary when a count moves). Left to the part's next build, the load is never asked for and the
+  count stays stale.
 - **The host takes the root's place in the layout.** `Place()` returns the `ComponentHost`, an
   element between the parent and the part's root. Give it what the root had as a flex item
   (`FlexShrink(0)` for a fixed bar, so a crowded row cannot squeeze it), and give a root that
@@ -1496,8 +1517,8 @@ partial class Counter : Component
 
         return Flex.Row(gap: 12).AlignItems(AlignItems.Center).Children(
             Box.New().Padding(12).Background(Color.FromHex("#4F46E5")).CornerRadius(8f)
-                .TextColor(Color.White).Cursor(CursorType.Pointer)
-                .OnClick(_ => Count++)
+                .TextColor(Color.White)
+                .Pressable(() => Count++)
                 .Children(Text.New("+")),
             Text.New($"Count: {count}")
         );
@@ -1551,6 +1572,16 @@ banner (a row) came in above the assertion rows (rows) with the first key after 
 row's fields were made again, the one being typed into lost the keyboard, and the next key went
 nowhere. Key the newcomer (`banner.Key = "stale-banner"`); its unkeyed siblings are still matched by
 position among themselves.
+
+**Key a container by what it holds, not by its shape.** A key that changes makes the element again,
+and everything inside it: keys are matched among one parent's children, so a child is never carried
+over to a new parent. Meridian keyed the row that holds its editor and response pane by the pane's
+place (`main-right`, `main-bottom`), so a window resized across the breakpoint made the editor
+again: the field being typed in lost the keyboard and the next key was lost (plan 17 round 22).
+Give the container one key and set its direction from the place: a patch copies every style from
+the new build, so the editor is laid out as if made fresh and keeps its focus, caret and selection.
+Where the two shapes really are different elements (a splitter handle's axis is fixed when it is
+made), hand the focus over in `OnAfterBuild` to the same control in the new shape.
 
 ### Event handlers follow the latest build
 

@@ -87,6 +87,50 @@ HultUI (meta-package)
 | Theme extension by key, not by selector | A control shipped outside the framework needs a themable slot. `theme.Get<T>()` over a keyed store, defaults from `IThemeExtension<T>.CreateDefault(theme)`, overridden with `theme.With(...)`. One dictionary lookup at style time — no cascade, no specificity, and the theme object stays inspectable. The built-in control themes are facades over the same store, so the framework's own controls are not a privileged case |
 | Style resolution is O(1) with caching | Resolved value cached on element. Invalidated only when ancestor changes |
 
+### Reduced motion is applied by the tweens, contrast by the app (plan 25, step 2.8)
+
+For a user who asked for less motion a tween jumps to its end, in the framework and in the app alike. The
+theme is the app's to change ([THEMES.md](THEMES.md#following-the-desktops-contrast-setting)). Declined:
+
+- **A flag each control and app must read.** Most would not. A jump is right for nearly every tween, and the few
+  that count time say `.Essential()`.
+- **Skipping tweens, with their `OnComplete`.** Code waits in there: a dialog closes, the next step starts.
+- **Short fades instead of jumps**, as some systems do. It needs a second animation for each first one. A jump
+  is what CSS's `prefers-reduced-motion` styles mostly come to.
+- **Changing `Application.Theme` to a high-contrast one.** An app with colours of its own would get half of each.
+- **A contrast theme from the app's own palette**, its colours pushed apart. The user chose Windows' colours by
+  name, and pushed colours are nobody's choice.
+
+**An endless `Animate.Value` goes on.** It has no end to go to, and the framework cannot know what it draws. One
+that drives a property of an element rests at the value it goes to.
+
+**Linux is read over D-Bus from the settings portal only**, not from GNOME's settings library: the portal passes
+GNOME's own keys on, works in a sandbox, and needs no native library. **Windows is read with a hidden window**
+that hears the broadcasts, because SDL passes on only the colour scheme.
+
+### The desktop's text size zooms the whole window (plan 25, step 2.8)
+
+A window's scale is the display's, times `UserScale`, times the text size
+([THEMES.md](THEMES.md#the-desktops-text-size)). On by default, since the user has already asked. Declined:
+
+- **Larger fonts only**, as Android and Windows' own apps do. Control themes hold sizes in pixels and rows have
+  fixed heights, in the framework and in every app: text would be cut.
+- **Writing it into `UserScale`.** Junction saves that as its own setting and reads it back. The desktop's size
+  would be saved with it, and count twice at the next start.
+- **Leaving a new window's size alone.** At 200 % an app would open with a quarter of what it was designed to show.
+  An open window does keep its size: the user chose it, or has other windows beside it.
+- **Growing a window with a saved placement.** What was saved was the size at that text size already, but for the
+  one start after the user changes it.
+- **A lower limit on phones**, where 200 % leaves about 200 units of width. It is what the user asked for, and
+  which app can take it is the app's to know: `FollowsDesktopTextScale`.
+
+**A minimum size is at most the screen**, less the window's frame. Apps ask for up to 900 x 600 units, which at
+200 % is larger than a 1080p screen, and Windows would then put the close button outside it.
+
+**Windows' text size is read from the registry**, where the settings page keeps it, not from
+`UISettings.TextScaleFactor`. Every first window needs it now, and `UISettings` takes 0.5 to 2.5 ms the first time
+against 0.02. WinForms reads the registry too.
+
 ---
 
 ## Reactivity
@@ -150,8 +194,72 @@ firing on those would be noise, and warning noise is the failure these rules exi
 |----------|-----------|
 | Capture → Target → Bubble | Matches DOM event model. Well-understood, flexible |
 | Hit testing: depth-first, reverse child order | Front-to-back testing. Respects visual stacking order |
+| **Small targets: a second look, not larger boxes** (2026-12-23) | A press goes to what is drawn there. Only where that has no use for the pointer is the nearest small element that asks (`ExtendsHitArea`) looked for. Larger boxes in the hit test itself would take presses from neighbours by the order they are drawn in. An element asks, rather than every small one with a click: apps have small parts that must not reach out (a link in text, a swatch in a grid). A tree with none skips the look by one field; 1,000 rows with a checkbox each cost 4.5 µs more a move. Readers' hit tests stay on the drawn boxes: a reader must be told of an element whose rectangle has the point |
 | Focus management built in | Tab/shift-tab traversal, focus/blur events, FocusManager |
 | **Handler storage: one small array per element** (2026-10-26; was `Dictionary<Type, List>`) | Each entry holds the handler as the app typed it; one `EventKind` per event type runs it, so there is no list per kind and no closure per handler. Builds make their elements' handlers again on every key, which cost 18–28 KB a key in Junction, Vesper and Meridian: −11…−20 % bytes a key, dispatch no slower — see "Handler storage rebuilt" under Rendering. The bitmask stays declined (≤5 ns per event, "Allocation items P4/P5") |
+
+### A click picks an edge up, and the window keeps the pointer for it (plan 25, step 2.7)
+
+A splitter and a column's edge can be moved without holding a button (WCAG 2.5.7): one click picks the edge up,
+the next places it. The window does this as a capture that outlasts the release, with an internal request on
+`PointerUpEvent`, until the edge lets go.
+
+- **Not arrow buttons beside each splitter:** permanent clutter for a rare need (plan 25, B5).
+- **Not handlers on the root alone**, which the splitter has already: the placing click would also press the
+  button, open the menu or focus the field under it. An invisible overlay over the window would stop that,
+  but take hover, the cursor and accessibility hit tests with it.
+- **Distance tells a click from a drag, not time.** A hand that shakes moves a few pixels in any click, and a slow
+  one holds the button long. 5 px is the window's threshold for a drag everywhere else.
+- **It ends by putting the edge back**, not by leaving it, whenever the placing click cannot come. An edge left
+  where the pointer happened to be is a change nobody asked for.
+- **Internal for now.** An app's own "pick up and place" would be a public API with one user. The menu pattern
+  in DRAG-AND-DROP.md covers what apps make draggable.
+
+### Shift and an arrow go through a node's edges (plan 25, step 3.5b)
+
+**The keys.** The arrows alone go to the nearest node, Ctrl and an arrow pans, and Alt+Left goes up a level, so Shift
+is the free modifier. It works on every keyboard layout. GoJS uses Ctrl and an arrow for the same, after the user has
+turned its keyboard mode on.
+
+- **Not a letter or a bracket:** the app's own letters would clash, and `[` needs AltGr on a Nordic keyboard.
+- **Not Tab into the edges:** a node with 300 edges would be 300 stops before the next control.
+- **Not by direction**, as between nodes: edges cross, share a border and leave the same side. Next and previous always
+  reach all of them, in the order the node's description has.
+
+**The edge is a real focus target, one at a time.** A link made for the step sits in the node's own element and goes with
+the next step. A reader then tells it, draws its box and follows it with its own keys, and nothing in Core is new. An
+element for each edge would cost every frame and every reader in a diagram with thousands. An announcement with the focus
+left on the node would cost nothing, but a reader could neither repeat the edge nor follow it.
+
+### The player's bar stays for the keyboard, not for a click (plan 25, step 3.5b)
+
+**A focus the keyboard or a screen reader put in the bar holds it; one a click left there does not**, as in Chromium.
+Firefox shows its bar for the focus but then hides it with the focus inside.
+
+- **Not a hidden bar without Tab stops:** Tab would then skip the player's buttons until something else had shown them.
+- **A click does not hold it**, because the button that was clicked keeps the focus, and the bar would stay over the film
+  until the user clicked the picture. The focus goes to the picture as the bar goes, as it did on a D-pad.
+- **Escape leaves the bar**, because a bar that stays for the keys needs a key to be rid of it. Tab to its end would do,
+  after a stop at each control on the way.
+- **A D-pad keeps the user's choice** (`docs/design/TV-VIDEO.md` §2b): the bar goes, and the focus with it.
+
+### Who has the keyboard: a box is not focusable by itself, a scroll view can be (plan 25, step 2.4)
+
+**`OnClick` does not make a box focusable.** It would fix every mouse-only button at once, but a list that has the
+focus and moves a cursor would get a Tab stop for each row. A box says that it is a button with `Pressable`, and
+`HULTUI004` finds the ones that do not. The rule is quiet where the keys are the list's (rows, items, tabs), as a
+warning that is often wrong gets turned off. It does not follow an element out of the member that makes it.
+
+**A scroll view is a stop only while nothing in it is one**, as in Chrome and Firefox. Always a stop would be two stops for
+each list of buttons. Whether it is one is worked out as Tab walks the tree and not kept: a kept answer would have
+to follow every change of the content, its size and its Tab stops. `IsFocusable` therefore stays false, and a
+screen reader is told that the view can take the focus only while it has it.
+
+**Its keys come before the app's handlers above it, and a key from inside it after them.** In the first case the user went
+to the view to scroll it. In the second the key may be anyone's, so only one that nothing used scrolls.
+
+**The focus ring is on for every element, and one with a look of its own turns it off.** It was the other way round, and
+the elements that forgot to ask took the focus unseen, which no test shows. Two marks on one element are seen at once.
 
 ---
 
@@ -194,6 +302,60 @@ firing on those would be noise, and warning noise is the failure these rules exi
 | **Right-to-left runs are kept whole, by their characters, face and size** (2026-11-19) | Right-to-left runs bypass the word cache (its space-split assumptions are unproven for them: docs/plans/14-bidi.md) and were shaped whole each time, so a resize shaped every right-to-left run of every line again at each width: 500–5,700 `hb_shape` calls a step on the BiDi rows. A second word cache now keeps them, keyed on the run's characters, the face and the size, which is all a run's shaping depends on (no language or features are passed): a run found is the shaper's to the bit, so it needs no proof, unlike splitting runs into words would. Measuring reads it by span; a line takes a run object of its own over the kept string and glyphs, since layout sets a run's offset and level. Bounds as the word cache's, 32,768 entries and 16 MB by weight, since right-to-left text never reaches that cache; nothing is kept for text without it. Calls a step on the BiDi rows 2,510 → 12 and 504, 5,678 and 989 → 0; Hebrew alone, whose line runs change wherever its breaks do (two rows added for it), 249 → 185 and 52 → 44. Windows JIT: BiDi ellipsis 10.2 → 2.6 ms, styled 15.8 → 3.2, the wraps −54 %, Hebrew ellipsis −15 %, Hebrew wrap flat; NativeAOT the same; Fedora −19 to −52 % on all six. `MemoizesRtlRuns = false` is the reference the tests hold it to (docs/plans/19-run-shaping.md, item 3) |
 | **The text pipeline counts its shaper calls, and the perf suite reports them a step** (2026-11-19) | Plan 19 found the regressed row's cause only by counting HarfBuzz calls and logging their strings in a scratch tree: the row shaped one word a label by an `int` overflow, and the BiDi rows' calls were right-to-left runs no cache held. `TextPipeline.ShaperCalls` (public, read through `HeadlessWindow.TextShaperCalls`) counts every string the pipeline hands its shaper, always on: a plain increment, measured at 0 slower and allocation unchanged on every text row. The perf suite reads it around each step (`shaped` in its table, captures, `--compare` and `step-ab.ps1`), so a row's shaping is known from any run, and a change to the text caches shows as an exact count, not a timing. `text/create 200 paragraphs of unseen words` keeps the case the label rows miss: cold words several to a paragraph (docs/plans/19-run-shaping.md, item 4) |
 
+### White space at a line's end hangs
+
+A break segment is a word and the white space after it. The break passes counted both; a line's width counts the word
+alone. So a word that fitted moved to the next line, and a label in a box of the width it had measured wrapped once
+more. Now a segment fits when its word does, on the plain, the styled and the BiDi path and in `TextArea`, which
+breaks its rows itself. The white space stays on the line it follows, so offsets, selections and a reader's ranges
+still cover every character.
+
+- **What hangs is what a line's width leaves out** (`char.IsWhiteSpace`), all of it. CSS keeps the no-break space and
+  a few others from hanging. Two rules in one pipeline are how the fault came about, so there is one (`InkEnd`).
+- **Every wrapped line may be 1/256 px too wide**, as a line that does not wrap already could. The parts of a line are
+  measured apart, and their sum can differ from the line's own width in the last bits. Without the tolerance, some
+  paragraphs still wrapped once more at the width they had measured.
+- **Rejected: count the space in the measured width too.** The two would agree, but a box round a wrapped text would be
+  a space wider than its text on one side, and a word that fits would still move.
+- **A `TextArea` draws the caret at its edge** when it stands after a space that hangs, as browsers do. Past the edge it
+  would be clipped. A reader gets the same place for those characters.
+- **Known limit:** text that may break where there is no space, as Japanese kana, and Thai with some fonts. The font
+  can set the letters on both sides of such a place closer, so the line measures narrower than its parts, by more than
+  the tolerance, and the paragraph can still wrap once more at its own width. It has nothing to do with spaces.
+
+### A tab is four spaces wide, not a tab stop
+
+A tab was looked up as any other character, no font has it, and it came out as the box of a missing glyph (2026-12-28). It is
+blank now, `TextMeasure.TabSpaces` spaces wide.
+
+- **As wide wherever it stands.** A line's width is the sum of its words' widths, each shaped once and kept, and carets, wraps
+  and prefix tables add up the same sums. The width of a real tab stop depends on where the tab is in its line, so each
+  of those paths would have to know the line. Indentation, which is what nearly all tabs are, comes out the same.
+- **The shaper lays it**, as the space's glyph with a longer advance: one glyph for one character, so offsets hold, in either
+  direction. Letter spacing is added to it once.
+- **It stays in the text's own face**, as a space does: asking the system for a font with a tab split the line in two runs.
+- **A view that needs columns expands its tabs itself.** Junction's diff does, to the width its options set.
+
+### A soft hyphen shows where a line breaks at it
+
+ICU has always let a line break at a soft hyphen (U+00AD), but the shaper gives the character no width and no ink, so
+"inter|national" came out as two words. A line that breaks at one is now drawn with a hyphen (2026-12-28).
+
+- **The hyphen stands in the soft hyphen's place in the drawn line**, one character for one. So a line's offsets are
+  still the text's: carets, selections, spans, links and a reader's ranges need to know nothing of it. The text itself is
+  not changed, and a copy has the soft hyphen in it.
+- **It takes room.** A line ends at a soft hyphen only where the hyphen fits, else at the break before it. The
+  min-content width counts it too.
+- **Where the line has no break before it, it ends at the soft hyphen without one.** The letters fit and the hyphen
+  does not: drawn, it would run out of the box, and the other way out is to cut the syllable. A word cut between
+  characters has no hyphen either.
+- **U+2010 where the word's face has it, else "-"**, in the style of the soft hyphen, as CSS's `hyphenate-character: auto`.
+- **A `TextArea` does not break at soft hyphens**: its rows break at white space alone, so there is nothing to draw.
+- **Rejected: hyphenation dictionaries.** One a language, and none of the apps asks for it. A text that wants its words
+  broken can carry soft hyphens.
+- **Known limit:** after a Hebrew letter, the ICU this was tested with breaks no line at a soft hyphen (UAX #14, rule
+  LB21a), so there is no hyphen there either.
+
 ---
 
 ## Rendering
@@ -205,6 +367,7 @@ firing on those would be noise, and warning noise is the failure these rules exi
 | IRenderContext abstraction | Backend-swappable. Core doesn't depend on SkiaSharp |
 | SKPaint pooling | Avoid per-draw-call allocation. Reuse paint objects |
 | **No damage rects** (2026-08-16) | Measured, not assumed — see below |
+| **An animating page or video redraws the window; it gets no surface of its own** (2026-12-28) | Measured and declined — see "Animating pages and video" below |
 | **A frame keeps its extra GPU submits** (2026-10-10) | Measured and declined — see "One submit per frame" below |
 | **Text blobs are native handles: the renderer calls SkiaSharp's C API directly** (2026-10-11) | A run's text blob was an `SKTextBlob`, a managed wrapper SkiaSharp also registers in its handle table: 80 B per new blob, all a new blob still cost, and a scrolled list makes one for each row it shows for the first time. `NativeTextBlob` calls the four functions of libSkiaSharp's C API the wrapper calls — `sk_textblob_builder_make` (Build), `sk_canvas_draw_text_blob` (DrawText), `sk_textblob_get_bounds` (Bounds), `sk_textblob_unref` (Dispose) — and the render context keeps the handles. The same native calls, so the same pixels (headless frames, the goldens, and GL and Vulkan readbacks in a real window, byte for byte) and the same lifetimes: a blob is made with one reference, the context's, released once, when its map lets it go (since 2026-10-26 a full map keeps what the last two frames drew; see below), when the context is disposed, or by the context's finalizer if nobody disposed it (as the wrappers' finalizers did); a draw takes what it needs before the context lets go (a raster canvas draws before it returns, a recording canvas refs the blob, Skia's GPU text keeps glyphs of its own and is told when the blob dies). This ties HultUI.Rendering.Skia to SkiaSharp's C API at the pinned 3.119.2 (3.119.4 since 2026-11-16: its `SkiaApi.generated.cs`, the bindings the four signatures come from, is byte-identical to 3.119.2's; 4.156.1 since 2026-11-17, whose bindings declare the four with the same signatures; 4.158.1 since 2026-12-12, the same signatures, but its bindings now name the convention, cdecl, with `[UnmanagedCallConv]`, so the function pointers are `delegate* unmanaged[Cdecl]` too: the only convention on x64 and arm64, so the same code there), as SkiaSharp's own bindings are; the user approved it on 2026-10-11 on condition that headless still works (it does: Headless, Rendering.Skia and the goldens on Windows, the Linux suite in WSL Fedora). The exports are looked up in the library SkiaSharp itself loaded when the first render context is made, which fails there naming any that is missing; `NativeTextBlobTests` fails if an export goes, if SkiaSharp's own binding of one changes signature, if its convention stops being cdecl, or on any SkiaSharp but the pinned one — check the four against the new headers before moving the pin. `scroll/jump 5,000-row list` 6.3 → 2.4 KB a step (−62 %, JIT and NativeAOT), the other scroll rows −33…−45 %, the selectable viewer wheel −33 %, the rich text wheel −67 %; time unchanged |
 | **Pooled paths are drawn through SkiaSharp's C API too** (2026-11-17) | SkiaSharp 4 builds paths with `SKPathBuilder`: `SKPath` sits on an immutable native path, and its `MoveTo`/`LineTo`/`Rewind` are obsolete shims that make a new `SKPathBuilder` (80 B, with a finalizer) whenever a path that was drawn is changed again, and `SKPathBuilder.Detach` makes a new `SKPath` wrapper instead. The render context's pooled path, redrawn every frame for polygons, polylines, Bezier connectors and a rounded per-side border's corner clips, cost 80 B a shape (20 shapes 1,600 B a frame; ticked tasks 1,440 B). It is now one `SKPathBuilder`, and `NativePath` draws or clips its path through four functions of libSkiaSharp's C API, the ones the wrappers call: `sk_pathbuilder_detach_path` (Detach, which also empties the builder), `sk_canvas_draw_path`, `sk_canvas_clip_path_with_operation` and `sk_path_delete`. The same calls, so the same pixels (`NativePathTests` compares a fill, a stroke and a clip with SkiaSharp's own); 0 B a frame again (`PolygonTests`, `TextDrawAllocationTests`, `FrameAllocationTests`). Pinned with the text blobs, under the same condition: the exports are looked up in the library SkiaSharp loaded, the render context fails at once, by name, when one is missing, and a SkiaSharp other than the pinned one is checked again |
@@ -219,11 +382,12 @@ firing on those would be noise, and warning noise is the failure these rules exi
 | **A scroll reaches assistive tech on the resize schedule** (2026-10-06) | A scroll moves the bounds of everything under the view and changes nothing else, so it is a layout-only change: the accessibility tree is rebuilt as the scroll starts, at most every 100 ms while it goes on, and once after it stops — the batching browsers apply to location updates, and the one a resize already had. The scroll offset reported its change as a property change instead, which rebuilt the whole tree on every frame of a wheel turn. Junction's History list (Native AOT, a UIA client listening, 3 interleaved runs a side): a frame while scrolling 1.90 → 1.20 ms down and 1.76 → 0.98 ms up, the tree rebuilt on 100 % → 18 % of those frames, p95 4.4 → 2.3 ms; the accessibility time of the whole scripted session 131 → 63 ms. The coalescing runs on the platform clock, so a headless session's virtual time drives it and tests count the rebuilds exactly |
 | **A layout refresh is made in place where a build would make the same nodes, and compares what a build would** (2026-10-26) | The coalesced layout refresh walks the elements against the applied tree by the builder's rules and writes what changed in place (plan 17 round 5 step 13; see ACCESSIBILITY-PLAN.md). It compares everything a build reads, a list's item labels too: a one-argument list makes a label on each ask, so its walk at a reader's pace is 338.1 → 251.9 KB/op, not the ~97 a structure-only walk would have been. Not comparing them was declined: a label that changed with no `InvalidateRow` (an item changed in place) would never be told, where a build tells it. A walk that fails at its end costs nearly a build (426 µs against 484 µs for a build and a diff over 3,203 nodes), so refreshes that keep failing go straight to a build for a while (1, 3, 7, 15 after 1–4+ in a row): `a11y/filter a list below 1,000 rows, keys 500 ms apart, bridge on` 0.517 ms before the step, 0.704 walking and failing every key, 0.492 with the skips. A structure-only first pass to fail early was not built: it would add a walk to every refresh that succeeds |
 | **A list over 2,000 items tells a move of its selection, and its items' number, on its own node; both bridges serve its items on request** (2026-10-26) | Its items have no nodes, so the list's node carries their number and the selected indices, and a change of either is the node's own (`ItemSelection`, `ItemCount`), patched in place as an item node's `IsSelected` is (plan 17 round 5 step 14; see ACCESSIBILITY-PLAN.md, increment 4). Each bridge tells it on the items as it tells item nodes' changes: 40 moves over 3,000 items, 0 → 80 events on UIA and on AT-SPI, the same items in the same order as 1,500 items; AT-SPI's list answers ChildCount 3,000 (was 0) and makes an item's object when a client asks. It costs 0.3–0.4 KB a move in the suite's 3,000-item walks (24.4 → 24.7 KB/op, UIA 24.8), O(1), no row slower. Declined: telling a relabelled item (its name is read when asked; telling it would keep a label per item a client holds and compare them on every refresh); `manages-descendants` on AT-SPI's list (libatspi would stop keeping its children and Orca would expect `active-descendant-changed`, which the item-node path does not send either; wants a live check with Orca first); UIA `ElementSelected` events (the item-node path raises none) |
-| **UI Automation serves a list over 200 items on demand; AT-SPI keeps 2,000** (2026-11-18) | The number is the bridge's (internal `IEagerItemsLimit`, no API): the user's question 64 (a), Windows only, after two live Narrator and NVDA checks that read both the same. A UIA client asks for an item when it reads it, and a list keyed by index whose contents change in place renamed every item node to the desktop's listener, about 13 provider calls each (plan 17 round 16 step 3, real windows on NativeAOT with this desk's listener: a ref move in Junction with History shown 1,314.7 → 598.8 KB on the UI thread, 1,002 → 3 Name raises, 13,186 → 199 calls; Vesper's move between two 1,000-file folders 504.7 → 293.7 KB, 1,003 → 3 raises; Junction's start 2,212.3 → 1,835.7 KB). A rename of the item the reader's focus is on is told as a Name change on it (no diff tells a served item's); a list crossing 200 builds its tree whole once; a key move in a served list costs about 1.2 KB more than in a list of item nodes (fresh providers for its events). AT-SPI keeps 2,000: its clients keep a copy of each item they read, so a rename must be told, and Orca is unchecked with lists served on demand; revisit with that check. See ACCESSIBILITY-PLAN.md, Virtualized lists |
+| **UI Automation serves a list over 200 items on demand; AT-SPI keeps 2,000** (2026-11-18) | The number is the bridge's (internal `IEagerItemsLimit`, no API): the user's question 64 (a), Windows only, after two live Narrator and NVDA checks that read both the same. A UIA client asks for an item when it reads it, and a list keyed by index whose contents change in place renamed every item node to the desktop's listener, about 13 provider calls each (plan 17 round 16 step 3, real windows on NativeAOT with this desk's listener: a ref move in Junction with History shown 1,314.7 → 598.8 KB on the UI thread, 1,002 → 3 Name raises, 13,186 → 199 calls; Vesper's move between two 1,000-file folders 504.7 → 293.7 KB, 1,003 → 3 raises; Junction's start 2,212.3 → 1,835.7 KB). A rename of the item the reader's focus is on is told as a Name change on it (no diff tells a served item's); a list crossing 200 builds its tree whole once; a key move in a served list costs about 1.2 KB more than in a list of item nodes (fresh providers for its events). AT-SPI keeps 2,000: its clients keep a copy of each item they read, so a rename must be told, and Orca was unchecked with lists served on demand (it reads them as short ones, 2026-12-25; the number has not been measured again). See ACCESSIBILITY-PLAN.md, Virtualized lists |
 | **A box with a click whose child is a dialog is the dialog's backdrop, not a button** (2026-10-27) | A box with a click is inferred to be a button named from its content, and `Dialog.Show`'s scrim (so every command palette) and Meridian's Options backdrop have one, to close the dialog: a reader heard each dialog inside a button named after all of its text (2,182 characters over 2,000 commands), whose name changed on every keystroke, and a name change inside it was under an ancestor named from its content, so no leaf patch applied and each one built the window's whole tree. The user approved the change of what a reader hears on 2026-10-27 (plan 17 round 6 step 3; see ACCESSIBILITY-PLAN.md). Now such a box infers no role: in the app's own tree it is no node, and the scrim, an overlay's root, is an unnamed UIA Pane (AT-SPI panel) with no Invoke; the dialog's role, name and node are unchanged, Escape and the click outside still close it. Only the box's children are looked at, where `Dialog.Show` and Meridian put the dialog. A label ticking every 50 ms over 1,000 rows (JIT, NativeAOT to 1 %): in a dialog 260.4 → 1.2 KB a tick with UIA, 1.226 → 0.952 ms (−22 %; NativeAOT −27 %); in an in-tree modal 260.2 → 0.8 KB, 1.234 → 0.958 ms (−22 %; −29 %); trees 1.0 → 0 a tick; AT-SPI 1,081 → 400 KB (dialog, whose overlay part is still built on its bounds refresh) and 1,058 → 1.3 KB (in-tree). A palette keystroke over 2,000 commands raises one Name change, not two: UIA 494.6 → 481.6 KB a key (−2.6 %). Left: Junction's modal backdrops hold cards with no role, so they are still buttons until the app gives the cards the Dialog role (needs the user: it adds a dialog a reader hears). Done since (user-approved 2026-10-27): Meridian's prompt is a dialog named by its title (round 6 step 7a); in round 6 step 5, Vesper's cards are dialogs named by their titles, and a dialog with nothing focusable focuses the dialog itself, where it focused the scrim, an unnamed pane |
 | **A maximized custom frame takes off its frame at the window's own DPI** (2026-10-27) | Windows hangs a maximized window over each edge of the work area by the window's frame (`SM_CXFRAME` + `SM_CXPADDEDBORDER`) at the window's DPI, and `WindowsCustomFrame` took off the frame `GetSystemMetrics` gives, which is at the system DPI (the primary monitor's scale at sign-in). With a 4K monitor at 150 % as primary (144 DPI, 11 px) and a 1440p monitor at 100 % (96 DPI, 8 px), a `WindowStyle.Borderless` window maximized on the 1440p one had a client 2,554 px wide, not 2,560: a 3 px strip of frame at every edge, so the screen's edge and corner missed the close button; on a monitor scaled above the primary, 3 px of content went off the screen. Now the client inset, the DWM caption margin that keeps the Snap Layouts flyout on the maximize button, and the Alt+Space menu position all use `GetSystemMetricsForDpi(…, GetDpiForWindow)` (plan 17 round 6 step 4). Pinned by `MaximizedFrameInsetTests` against `AdjustWindowRectExForDpi` at 96–192 DPI, and by a work-area check of the maximized client on every monitor in `WindowPlacementTests` |
 | **NVIDIA's one-time GL thread walk is set off once the window has settled and rests** (2026-10-27) | NVIDIA's GL driver on Windows walks every thread on the system once a process (a Toolhelp snapshot, ~12,000 `Thread32Next`, 400–930 `OpenThread`, counted on its imports), on its own thread, right after the first present that follows a thread starting in the process; the UI thread's next GL call waits it out. A thread made before the first frame does not set it off, nor a `glFlush` or `glFinish`: the next swap does. Left alone it was the second frame of the first thing that starts a thread: Meridian's first send, 61.1–62.6 ms where a repeat send takes 4.8–5.7 (NativeAOT, idle-gated, alternated). Set off right after the first frame (plan 17 round 6 step 4), the frame ~45 ms after the first waited it out (56–99 ms), which in Junction was the first frame of the repository view (+94–97 → +115–153 ms). Now (step 4c), on NVIDIA's driver only (`GL_VENDOR`), the Application waits until 200 ms after the first frame of the first GL window and then for it to rest (no window with anything to draw, no tween, no work posted; one deadline of its own, the one wake), and `SDL3Window.StartDriverThreadWalk` starts and joins a no-op thread and the window is drawn once more (0.5–0.9 ms). The walk comes at +240–250 ms and is over by +283–315, with no frame waiting in Junction, Meridian or Vesper: Junction's repository frame +94–96 ms; Meridian's first send at ~1.07 s 2.4–2.7 ms, at ~0.34 s 2.3–2.8 ms; time to the first presented frame unchanged (227–245 ms); no pass at all once settled, as before. Waiting 500 ms kept Junction (+92–96) but a send at 0.34 s came first and waited the walk out (60–64 ms). Left: a request within ~0.3 s of the window showing, or in an app that never rests before it (a tween that runs for good), still meets the walk; skipping the thread and frame when the process has walked already was not done (the thread pool's count misses native threads; the frame costs under a millisecond). Vulkan has no walk; other GL drivers were not seen to make one, so they get neither the thread nor the frame. Pinned by `GLDriverThreadWalkTests`: a pool of eight started 1 s after start-up costs no frame (0.2 / 0.2 ms; 0.2 / 56.6 with no walk set off), the walk's frame comes 202 ms after the first (2 ms with no settle delay), and a window kept drawing for 0.8 s gets it 4 ms into its rest (during the work when the rest is not looked for) |
 | **A long document scrolls through a standalone `long`-range scrollbar, not a wider ScrollView offset** (2026-11-21) | A document too big to hold — a 50 GB log read page by page — is drawn a screen at a time and positioned in the app's own unit, a byte offset or a row index, past what `ScrollViewElement`'s `float` offset can address (exact to about 16.7 M px). Widening that offset to `double` or `long` was rejected: layout coordinates are `float` (`Rect`), so children could not be placed past 2^24 px anyway, and the change would cross the layout hot path, every scroll consumer and the accessibility scroll accumulation. Making the internal `Scrollbar` painter public for owner-painted bars was rejected too: only an element subclass can paint it, an app's subclass cannot patch its own state, and it would need the `IScrollbarDraggable` routing. `ScrollbarElement` composes beside a `CanvasElement` that draws with `DrawTextLine`, and shares the painter through `Scrollbar.PaintAt`. A drag past one pixel is coarse on a huge range, as in every toolkit: the wheel, the keys and the app's Go to position finely |
+| **A PDF is drawn twice, and its fonts are cut by HarfBuzz through function pointers** (2026-12-28) | `Window.SavePdf` hands the window's own renderer a canvas of Skia's PDF document, so the page needs no second renderer. Skia cuts the fonts it embeds only when it is built with HarfBuzz, and SkiaSharp's is not: one line of DejaVu Sans (760 KB on disk) made a 390 KB file, and a Chinese or Japanese face is 5 to 15 MB. HarfBuzzSharp's library exports `hb_subset_or_fail` but does not bind it, so `FontSubset` calls it as `GlyphOutlines` calls the draw API. The first drawing goes to a canvas that draws nothing and tells which glyphs of each face are used; the faces are cut with their glyph numbers kept, so shaped text is drawn with the copy as it is; the second drawing makes the page. A face goes in whole when its flags forbid cutting, when the exports are missing, or when the copy does not measure the same (a weight or slant the system makes up is not in the file). Variable, colour and CFF faces Skia writes glyph by glyph itself. The text of each run goes along with its glyphs, so ligatures, Arabic and emoji are copied as they were written, and a line broken at a soft hyphen has the soft hyphen in its text where the page shows a hyphen, so a reader can join the word. A line in several colours draws each glyph once instead of under a clip per colour, which put it in the file once per colour. **Declined: pages.** Splitting content over sheets needs rules in layout for where a box may break; one page was what was asked for. **Declined: a source on the graphics card** (a video, a web page): the first surface that asks decides for good whether it hands out textures or pixels, so a PDF would take the window's video off the card. |
 
 ### Damage rects: measured and declined
 
@@ -265,6 +429,62 @@ Three reasons partial repaints don't pay here:
 Revisit only if a workload appears where frames are frequent, small-change, and
 expensive — the probe stays in the tree to make that check cheap.
 
+### Animating pages and video: a surface of their own, measured and declined
+
+A web page that animates, or a playing video, brings a frame up to 60 times a second, and each
+one redraws the whole window. The alternative is to hand the page or the video to the
+compositor as a surface of its own (a DirectComposition visual on Windows, a `wl_subsurface` on
+Wayland), so that HultUI draws nothing while only the page changes.
+
+**What one frame repaints** (`DamageProbe`, real CEF pages at 60 frames a second, and the fake
+media backend; real windows on OpenGL):
+
+| Window | Damage union, every steady frame | Drawing everything but the page or picture |
+|---|---:|---:|
+| WebView sample, 1100×760 (19 elements) | 89% | 0.10–0.12 ms |
+| Meridian, an HTML response in the web preview, 1440×900 (471 elements) | 33% | 0.74–0.84 ms |
+| `VideoPlayer` filling 1280×720, its bar up or gone | 100% | 0.11 ms with the bar up |
+
+The last column is the UI thread's time in the render pass outside the page's element, from a
+trace (median a frame, Release JIT, a 4-core cloud container). It is work a GPU does not take
+over, so it holds as a size, not to the digit, on other machines. The container has no GPU: its
+flush and present times were a software driver's and are not recorded here. The split of those
+two on a real GPU, and the GPU's own time and power, are **not measured**.
+
+**What there is to win**, from the real-GPU figures already recorded:
+
+- An animating 1650×1072 page costs this process 62–106 ms of CPU a second on GL and 19–94 on
+  Vulkan on Windows, and the same page in a child window of the browser's own about 5
+  (design/WEBVIEW.md). So the most a surface of its own could save there is about a tenth of one
+  core, and only while a page animates. Linux with zero-copy is much the same, 95–119.
+- A 4K HDR film costs 43–51 ms a second in all (design/HDR.md).
+- Drawing the rest of the window, before the flush, comes to 6–7 ms a second in the sample and
+  44–50 in Meridian, at 60 frames a second.
+
+Declined, for four reasons:
+
+1. **No app here has the workload.** Meridian's preview runs no scripts, so only a response with
+   a CSS animation or an animated `data:` image moves. Aperture's and Reel's video fills the
+   window, where there is next to nothing else to draw.
+2. **The fix is a second way to present a window, not a flag on an element.** Menus, tooltips and
+   dialogs are drawn in the window's surface and must stay over the page, so that surface would
+   have to be see-through where the page is and lie above it, on GL and on Vulkan. X11 would keep
+   today's path, so both would have to be kept. HDR video turned DirectComposition down for the
+   same kind of reason (design/HDR.md).
+3. **It gives back what "composited" was chosen for** (design/WEBVIEW.md): a page that clips,
+   scrolls and fades like any element, and is in `Window.SaveFrame`.
+4. **Damage rects do not help instead.** The union is the page's whole element even when the page
+   changes less: for a 24 px spinner on a still page CEF reported 0.1–0.2% of the page as changed
+   and the probe still read 89%. The engines' own dirty rects would have to be carried through to
+   use that.
+
+Revisit when an app keeps a page or a video moving beside a dense window for minutes at a time,
+and a trace on a real GPU shows more than 1 ms a frame outside the page. Try the smaller step
+first: keep the rest of the window from the last frame when only the page is dirty and nothing
+lies over it, which needs no second surface. The sample measures a machine without any code:
+set `HULTUI_FRAME_TIMES` and `HULTUI_TRACE` to file paths and run it with `--bench`; the trace
+has each frame's damage and each element's time, the CSV the flush and the present.
+
 ### One submit per frame: measured and declined
 
 A GL frame submits three times: the render context's `EndFrame` flushes and submits, and
@@ -290,6 +510,26 @@ driver's thread, and it now waits in `Present` instead of `Flush`; the two empty
 few microseconds each. No row reached the 5 % bar. The lever left is not calling `glGetError` at
 all, which costs Skia its GL out-of-memory detection (a question for the user, not taken). The
 DevTools "Flush" phase stays where it was: issuing and submitting the frame.
+
+### Skia's Graphite backend: measured and declined
+
+SkiaSharp 4 binds Graphite, Skia's newer GPU backend, beside Ganesh, which HultUI draws with. A probe
+drew the same scenes with both on the production Vulkan host (2026-11-18, SkiaSharp 4.156.1, RTX 4080;
+[the whole report](design/GRAPHITE-SPIKE.md)). Graphite can draw everything the Vulkan renderer draws.
+Declined, for three reasons:
+
+1. **SkiaSharp leaves out what Graphite would have fixed.** Skia's C++ API takes the acquire
+   semaphore, moves the image to its present layout itself and can store compiled pipelines.
+   SkiaSharp's binding passes none of the three through, so the fence, the host's layout barriers and
+   the start-up compiles would all stay.
+2. **Frame time is a wash.** 27 % faster on paths and images, 49 % slower on dense text, level on the
+   rest: 0.02 to 0.17 ms a frame either way. With the driver's shader cache cold, the first frame is
+   60 to 180 ms slower on every scene but text.
+3. **A port is as large as the Vulkan renderer was**, with an image provider, asynchronous readback and
+   a second set of Vulkan tests.
+
+Revisit when SkiaSharp hands Graphite the device's extensions and features, and binds persistent
+pipeline storage. 4.158.1 adds nothing to its Graphite binding (names compared 2026-12-28).
 
 ### Allocation items P4/P5: measured and declined
 
@@ -598,6 +838,9 @@ field, as `FindBarElement` finds its parts: a `Ref` on it cost every build of th
 typed key).
 
 ### A long line is coloured on its first 2,000 characters (round 7)
+
+*Replaced on 2026-12-28: the limit is [20,000 characters](#a-long-line-is-coloured-on-its-first-20000-characters-2026-12-28), and
+2,000 in C++ and shell scripts. That a line is cut, and what a cut line leaves the next, still holds.*
 
 Tokenizing one line costs the square of its length: each doubling costs 3.2–3.8 times the time,
 likely because TextMateSharp's regex wrapper (Onigwrap 1.0.11) measures the whole line on every
@@ -1442,6 +1685,328 @@ date and raised every change, and the client made about 13 provider calls an eve
 - **No switch.** `HULTUI_A11Y=0` and `HULTUI_UIA_EVENTS=0` stay; the prototype's `HULTUI_UIA_GATE=0`
   was not kept.
 - **Linux is unchanged:** AT-SPI's `org.a11y.Status` already says whether a reader runs.
+
+### Built-in text is a class with a virtual member per string, not resource files (plan 25, step 1.3a)
+
+`HultUIStrings` has a member for each string HultUI shows or says, English by default; a translation
+overrides them. Declined:
+
+- **`.resx` with satellite assemblies.** Trimmed and NativeAOT builds would need extra care, each package
+  would carry files per language, and a plural rule is still code.
+- **A dictionary with string keys.** A misspelt or missing key shows only when the app runs, and a sentence
+  with a number in it needs a format string that cannot choose a plural.
+
+**The table is process-wide**, not a property of `Application` or `Theme`: the accessibility bridges ask for
+text on their own threads, with neither at hand. Controls read it when they show text instead of
+keeping it, so a change of language is one rebuild and one walk over the tree. The few that keep parts
+write them again in `Element.OnStringsChanged`.
+
+**Media, web views, charts and diagrams each have a table of their own** (step 1.3b), so that an app
+without video has no player's words to translate. The bridges and the terminal use `HultUIStrings`: their
+few words do not earn a table each. Three things that look like text stay as they are, because something
+finds by them:
+
+- **`MediaTrack.Title`.** Apps save it with a file, to find the track again. Menus show `DisplayTitle`.
+- **`Shortcut.Group`.** `ShortcutMap.Find` takes it.
+- **AT-SPI's role names and an action's `GetName`.** A client's own library translates a standard role by its
+  number and never asks the application, so `GetLocalizedRoleName` in the app's language would reach
+  nobody. Only an action's `GetLocalizedName` is asked for.
+
+**How numbers, dates and times are written comes from .NET's culture, not from the table** (step 1.3c). A
+person can want English text and a decimal comma, and the system already knows which. Controls ask for the
+current culture each time instead of keeping the one they were made with, so `Strings.Use` moves those on
+screen too. Units stay the international symbols ("µs", "MB"): a language with its own, such as "Mo" in
+French, is understood with ours, and no app has asked.
+
+**A chord has two texts, `ToString` to save and `ToDisplayString` to show**, not one with a setting. A settings
+file written in German must open in English. Making `ToString` the shown one would have changed what every
+app saves.
+
+**`ContextMenuItem.Chord` does not bind the key.** A menu that is closed is not in the tree, and its items are
+often made only when it opens, so there is nothing there to listen. `ShortcutMap` and the app's handler do.
+
+### No language is told until the app gives one (plan 25, step 3.4)
+
+`Strings.Language` is null by default, and then no reader is told a language. Declined:
+
+- **The culture, as AT-SPI had it.** `CurrentCulture` is how numbers are written. An English app on a Swedish system
+  said it was in Swedish.
+- **The language of the strings table.** A table is a class with no language, and most apps have no table: their
+  own text is in one language, and HultUI cannot know which.
+- **The app's language for what a field holds.** The user may write in any language. The field's name has the app's
+  language, and its text only one that the app gave the field or something around it.
+- **A rule in the accessibility audit.** It checks a view in a test, where the app's `Main` has not run, so it would
+  report apps that do set it.
+
+**The language of an element is looked up when it is asked for**, by walking up from it, and not kept in each. Few
+apps set any, and until one element has one the lookup is one test of a flag. After that, a tree of 4,500 nodes
+20 levels down takes 1.15 ms to build, not 1.10.
+
+### An unhandled exception ends the application unless the app says otherwise (plan 25, step 1.4a)
+
+`Application.UnhandledException` tells the app; `Handled` goes on ([ERRORS.md](ERRORS.md)). Declined:
+
+- **Going on by default.** It hides bugs, and only the app knows whether its own state is still good.
+- **A `try` around `Run()`** in the app. It cannot tell what failed, or what is left of it.
+- **A `catch` for every element that is drawn.** The frame has one. Which element failed comes from an
+  exception filter in the renderer, which runs only when something throws, and the frame is drawn again
+  without that element: half of it is on the surface by then, with its clips and transforms still pushed.
+
+**With nobody listening, nothing is caught**, but for what an `ErrorBoundary` takes. Every place that runs app
+code has a filter (`UnhandledExceptions.Catches`) that is false then, so a debugger and a crash dump show the throw itself, as
+they did before. The event dispatcher has its catch in a method of its own, called with a listener only: the
+JIT does not inline a method that has one, and in the dispatcher itself it made every event slower.
+
+**The app is told when its answer can take effect**, not always where the exception was caught. A write from
+inside a build is ignored by that build, and what is marked during a frame is wiped with the frame's own
+marks. So an error from inside either is held until it is over.
+
+### An application in the tray keeps its window, and the system draws the menu (plan 25, step 3.3)
+
+`Window.Hide`, `ExitMode.OnQuit` and `TrayIcon` ([DESKTOP-INTEGRATION.md](design/DESKTOP-INTEGRATION.md)). Declined:
+
+- **Closing the window and building it again** as the way into the tray. It loses what the person had open,
+  and the next show pays for a new window. `ExitMode.OnQuit` still allows it.
+- **A menu of HultUI's own at the icon.** On Wayland an app cannot place one there, a screen reader would not
+  find it where the desktop's menus are, and it would look like no other icon's menu.
+- **Asking SDL whether there is a tray on Linux.** SDL looks once, closes the D-Bus connection it shares with the
+  rest of SDL when it finds none, and does not register again with a panel that starts later. HultUI watches
+  the panel itself.
+- **Global hotkeys.** Three systems with three sets of rules, and no app here needs one.
+
+### An error boundary replaces its content, also content that had worked (plan 25, step 1.4b)
+
+`ErrorBoundary` ([ERRORS.md](ERRORS.md#a-part-that-may-fail)) shows its fallback when a rebuild inside it
+fails, not only when the first build does. Declined:
+
+- **Keeping the old content after a failed rebuild.** It looks right and may be wrong, and the user gets no error and
+  nothing to press. Typed text and scroll positions in that part are the price.
+- **Staying on the fallback until `retry` or a new key**, as React does. The parent's build has the new
+  input, such as another report's id, and an app that forgot the key would show the old error under the new title.
+- **Telling the listener at every attempt.** A listener that shows a toast builds the component around the boundary,
+  which tries the content again, which fails: without end. The same error is told once until `retry`.
+
+**Its content is part of the parent's build**, not a component of its own. The functions capture what that build
+has, and what they read is what it builds again for. After a failure or a retry on its own the boundary follows what
+they read by itself, until the parent builds next.
+
+**Which boundary an error is for is looked up when something throws**, not kept in each element. A component builds
+before it is in any tree, so its parents cannot say. Each thread keeps a short list of what is being made instead
+(`Making`), and that is all a boundary costs an app that has none.
+
+### Disabling is one setting on any element, and covers what is inside it (plan 25, step 2.1)
+
+`Enabled(false)` ([ELEMENTS.md](ELEMENTS.md#enabled)) is kept in `Element` and answered where input is handed
+out: the dispatcher, focus, hover, the cursor, menus, drags and readers' actions. Declined:
+
+- **A setting per control**, as `ButtonElement` and `ToggleSwitchElement` had. Every other control would
+  have to stop every kind of input itself, and a form of them would need each one set.
+- **Moving the focus away** when the focused element is disabled. A form disabled while it saves would lose the
+  user's place, and a reader would announce the move.
+- **Taking a disabled element out of the hit test**, as CSS's `pointer-events: none`. The click would go to the row
+  behind it, and its tooltip could not say why it is off.
+- **A disabled colour for each control.** One opacity works for an app's own controls too. It is applied
+  at the outermost disabled element only, as one group.
+
+**Each element knows whether something above it is disabled** (`_disabledAbove`), kept as its parent or the
+setting above changes. Walking up at each question would have cost every press, pointer move and Tab.
+
+**`ReadOnly` and `MaxLength` sit where a field's edits go in** (`Replace`), so typing, paste, an input method, undo and
+a reader are all covered. An input filter was declined: `NumericUpDown` and `MaxLength` cover the ordinary cases,
+and a filter that refuses characters stops input methods and confuses readers.
+
+### A form field is an element of its own, and the framework checks no values
+
+`Field.New(label, control)` draws the label, the star, the error and the hint, and tells screen readers the same, from one
+call each. There is no validation framework: rules, and when to show that one is broken, belong to the app.
+
+- **Not `.Label(...)` and `.Error(...)` on every element.** A control has no place to draw them; it would have to wrap
+  itself in another element, which breaks its refs, sizes and keys.
+- **The control is not looked for.** With something beside it the app gives its ref. A guess would be silent when wrong.
+- **An error is announced only after the control was left.** Told earlier it interrupts, and on the focused control
+  a reader says it already.
+
+### An element that leaves is out of the tree at once, and only its picture fades (plan 25, step 3.1)
+
+`.Exit(Motion.Fade(…))` draws a removed subtree a while longer ([design/ENTER-EXIT.md](design/ENTER-EXIT.md)). The parent keeps
+it beside its children, and only the renderer looks there. Declined:
+
+- **Keeping the element in the tree, marked as leaving.** Focus, hit testing, Tab, the accessibility tree, the differ and
+  every app that walks `Children` would each have to know. A modal dialog would keep the keys while it fades.
+- **Siblings that wait for the space.** The page would move twice, or late. An app that wants it animates the height.
+- **A bitmap of the element as it was.** It costs a render target the size of the element, is blurred at another scale,
+  and cannot be made in the frame the element leaves, which has nothing to draw into yet.
+- **The app's `Opacity`** as what fades. A rebuild writes it and a hover style gives it back, both in the middle
+  of a fade. The fade has a level of its own.
+- **An exit for rows of a `VirtualList`.** A scroll takes rows away all the time, and nothing tells that from a row
+  that was deleted.
+
+**A closed popup's components wait with their builds until it has faded.** Closing an overlay unmounts nothing, and a
+choice in a popover usually changes what the popover shows. It would change in front of the user as it goes.
+
+### A popup is held to its window by its own maximum size, not by the layout engine (plan 25, step 2.5)
+
+No popup may be larger than its window less a margin. There were three places to say so.
+
+- **A flag in `LayoutEngine`** (the root's constraint is a limit, not an offer) was rejected. It is asked of every
+  element in every layout, and it does not help: the engine shrinks boxes to nothing before anything overflows, so
+  what is to scroll, and what is to stay in view, still has to be said for each kind of popup.
+- **Each popup by itself** was rejected. There are a dozen of them, and an app's own overlay would have been forgotten.
+- **Chosen: `PopupFit`, one per overlay.** It writes the popup's `MaxWidth` and `MaxHeight` before the layout and gives
+  the app's own back when the window grows. A popup that wants more than that implements `IFitsWindow`. Popups that
+  fit pay one comparison and a walk over their elements.
+
+**A popup scrolls with `overflow: auto` semantics**, which `ScrollView` does not have. A `ScrollView` lays its content
+out with no limit down, so a list in a dialog would keep its height and push the buttons out. `PopupScrollElement`
+lays out as a box with its overflow hidden, and scrolls what is left over. It is internal: an app's page has `ScrollView`.
+
+**An app's own overlay is held only when it is larger than the window**, not when it is within the margin: one made
+as large as the window on purpose stays so.
+
+### A table's cells are made when a reader asks, and its keyboard still moves by row (plan 25, step 3.2)
+
+A `TableView` tells its rows as it did, and its columns as one object on the list. Each bridge makes a cell from
+the two when a client asks for it.
+
+- **Not a node for every cell.** 200 rows of six columns would be 1,200 nodes more to build, compare and tell on
+  every change, for cells nobody may ask about. A sort or a scroll costs what it did.
+- **Not cells only for rows on screen, as nodes.** Every scrolled row would come and go in the tree with all its cells,
+  and a reader could not read down a column past the edge.
+- **The keyboard does not move by cell.** WPF's `ListView` with columns and Explorer's list move by row and are read by cell
+  with the reader's own keys, and so is ours. A keyboard that moves by cell belongs to a grid that is edited, which
+  `TableView` is not, and would change the keys of every app that has one.
+- **A cell is a text to UI Automation, not a custom control.** Narrator says "custom" before every cell of WPF's
+  `DataGrid`, which says so, and nothing before those of its `ListView`, which are texts. A cell with a control in it, in the
+  row that holds the focus, is a custom one, as WPF's is.
+- **We do not say that we are WPF.** NVDA's Ctrl+Alt+arrows work in a native table only where the class is
+  `ListViewItem` and the framework `WPF`. Saying so would bring NVDA's other rules for WPF with it. Its object keys
+  reach every cell.
+- **The sort is in the header's name** ("Size, sorted descending"), as before. Neither native table we heard tells it any other
+  way that a reader says.
+
+### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
+
+A link ([FOCUS.md](FOCUS.md#links-in-text)) is a range of a label's or a document's text. The element keeps the
+keyboard focus and knows which link the keyboard is on (`LinkNodes`), and a reader is told of that link as it is
+told of a menu's highlighted entry. Declined:
+
+- **An element per link**, to hold the focus. The text would no longer flow, wrap and select as one, which is why
+  links are ranges in the first place. A hidden element per link would be laid out, hit-tested and
+  walked for nothing.
+- **One Tab stop per text, with arrows between its links.** Browsers stop at each link, and the arrows
+  scroll a document and move a caret already.
+- **AT-SPI's Hypertext and Android's clickable spans.** A child node works in all three bridges. Add the
+  others if a reader needs them.
+- **A theme's link colour as the default look.** It has to stand out from the text around it and from what is
+  behind both, whatever colours the app gave them. An underline in the text's own colour always does.
+
+**An editable document's links are no Tab stops.** Tab indents and goes to the next cell there, and Enter breaks
+the line. The editor's context menu has "Open link" for the keyboard.
+
+### The terminal's way out is a chord of its own, and its keyboard selection is a mode (plan 25, step 3.5)
+
+The program in a terminal needs Tab, so [Ctrl+Shift+L leaves it and Ctrl+Shift+M selects](design/TERMINAL.md#input).
+Declined:
+
+- **F6, Ctrl+F6 or Ctrl+Tab as the way out.** VS Code moves between its parts with F6. Midnight Commander,
+  htop, Far and byobu use F6 or Ctrl+F6, and an app with tabs has Ctrl+Tab. A program in a terminal cannot tell
+  Ctrl+Shift with a letter from Ctrl with it, unless it speaks the kitty protocol, so none misses this one.
+- **A key that gives Tab back to the window until it is pressed again** (Ctrl+M in VS Code). It is a state
+  to remember with nothing on the screen for it, and Ctrl+M is Enter to a program.
+- **Escape, or Escape twice.** Vim, a shell's vi mode and every full-screen program take it.
+- **Shift with the arrows selecting at once, without a mode.** Shells and editors in the terminal use these keys
+  (PSReadLine selects with them), and there would be no place to start from but the program's cursor.
+- **A second chord for the way back.** The mode and then Shift+Tab does it, and every chord is one more that an app or
+  a program may have.
+
+**The terminal's own chords come after the app's.** An app that already used one keeps it, and `Rebind` finds the
+terminal another.
+
+### The highlighter's regex engine is managed (2026-12-28)
+
+`HultUI.Syntax` ran its grammars on Onigwrap, a native build of Oniguruma. Oniguruma ended on 2025-04-24, so the C
+code that read any file a user opened got no more security fixes. TextMateSharp 3 replaces it with GregsEx, a managed port of
+Oniguruma 6.9.10, and `HultUI.Syntax` moved from 2.0.5 to 3.0.2 (approved by the user). A mistake in it can cost time or
+throw, and both are caught (the budgets, and a line that throws draws plain). It cannot overwrite memory.
+
+The other ways out were a maintained Oniguruma fork shipped as HultUI's own native, a translation to .NET's `Regex`, which
+lacks constructs the grammars use, and a tokenizer with no TextMate grammars. All cost more and gain nothing over this.
+**The risk taken:** GregsEx was about two months old and has one author. If it fails us, TextMateSharp's 2.x line still runs on
+Onigwrap.
+
+**The colours are the same where the grammars are.** 3,080 files with 73 extensions or names (this repository and 12 open-source ones,
+768,658 lines, 1,616,950 spans in Dark+) went through both engines with TextMateSharp 3.0.2's grammars: every span is identical, on
+JIT and on NativeAOT. Against 2.0.5 as it shipped, 420 files change, all from its grammars and the choice of one: XML comments are
+coloured, C++ and `.h` files use the C++ grammar rather than C's, `.gitignore` its own rather than a diff's, `.html` the one VS Code
+uses, and CSS is newer.
+
+NativeAOT, Linux x64, four cores of a cloud container, the least of a few runs:
+
+| | Onigwrap (2.0.5) | GregsEx (3.0.2) |
+|---|---|---|
+| C#, `TextElement.cs`: first / again | 127 / 83 ms | 25 / 5 ms |
+| JavaScript, undici's `fetch/index.js` | 503 / 330 ms | 61 / 15 ms |
+| Rust, ripgrep's `main.rs` | 51 / 47 ms | 5 / 2 ms |
+| Markdown, `README.md` | 48 / 10 ms | 36 / 1 ms |
+| Kept after the first JavaScript file (managed memory only; Onigwrap's own is not counted) | 2.1 MB | 4.7 MB |
+| One line of JavaScript, 2,000 / 32,000 characters, no budget | 812 ms / not run | 1 / 19 ms |
+| One line of C#, 2,000 / 32,000 | 330 ms / not run | 1 / 24 ms |
+| One line of C++, 2,000 / 32,000 | not run | 15 / 275 ms |
+| One line of JSON, 8,000 / 32,000 | 109 ms / not run | 2 / 7 ms |
+
+**Hostile lines.** Every bundled grammar was given 2,000 characters of each of 41 repeated pieces (`<a `, `((`, `a::` …), after
+nothing, `x = ` and `class A`, 7,503 lines on JIT. The 250 ms budget is looked at between matches, so one match can overrun it: GregsEx
+took 0.5 s at most and passed 260 ms on 13 lines. Onigwrap took 59 s on `<a <a <a …` in C#.
+
+**What it costs.** The first C++ file, `.h` files included, allocates 156 MB in 0.2 s and keeps 16 MB until the theme changes, where it
+took 3 MB. That is mostly the C++ grammar: on Onigwrap the same grammar allocates 32 MB, adds 51 MB to the working set (GregsEx:
+146 MB) and keeps 13 MB, and it colours a 5,210-line header (Redis's `server.h`) three times slower.
+
+**The limits on a long line** were left as they were here, and raised after it: see the next entry.
+
+Two tests rested on the old engine. `ATokenizeAllocatesLessThanTokenObjectsWould` counted the spans a tokenize returns, which used
+to be lost in Onigwrap's match results and are a fifth of an XML tokenize now: they are left out. Junction's tests of a walk left part-way
+waited 300 ms, in which the walk now finishes: they hold it at a line instead (`HeldWalkClock`).
+
+### A long line is coloured on its first 20,000 characters (2026-12-28)
+
+It was 2,000, and 8,000 in JSON and XML, for an engine whose time grew with the square of a line. The user asked for more now that the
+engine is managed. It is 20,000 for every language but C++, CUDA and shell scripts, which keep 2,000 (`SyntaxHighlighter.LongLine`,
+`SlowLongLine`). 20,000 is also where VS Code stops, though it then gives the line no colour at all.
+
+**An ordinary line is no limit any more.** Its time grows with its length. 32,000 dense characters, no budget, NativeAOT, Linux x64, in ms:
+
+| JS | C# | Java | Go | Rust | Python | CSS | PowerShell | Markdown | SQL | shell | YAML | HTML | JSON | XML | C++ |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 19 | 24 | 13 | 21 | 11 | 41 | 43 | 11 | 10 | 16 | 9 | 28 | 31 | 7 | 6 | 275 |
+
+**A hostile line is.** The 250 ms budget is looked at between matches, so one match can overrun it. Every bundled grammar was given lines
+of 41 repeated pieces after three starts, and of every pair of 39 characters. The worst line of each grammar, in ms:
+
+| Characters | C++ | CUDA | shell | Less | C# | AsciiDoc | any other |
+|---|---|---|---|---|---|---|---|
+| 2,000 | 427 | 436 | 23 | | 319 | | under 300 |
+| 5,000 | 2,941 | 2,891 | 178 | 61 | 553 | 165 | under 260 |
+| 20,000 | 20,987 | 20,320 | 2,602 | 571 | 464 | 361 | under 270 |
+
+C++ and CUDA take the square of `a::a::a::…`, and the shell of `<<<<…`. Nothing can stop them there, so they keep the limit they had. So
+does a text that can reach one of them, such as a Markdown file with a C++ or a shell fence, a Ruby file with a shell heredoc, and any Julia,
+Typst or LaTeX file (`EmbeddedLanguages.SlowOnLongLines`). The whole text has the lower limit, not only the lines in the
+fence: a grammar can enter another in the middle of a line, and the state a line starts in does not say which. Through `SyntaxHighlighter`
+itself the worst of 16,873 texts, each with a line of 25,000 characters, took 0.54 s. They were every extension, every Markdown fence, and
+scripts, styles, heredocs and doc comments.
+
+**Drawing it had to be made cheaper first.** A line in several colours is drawn a stretch at a time, and it drew every stretch, off screen
+or not. A panned row (a diff's code cell) now skips the stretches wholly left or right of the clip. The pixels are the same
+(`StretchCullTests`). One frame of a 1,200 × 800 window drawn in software, 30 rows of one 20,000-character line of JavaScript, in ms:
+
+| Characters coloured | 0 | 2,000 | 8,000 | 20,000 |
+|---|---|---|---|---|
+| Before | 15 | 18 | 66 | 136 |
+| Now | 15 | 6 | 9 | 16 |
+
+Two thousand coloured characters cost less than none, because the plain line is one stretch and is handed to Skia whole. Wrapped, a
+line costs what a screen of code does: 6 ms for a frame full of it, at 20,000 characters or 100,000.
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 

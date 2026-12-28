@@ -2,6 +2,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Primitives;
 
 namespace HultUI;
 
@@ -29,6 +30,10 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     /// <summary>Device pixels per layout unit — bridges scale element bounds by this.</summary>
     public float Scale => _window.PlatformWindow.DisplayScale;
 
+    public string WindowTitle => _window.Title;
+
+    public bool IsWindowActive => _window.IsForeground;
+
     /// <summary>True when an action is queued but not yet run — folded into NeedsRender so an idle app wakes to drain it.</summary>
     public bool HasPendingActions => !_pendingActions.IsEmpty;
 
@@ -38,7 +43,12 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         while (_pendingActions.TryDequeue(out var action))
         {
             try { action(); }
-            catch { /* never let an AT client crash the UI loop */ }
+            catch (Exception e)
+            {
+                // Never let an AT client crash the UI loop.
+                UnhandledExceptions.ReportOnly(e, UnhandledExceptionSource.AccessibilityAction,
+                    "An action assistive technology asked for");
+            }
         }
     }
 
@@ -80,10 +90,13 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     public Element? FindElement(ElementId id) => _window.FindElement(id);
 
     /// <summary>The element a reader's action goes to, or null when it is gone or not enabled
-    /// (<see cref="Element.AccessibleEnabled"/>, a disabled button): a reader read it as
+    /// (<see cref="Element.IsEnabled"/>, <see cref="Element.AccessibleEnabled"/>): a reader read it as
     /// unavailable, and a box the app marked so still ran its click handler when invoked.</summary>
     private Element? EnabledElement(ElementId id) =>
         FindElement(id) is { IsEnabledForAccessibility: true } element ? element : null;
+
+    /// <summary>The list whose item a reader acts on, or null when it is gone or not enabled.</summary>
+    private IAccessibleItemSource? EnabledList(ElementId listId) => EnabledElement(listId) as IAccessibleItemSource;
 
     // ──── IAccessibilityActionHost — the actions the platform bridges route to.
 
@@ -91,7 +104,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     private bool ToContent(ElementId id, AccessibleContentAction action, string? value = null)
     {
         if (!ContentNodeId.TryDecode(id, out var owner, out var key)) return false;
-        if (FindElement(owner) is IAccessibleContentSource source) source.PerformAccessibleAction(key, action, value);
+        EnabledElement(owner)?.ContentSource?.PerformAccessibleAction(key, action, value);
         return true;
     }
 
@@ -102,8 +115,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         // back to the owning list by index (works even for off-screen items).
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source)
-                source.ActivateItem(index);
+            EnabledList(listId)?.ActivateItem(index);
             return;
         }
         if (EnabledElement(id) is { } element)
@@ -122,8 +134,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         // being chosen, and the menu owns what that means.
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source)
-                source.ActivateItem(index);
+            EnabledList(listId)?.ActivateItem(index);
             return;
         }
         // A checkbox, a switch or a toggling button (Element.AccessibleToggled) is toggled by
@@ -140,8 +151,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         // Selecting a virtualized-list item is its activation (single-select).
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source)
-                source.ActivateItem(index);
+            EnabledList(listId)?.ActivateItem(index);
             return;
         }
         switch (EnabledElement(id))
@@ -169,7 +179,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         if (ToContent(id, AccessibleContentAction.Invoke)) return;
         if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
-            if (FindElement(listId) is IAccessibleItemSource source) source.SetItemExpanded(index, expand);
+            EnabledList(listId)?.SetItemExpanded(index, expand);
             return;
         }
         switch (EnabledElement(id))
@@ -209,17 +219,26 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     private static ClickEvent ClickOn(Element element)
     {
         var box = element.WindowBorderBox;
-        return new ClickEvent { Position = new Core.Primitives.Point(box.X + box.Width / 2, box.Y + box.Height / 2) };
+        return new ClickEvent { Position = new Point(box.X + box.Width / 2, box.Y + box.Height / 2) };
     }
 
     /// <summary>
     /// Scrolls the element into view in every scroll view that holds it, innermost first. A list
-    /// item is scrolled into its list first (it may have no element); a described node brings its
-    /// owner into view.
+    /// item is scrolled into its list first (it may have no element); a link in a text brings the lines it
+    /// is on into view, and any other described node its owner.
     /// </summary>
     public void ScrollElementIntoView(ElementId id) => Enqueue(() =>
     {
-        if (ContentNodeId.TryDecode(id, out var owner, out _)) id = owner;
+        Rect? part = null;
+        if (ContentNodeId.TryDecode(id, out var owner, out var key))
+        {
+            id = owner;
+            if (LinkNodes.Of(FindElement(owner)) is { } links)
+            {
+                links.Reveal(key);
+                part = links.BoxOf(key);
+            }
+        }
         else if (VirtualItemId.TryDecode(id, out var listId, out var index))
         {
             if (FindElement(listId) is ScrollViewElement list and IAccessibleItemSource source
@@ -228,8 +247,11 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
                 if (source.ItemRect(index) is { } cell)
                 {
                     // Placed on both axes (a list in columns, rows wider than the list): its column,
-                    // as the list reveals an index, and its row.
-                    list.ScrollRangeIntoViewHorizontal(cell.X, cell.Width);
+                    // as the list reveals an index, and its row. Not a row that fills the list already: one
+                    // wider than the list has no more of itself to show, and went from end to end with each
+                    // row a reader walked to.
+                    float left = list.ScrollOffsetX, right = left + list.Layout.AbsoluteContentBox.Width;
+                    if (cell.X > left || cell.Right < right) list.ScrollRangeIntoViewHorizontal(cell.X, cell.Width);
                     list.ScrollRangeIntoView(cell.Y, cell.Height);
                 }
                 else
@@ -241,15 +263,40 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
             id = listId;
         }
         if (FindElement(id) is not { } element) return;
-        // Layout boxes are unscrolled, so each view reads the element's box in its own content space.
-        var box = element.Layout.AbsoluteBorderBox;
+        RevealInScrollViews(element, part ?? element.Layout.AbsoluteBorderBox);
+    });
+
+    /// <summary>
+    /// Scrolls <paramref name="element"/> into view in every scroll view that holds it, innermost first.
+    /// Layout boxes are unscrolled at every level, so in an outer view the element stands at its layout
+    /// place less the offsets of the views inside it: taken off as the walk passes them, as the window's
+    /// own reveal does, and drawn through the transforms on the way. From the layout box alone, an outer
+    /// view revealed a band the inner offsets away, and the inner view, the element in it, went off
+    /// screen. An <see cref="IRevealHost"/> on the way brings it into view its own way, and the walk
+    /// goes on for the host.
+    /// </summary>
+    /// <param name="box">What of the element to bring into view, in its layout space: all of it, or a link.</param>
+    private static void RevealInScrollViews(Element element, Rect box)
+    {
+        if (element.HasTransform) box = Element.MapRect(box, element.TransformMatrix);
         for (var parent = element.Parent; parent is not null; parent = parent.Parent)
         {
-            if (parent is not ScrollViewElement view) continue;
-            view.ScrollIntoView(element);
-            view.ScrollRangeIntoViewHorizontal(box.X - view.Layout.AbsoluteContentBox.X, box.Width);
+            if (parent is IRevealHost host && host.Reveal(element, box))
+            {
+                RevealInScrollViews(parent, parent.Layout.AbsoluteBorderBox);
+                return;
+            }
+            if (parent is ScrollViewElement view)
+            {
+                var content = view.Layout.AbsoluteContentBox;
+                // A list's header is at the top of its viewport already: across only.
+                if (!view.InHeader(element)) view.ScrollRangeIntoView(box.Y - content.Y, box.Height);
+                view.ScrollRangeIntoViewHorizontal(box.X - content.X, box.Width);
+                box = box.Translate(-view.ScrollOffsetX, -view.ScrollOffsetY);
+            }
+            if (parent.HasTransform) box = Element.MapRect(box, parent.TransformMatrix);
         }
-    });
+    }
 
     // ──── Extra actions the Windows UIA host routes through the same queue.
 
@@ -274,15 +321,24 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
     });
 
     /// <summary>A reader's selection in a field (Android's set-selection, its moves by character and
-    /// word): offsets in the text the field offers a reader.</summary>
-    public void SetSelection(ElementId id, int anchor, int caret) => Enqueue(() =>
+    /// word; AT-SPI's caret and selection setters): offsets in the text the field offers a reader.</summary>
+    public void SetSelection(ElementId id, int anchor, int caret, Action? done = null) => Enqueue(() =>
     {
-        switch (EnabledElement(id))
+        try
         {
-            case TextInputElement input: input.SetSelectionFromAssistiveTool(anchor, caret); break;
-            case TextAreaElement area: area.SetSelectionFromAssistiveTool(anchor, caret); break;
-            case RichTextEditorElement editor: editor.SetSelectionFromAssistiveTool(anchor, caret); break;
+            var element = EnabledElement(id);
+            switch (element)
+            {
+                case TextInputElement input: input.SetSelectionFromAssistiveTool(anchor, caret); break;
+                case TextAreaElement area: area.SetSelectionFromAssistiveTool(anchor, caret); break;
+                case RichTextEditorElement editor: editor.SetSelectionFromAssistiveTool(anchor, caret); break;
+            }
+            // A bridge's thread reads the version taken last, and the frame's tree takes the next one
+            // later in the frame.
+            if (done is not null && element?.AccessibleTextSource is IVersionedAccessibleTextSource source)
+                _ = source.CurrentVersion;
         }
+        finally { done?.Invoke(); }
     });
 
     public void LongPress(ElementId id) => Enqueue(() => _window.LongPressFromAssistiveTool(id));

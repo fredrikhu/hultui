@@ -1,0 +1,7 @@
+Q5. Collapsing a container: full re-layout vs. places kept and edges routed again
+    collapse "GitLab" (48 leaves) in view C: 112 leaves, 282 edges after
+      (a) full re-layout 137 ms: the 111 nodes that stayed moved median 836 px, 90th 1545 px, max 2463 px (111 moved > 100 px; diagram diagonal 4422 px)
+      (b) keep places, route edges only: 84 ms routing (+0 ms building); 282/282 edges routed; nothing else moves
+    collapse "HultUI.Core" (18 leaves) in view A: 20 leaves, 49 edges after
+      (a) full re-layout 16 ms: the 19 nodes that stayed moved median 979 px, 90th 1507 px, max 1893 px (19 moved > 100 px; diagram diagonal 2439 px)
+      (b) keep places, route edges only: 14 ms routing (+0 ms building); 49/49 edges routed; nothing else moves

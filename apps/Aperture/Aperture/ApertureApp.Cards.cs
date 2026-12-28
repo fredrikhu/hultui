@@ -40,17 +40,13 @@ public sealed partial class ApertureApp
             .AccessibleName(CardName(item, AccessibleNameFor(item)))
             .AutomationId("card-" + item.Id)
             .Tooltip(item.Name);
-        MarkCursor(card, cursorIndex, item);
+        MarkCursor(card, cursorIndex, () => Open(item), item);
 
         card.AddChild(Artwork(item, width, height, Halide.Radius2, picture));
 
         // The caption is a setting: a shelf of covers with no words under it is a real way
         // to browse, and the card's accessible name still says the title either way.
-        if (!_settings.Data.ShowCardTitles)
-        {
-            card.OnClick(_ => Open(item));
-            return card;
-        }
+        if (!_settings.Data.ShowCardTitles) return card;
 
         var caption = Flex.Column(gap: 1).Width(width);
         caption.AddChild(Ui.Line(item.Name, 12.5f, Halide.Text));
@@ -65,8 +61,6 @@ public sealed partial class ApertureApp
         };
         if (sub.Length > 0) caption.AddChild(Ui.Line(sub, 11.5f, Halide.TextMuted));
         card.AddChild(caption);
-
-        card.OnClick(_ => Open(item));
         return card;
     }
 
@@ -88,7 +82,7 @@ public sealed partial class ApertureApp
             .AccessibleName(CardName(item, ResumeAccessibleName(item)))
             .AutomationId("resume-" + item.Id)
             .Tooltip(item.Name);
-        MarkCursor(card, cursorIndex, item);
+        MarkCursor(card, cursorIndex, () => Play(item, item.ResumePosition ?? TimeSpan.Zero), item);
 
         // The backdrop of an episode usually lives on its series, which is what
         // BackdropItemId points at; the item's own thumb is the fallback.
@@ -103,8 +97,6 @@ public sealed partial class ApertureApp
             : item.RunTime is { } run && item.ResumePosition is { } at ? Ui.Remaining(run, at) : item.SubLine;
         if (line.Length > 0) caption.AddChild(Ui.Line(line, 11.5f, Halide.TextMuted));
         card.AddChild(caption);
-
-        card.OnClick(_ => Play(item, item.ResumePosition ?? TimeSpan.Zero));
         return card;
     }
 
@@ -267,6 +259,13 @@ public sealed partial class ApertureApp
         // Download, or the download's verbs (ApertureApp.Downloads.cs).
         AddDownloadMenu(items, item);
 
+        // Its metadata, shown and refreshed (ApertureApp.Metadata.cs).
+        if (MetadataVerbs(item) is { Count: > 0 } metadata)
+        {
+            items.Add(ContextMenuItem.Separator());
+            items.AddRange(metadata);
+        }
+
         // The first episode of a new season on Home's row: Dismiss, and Stop watching the series.
         if (NoticeFor(item) is { } notice) AddNewSeasonMenu(items, notice);
         // A series with seasons out that the library does not have: ask for them, or not.
@@ -275,21 +274,21 @@ public sealed partial class ApertureApp
     }
 
     /// <summary>
-    /// Makes a card reachable by keyboard, and rings it when the cursor is on it. The ring
+    /// Makes a card open at a click and reachable by keyboard, and rings it when the cursor is on it. The ring
     /// is an outline rather than a border: a border would take layout space and shift every
     /// card beside it as the cursor moves through the row. A card no list walks (a season on
     /// a series' page) is a button of its own: a Tab stop that Enter and Space press, and
     /// whose menu the menu key opens.
     /// </summary>
-    private void MarkCursor(BoxElement card, int cursorIndex, MediaItem? item = null)
+    private void MarkCursor(BoxElement card, int cursorIndex, Action open, MediaItem? item = null)
     {
-        card.IsFocusable = true;
         if (item is { } subject) card.ContextMenu(() => CardMenu(subject));
         if (cursorIndex < 0)
         {
-            card.Pressable();
+            card.Pressable(open);
             return;
         }
+        card.OnClick(_ => open());
         TrackCursor(card, cursorIndex);
         if (RingsCard(cursorIndex))
             card.Outline = CursorRing;
@@ -723,7 +722,8 @@ public sealed partial class ApertureApp
 
     private static float HeroWidthAt(float windowWidth) => MathF.Max(1f, windowWidth - Halide.RailWidth);
 
-    private static float HeroHeightAt(float windowHeight) => Math.Clamp(windowHeight * 0.44f, 280f, HeroTallest);
+    private static float HeroHeightAt(float windowHeight) =>
+        Math.Clamp(windowHeight * 0.44f, Halide.Narrow ? 180f : 280f, HeroTallest);
 
     /// <summary>The tallest a hero's box gets, in layout units, whatever the window's height.</summary>
     internal const float HeroTallest = 420f;
@@ -996,6 +996,14 @@ public sealed partial class ApertureApp
         int pages = Math.Max(1, (count + perPage - 1) / perPage);
 
         var heading = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        // What turns the page and what the shelf adds, at the heading's right end. In a narrow window
+        // they do not fit beside the title: they go on to a line of their own under it.
+        var ends = heading;
+        if (Halide.Narrow)
+        {
+            heading.Flex.Wrap = FlexWrap.Wrap;
+            ends = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).JustifyContent(JustifyContent.FlexEnd).FlexGrow(1);
+        }
         // A heading for a reader, which TalkBack moves between by headings and says as one.
         heading.AddChild(Text.New(title).FontSize(15f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text)
             .AccessibleRole(AccessibilityRole.Heading));
@@ -1004,16 +1012,17 @@ public sealed partial class ApertureApp
             heading.AddChild(Box.New().Width(Halide.S2));
             heading.AddChild(Ui.Line(trailing, 12f, Halide.TextFaint));
         }
-        heading.AddChild(Box.New().FlexGrow(1));
+        if (ends == heading) heading.AddChild(Box.New().FlexGrow(1));
         if (pages > 1)
         {
             // Not on a phone, where the title wrapped for it ("Latest in / Films"): the arrows say
             // there is more.
             if (!Halide.Phone) heading.AddChild(Ui.Mono($"{page + 1}/{pages}", 11f, Halide.TextFaint));
-            heading.AddChild(PageButton(Icons.Previous, "Previous", automationId, page - 1, page > 0));
-            heading.AddChild(PageButton(Icons.Next, "Next", automationId, page + 1, page < pages - 1));
+            ends.AddChild(PageButton(Icons.Previous, "Previous", automationId, page - 1, page > 0));
+            ends.AddChild(PageButton(Icons.Next, "Next", automationId, page + 1, page < pages - 1));
         }
-        if (headingExtra is not null) heading.AddChild(headingExtra);
+        if (headingExtra is not null) ends.AddChild(headingExtra);
+        if (ends != heading && ends.Children.Count > 0) heading.AddChild(ends);
         // On a D-pad the heading sits between its shelf and the one above (ApertureApp.ShelfHeadings.cs).
         if (_window.ArrowKeysMoveFocus) heading.On<KeyDownEvent>(e => OnShelfHeadingKey(e, automationId));
         column.AddChild(heading);

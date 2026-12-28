@@ -37,7 +37,7 @@ namespace HultUI.Platform.Accessibility.Windows;
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
-public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, ITreeDiffBorrower, IEagerItemsLimit, IDisposable
+public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBridge, ITreeDiffBorrower, IEagerItemsLimit, IDisposable
 {
     /// <summary>
     /// The most items a list has as item nodes in this bridge's trees; past it they are served on
@@ -413,7 +413,7 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         if (VirtualItemId.TryDecode(itemId, out listId, out index))
             return listId != default;
         if (_wrappers.TryGetValue(itemId, out var w) && w.Node.Parent is { } parent
-            && parent.Role == AccessibilityRole.List)
+            && parent.Role is AccessibilityRole.List or AccessibilityRole.Table)
         {
             var kids = parent.Children;
             for (int i = 0; i < kids.Count; i++)
@@ -470,6 +470,9 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     /// menu's are menu items (<see cref="AccessibilityTreeBuilder.ItemRoleOf"/>).</summary>
     internal int ServedItemControlType(ElementId listId) =>
         UiaFragment.MapControlType(AccessibilityTreeBuilder.ItemRoleOf(NodeOf(listId)?.Role ?? AccessibilityRole.List));
+
+    /// <summary>The language an element or one above it was given (<see cref="AccessibilityNode.Language"/>).</summary>
+    internal string? LanguageOf(ElementId id) => NodeOf(id)?.Language;
 
     /// <summary>Whether the items a list serves on demand are a menu's entries, which offer no
     /// SelectionItem (<see cref="UiaFragment.OffersSelection"/>).</summary>
@@ -606,12 +609,13 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         catch { return null; }
     }
 
-    /// <summary>Whether an on-demand item can be used, as its list answers it now
+    /// <summary>Whether an on-demand item can be used: its list can, and answers so for it now
     /// (<see cref="IAccessibleItemSource.ItemIsEnabled"/>), read as its label is: what an item node
     /// carries for UIA's IsEnabled.</summary>
     internal bool GetVirtualItemEnabled(ElementId listId, int index)
     {
-        try { return ItemsOf(listId)?.ItemIsEnabled(index) ?? true; }
+        if (NodeOf(listId) is not { } list) return true;
+        try { return list.IsEnabled && (list.ItemSource?.ItemIsEnabled(index) ?? true); }
         catch { return true; }
     }
 
@@ -833,16 +837,19 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
         // The node a reader has the focus on, when this frame takes the focus off it: what else changed
         // of it is not told. A folder entered in Vesper relabels the list's items in place (an item's id
         // is its place), and NVDA read the item at the cursor's old place by its new name ("inbox
-        // folder") before the move to the new cursor ("Parent folder"). Its name only: the state a move
-        // changes (its selected state) is told, as it is of any item the move leaves.
+        // folder") before the move to the new cursor ("Parent folder"). A field checked as it is left had
+        // its error read so too, with no word of which field, and then again as the field announced it.
+        // Its words only, the name and the HelpText: a state (selected, valid) is told, as it is of any
+        // item the move leaves.
         long told = Volatile.Read(ref _targetIdRaw);
         long leaving = told != 0 && ResolveFocusTarget() != told ? told : 0;
         foreach (var change in changes)
         {
+            long raw = unchecked((long)change.Node.ElementId.Value);
+            bool left = leaving != 0 && raw == leaving;
+            if (left && change.PropertyName is AccessibilityProperties.Name or AccessibilityProperties.Description) continue;
             if (change.PropertyName == AccessibilityProperties.Name)
             {
-                long raw = unchecked((long)change.Node.ElementId.Value);
-                if (leaving != 0 && raw == leaving) continue;
                 // The reader's focus is told whatever it holds: it may have been given the item served on
                 // demand with the same runtime id, before the list had item nodes.
                 if (raw != told && NeverGiven(change.Node.ElementId)) continue;
@@ -857,6 +864,8 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
                 RaiseServedCount(change.Previous, change.Node);
             else if (change.PropertyName == AccessibilityProperties.ItemSelection)
                 RaiseServedSelection(change.Previous, change.Node);
+            else if (change.PropertyName == AccessibilityProperties.Error)
+                RaiseError(wrapper, change.Previous, change.Node, tellWords: !left);
             else
                 RaisePropertyChanged(wrapper, change.PropertyName);
         }
@@ -1355,9 +1364,10 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     /// selected states went out first.</summary>
     public void NotifyChangesApplied(AccessibilityNode root)
     {
-        bool moved = _holderMoved;
+        bool moved = _holderMoved, activated = _activated;
         _holderMoved = false;
-        UpdateFocusTarget(moved);
+        _activated = false;
+        UpdateFocusTarget(moved, activated);
     }
 
     // The node a reader is told has the keyboard focus (AccessibilityFocus): the current item of the
@@ -1418,9 +1428,16 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     // next NotifyChangesApplied raises the focus event even on the node that has it. UI thread.
     private bool _holderMoved;
 
-    /// <summary>The window came to the front: the focus event goes out again, on the reader's focus,
-    /// once the frame's changes are told.</summary>
-    public void NotifyWindowActivated() => _holderMoved = true;
+    // The window came to the front since the reader's focus was last told. UI thread.
+    private bool _activated;
+
+    /// <summary>The window came to the front: the focus event goes out again, on the reader's focus, or on
+    /// the window's root when nothing has it, once the frame's changes are told.</summary>
+    public void NotifyWindowActivated()
+    {
+        _activated = true;
+        _holderMoved = true;
+    }
 
     /// <summary>
     /// Reads where the reader's focus is (<see cref="AccessibilityFocus.TargetOf"/>) and, when it moved,
@@ -1428,10 +1445,12 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     /// it, then the focus event on that one. The state changes first, so a client that asks on the event
     /// reads the new state; and whatever else the change brought (an item's selected state) was told
     /// before this is called. After a focus move (<paramref name="holderMoved"/>) the focus event goes
-    /// out even when the target is the same node, as it always did for a move. A few reads of the
+    /// out even when the target is the same node, as it always did for a move. With no target it goes to
+    /// the window's root when a node lost the focus, or the window came to the front
+    /// (<paramref name="activated"/>), and then also when the target has no provider. A few reads of the
     /// holder's node and one lookup; nothing when nothing moved.
     /// </summary>
-    private void UpdateFocusTarget(bool holderMoved)
+    private void UpdateFocusTarget(bool holderMoved, bool activated)
     {
         long told = Volatile.Read(ref _targetIdRaw);
         long target = ResolveFocusTarget();
@@ -1448,7 +1467,40 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             if (told != 0) RaiseFocusState(told, focused: false);
             if (target != 0) RaiseFocusState(target, focused: true);
         }
-        if (target != 0) RaiseFocusEvent(target);
+        if (target != 0 && RaiseFocusEvent(target)) return;
+        if (((target == 0 && told != 0) || activated) && WindowInFront()) RaiseRootFocusEvent();
+    }
+
+    /// <summary>
+    /// Nothing in the window has the focus while the window has the keyboard: the focus left everything (a
+    /// press on empty space with a menu open, a menu bar's Escape with nothing focused, the focused
+    /// element gone), or the window came to the front with nothing focused. The focus event goes to the
+    /// window's root, which GetFocus answers then, as a Win32 window that took the focus is told. A reader
+    /// was told nothing: Narrator and NVDA kept the closed menu's entry as the focus, and a window that
+    /// came to the front, at launch, by Alt+Tab or from the tray, was silent, where a native one says its
+    /// title. One event, only while a client listens; none for a window in the back (a menu its
+    /// deactivation closed), whose reader is in another window.
+    /// </summary>
+    private void RaiseRootFocusEvent()
+    {
+        IntPtr prov = NativeRootSimple();
+        if (prov == IntPtr.Zero) return;
+        Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, UiaInterop.UIA_AutomationFocusChangedEventId, null));
+        Emit(new Handed { Id = null, Native = prov, Kind = UiaRaisedKind.Event, What = UiaInterop.UIA_AutomationFocusChangedEventId });
+    }
+
+    /// <summary>The window's title, for its root's name; null for a surface inside another window (a WinForms
+    /// control), which has none of its own: Windows answers with the control's text. Any thread.</summary>
+    internal string? WindowTitle => UiaInterop.GetAncestor(_hwnd, UiaInterop.GA_ROOT) == _hwnd ? _host.WindowTitle : null;
+
+    /// <summary>For tests: whether the window is the one in front, in place of asking Windows.</summary>
+    internal Func<bool>? InForeground;
+
+    private bool WindowInFront()
+    {
+        if (InForeground is { } inForeground) return inForeground();
+        var front = UiaInterop.GetForegroundWindow();
+        return front != IntPtr.Zero && front == UiaInterop.GetAncestor(_hwnd, UiaInterop.GA_ROOT);
     }
 
     // The reader's focus while it is a list's item, the name a reader was told it has (with the focus
@@ -1537,14 +1589,17 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             RaiseProperty(wrapper, UiaInterop.UIA_HasKeyboardFocusPropertyId, UiaVariant.FromBool(focused));
     }
 
-    private void RaiseFocusEvent(long raw)
+    /// <summary>The focus event on the node <paramref name="raw"/> names; false, and no event, when it has no
+    /// provider: its element is hidden from readers since the focus came to it.</summary>
+    private bool RaiseFocusEvent(long raw)
     {
         var id = new ElementId(unchecked((ulong)raw));
         bool served = ServedItem(id, out var listId, out int index);
         IntPtr prov = served ? VirtualItem(listId, index, NativeProvider.As.Simple) : NativeFragmentSimple(id);
-        if (prov == IntPtr.Zero) return;
+        if (prov == IntPtr.Zero) return false;
         Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, UiaInterop.UIA_AutomationFocusChangedEventId, id));
         Emit(new Handed { Id = id, Native = prov, Kind = UiaRaisedKind.Event, What = UiaInterop.UIA_AutomationFocusChangedEventId }, served);
+        return true;
     }
 
     /// <summary>
@@ -1584,15 +1639,23 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     private void RaisePropertyChanged(UiaFragment wrapper, string propertyName)
     {
         if (!RaiseEvents) return;
+        // A password field, as a Win32 password edit tells a keystroke: the text changed, and the value
+        // with no value; a caret or a selection, nothing. Its value was told as the bullets. (Its text
+        // pattern, the mask characters, a reader reads on request.)
+        if (wrapper.IsPassword)
+        {
+            if (propertyName == AccessibilityProperties.TextSelection) return;
+            if (propertyName == AccessibilityProperties.Value)
+            {
+                RaiseProperty(wrapper, UiaInterop.UIA_ValueValuePropertyId, UiaVariant.Empty);
+                return;
+            }
+        }
         if (propertyName is AccessibilityProperties.Text or AccessibilityProperties.TextSelection)
         {
             // Events, not property changes: a reader re-reads the text, or reads at the caret.
-            IntPtr source = NativeFragmentSimple(wrapper.ElementId);
-            if (source == IntPtr.Zero) return;
-            int eventId = propertyName == AccessibilityProperties.Text
-                ? UiaInterop.UIA_Text_TextChangedEventId : UiaInterop.UIA_Text_TextSelectionChangedEventId;
-            Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, eventId, wrapper.ElementId));
-            Emit(new Handed { Id = wrapper.ElementId, Native = source, Kind = UiaRaisedKind.Event, What = eventId });
+            RaiseEvent(wrapper.ElementId, propertyName == AccessibilityProperties.Text
+                ? UiaInterop.UIA_Text_TextChangedEventId : UiaInterop.UIA_Text_TextSelectionChangedEventId);
             return;
         }
         // A menu's entry offers no SelectionItem: its highlight is told as the focus moving to it.
@@ -1615,10 +1678,21 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             RaiseStructureChanged(null, UiaInterop.StructureChangeType_ChildrenInvalidated);
             return;
         }
+        if (propertyName == AccessibilityProperties.Columns)
+        {
+            // Every row has other cells, which have no nodes to add or remove.
+            if (wrapper.Node.Role == AccessibilityRole.Table)
+                RaiseStructureChanged(wrapper.ElementId, UiaInterop.StructureChangeType_ChildrenInvalidated);
+            return;
+        }
         int propertyId = propertyName switch
         {
             AccessibilityProperties.Name => UiaInterop.UIA_NamePropertyId,
             AccessibilityProperties.Description => UiaInterop.UIA_HelpTextPropertyId,
+            AccessibilityProperties.HeadingLevel => UiaInterop.UIA_HeadingLevelPropertyId,
+            AccessibilityProperties.Language => UiaInterop.UIA_CulturePropertyId,
+            AccessibilityProperties.IsRequired => UiaInterop.UIA_IsRequiredForFormPropertyId,
+            AccessibilityProperties.IsReadOnly => UiaInterop.UIA_ValueIsReadOnlyPropertyId,
             AccessibilityProperties.Value => UiaInterop.UIA_ValueValuePropertyId,
             AccessibilityProperties.IsPassword => UiaInterop.UIA_IsPasswordPropertyId,
             AccessibilityProperties.IsSelected => UiaInterop.UIA_SelectionItemIsSelectedPropertyId,
@@ -1633,6 +1707,26 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
 
         wrapper.GetPropertyValue(propertyId, out var newValue);
         RaiseProperty(wrapper, propertyId, newValue);
+        // A radio button chosen where the focus already is: the event WPF and WinUI raise with the
+        // property. NVDA listens for it alone, and said nothing when Space chose one. Not of a list's
+        // item or a tab: the focus moves to it, which a reader says with its state.
+        if (propertyName == AccessibilityProperties.IsSelected
+            && wrapper is { Selected: true, Node.Role: AccessibilityRole.RadioButton })
+            RaiseEvent(wrapper.ElementId, UiaInterop.UIA_SelectionItem_ElementSelectedEventId);
+    }
+
+    /// <summary>A field became invalid or valid, or something else is wrong with it: whether its data is
+    /// valid, when that changed, and the HelpText, which says what is wrong and which NVDA reads out as it
+    /// changes on the focused field. Not twice when its description changed with it, whose own change told
+    /// the HelpText.</summary>
+    /// <param name="tellWords">Whether the HelpText is told: not of the field the focus is leaving.</param>
+    private void RaiseError(UiaFragment wrapper, AccessibilityNode? previous, AccessibilityNode node, bool tellWords)
+    {
+        if (!RaiseEvents) return;
+        if ((previous?.Error is null) != (node.Error is null))
+            RaiseProperty(wrapper, UiaInterop.UIA_IsDataValidForFormPropertyId, UiaVariant.FromBool(node.Error is null));
+        if (tellWords && previous?.Description == node.Description)
+            RaisePropertyChanged(wrapper, AccessibilityProperties.Description);
     }
 
     /// <summary>
@@ -1681,6 +1775,14 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
             RaiseProperty(wrapper, UiaInterop.UIA_RangeValueSmallChangePropertyId, UiaVariant.FromDouble(now.SmallChange));
             RaiseProperty(wrapper, UiaInterop.UIA_RangeValueLargeChangePropertyId, UiaVariant.FromDouble(now.LargeChange));
         }
+    }
+
+    private void RaiseEvent(ElementId id, int eventId)
+    {
+        IntPtr source = NativeFragmentSimple(id);
+        if (source == IntPtr.Zero) return;
+        Raised?.Invoke(new UiaRaised(UiaRaisedKind.Event, eventId, id));
+        Emit(new Handed { Id = id, Native = source, Kind = UiaRaisedKind.Event, What = eventId });
     }
 
     /// <summary>A property change with its new value, which this frees; the old one is left empty,
@@ -1767,18 +1869,25 @@ public sealed unsafe class WindowsAccessibilityBridge : IAccessibilityBridge, IT
     internal void ToggleElement(ElementId id) => _host.ToggleElement(id);
     internal void SelectElement(ElementId id) => _host.SelectElement(id);
     internal void SetValue(ElementId id, string value) => _host.SetValue(id, value);
+    internal void SetSelection(ElementId id, int anchor, int caret) => _host.SetSelection(id, anchor, caret);
+    /// <summary>Whether a reader may select in a node's text, or place its caret: in a field, read-only or
+    /// not. A terminal's or a canvas's text is only read.</summary>
+    internal bool OffersTextSelection(ElementId id) =>
+        NodeOf(id) is { Role: AccessibilityRole.TextInput, IsEnabled: true, IsPassword: false };
     internal void ExpandCollapse(ElementId id, bool expand) => _host.ExpandCollapseElement(id, expand);
     internal void ScrollElementIntoView(ElementId id) => _host.ScrollElementIntoView(id);
-    /// <summary>Whether a node's value may not be written: a text area's or a rich text editor's,
-    /// as the text it offers says (read from the node, on any thread, as its text pattern is).</summary>
-    internal bool IsValueReadOnly(ElementId id) => GetText(id) is { IsReadOnly: true };
+    /// <summary>Whether a node's value may not be written: a read-only field's
+    /// (<see cref="AccessibilityNode.IsReadOnly"/>), or one whose text says so (read from the node, on
+    /// any thread, as its text pattern is).</summary>
+    internal bool IsValueReadOnly(ElementId id) => NodeOf(id) is { IsReadOnly: true } || GetText(id) is { IsReadOnly: true };
     /// <summary>
     /// A node's value for the Value pattern, from its node, as its ValueValue property answers
     /// (<see cref="UiaFragment.GetPropertyValue"/>): for a node that offers text, the version its
-    /// text events describe, on any thread; for a text input, the text (the bullets, masked) the
-    /// tree was built with and its last ValueValue event carried.
+    /// text events describe, on any thread; for a text input, the text the tree was built with and
+    /// its last ValueValue event carried. Empty for a password field, whose value is not given, as a
+    /// Win32 password edit's is not (<see cref="UiaFragment.IsPassword"/>).
     /// </summary>
-    internal string? GetValue(ElementId id) => NodeOf(id)?.Value;
+    internal string? GetValue(ElementId id) => NodeOf(id) is { } node ? node.IsPassword ? "" : node.Value : null;
 
     /// <summary>A node's toggle state for the Toggle pattern, as its ToggleState property answers:
     /// a check box's, a switch's (which the element read gave as indeterminate), a toolbar toggle's,

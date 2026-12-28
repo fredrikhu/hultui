@@ -237,13 +237,19 @@ public static class ElementProperties
 
         if (element.Role != Accessibility.AccessibilityRole.None
             || element.AccessibleName is not null || element.AccessibleDescription is not null
-            || element.AccessibleExpanded is not null || element.AccessibleSelected is not null)
+            || element.AccessibleExpanded is not null || element.AccessibleSelected is not null
+            || element.Semantics is not null || element.LabelElement is not null)
         {
             Group(groups, "Accessibility", rows =>
             {
                 Add(rows, "Role", element.Role, Accessibility.AccessibilityRole.None);
                 Add(rows, "Name", element.AccessibleName);
+                if (element.LabelElement is { } label) rows.Add(new("Label", Summarize(label)));
                 Add(rows, "Description", element.AccessibleDescription);
+                Add(rows, "Heading level", element.HeadingLevel, 0);
+                Add(rows, "Language", element.Language);
+                Add(rows, "Required", YesNo(element.AccessibleRequired), "no");
+                Add(rows, "Error", element.AccessibleError);
                 if (element.AccessibleExpanded is { } expanded) rows.Add(new("Expanded", YesNo(expanded)));
                 if (element.AccessibleSelected is { } selected) rows.Add(new("Selected", YesNo(selected)));
             });
@@ -286,9 +292,7 @@ public static class ElementProperties
                     : $"{r.TopLeft:0.##} {r.TopRight:0.##} {r.BottomRight:0.##} {r.BottomLeft:0.##}";
 
     public static string Format(Color c) =>
-        c.A == 0 ? "transparent"
-        : c.A == 255 ? $"#{c.R:X2}{c.G:X2}{c.B:X2}"
-        : $"#{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}";
+        c.A == 0 ? "transparent" : c.ToHex();
 
     public static string Format(Transform2D t)
     {

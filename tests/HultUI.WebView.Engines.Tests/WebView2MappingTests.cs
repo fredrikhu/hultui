@@ -107,7 +107,7 @@ public class WebView2MappingTests
         using var engine = new WebView2Engine();
         var availability = engine.Availability;
         if (!availability.IsAvailable) Assert.False(string.IsNullOrEmpty(availability.Reason));
-        if (!OperatingSystem.IsWindows()) Assert.False(availability.IsAvailable);
+        if (!OperatingSystem.IsWindows()) Assert.Equal((false, WebViewStrings.Current.WindowsTooOld), (availability.IsAvailable, availability.Reason));
     }
 
     [Theory]

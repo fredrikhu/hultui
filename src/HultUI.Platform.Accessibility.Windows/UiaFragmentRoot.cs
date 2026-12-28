@@ -33,9 +33,16 @@ internal sealed class UiaFragmentRoot(WindowsAccessibilityBridge bridge)
 
     public int GetPropertyValue(int propertyId, out UiaVariant pRetVal)
     {
-        pRetVal = propertyId == UiaInterop.UIA_ControlTypePropertyId
-            ? UiaVariant.FromInt(UiaInterop.UIA_WindowControlTypeId)
-            : UiaVariant.Empty;
+        pRetVal = propertyId switch
+        {
+            UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(UiaInterop.UIA_WindowControlTypeId),
+            // As WPF's window does, though Windows' provider for the window gives a client the same name:
+            // Narrator asks this one too as it reads a focused element's ancestors, and said nothing of a
+            // window that gave none. Back in a window with a button focused it said the button only
+            // (docs/plans/24-reader-vm.md, "A window with nothing focused").
+            UiaInterop.UIA_NamePropertyId when bridge.WindowTitle is { Length: > 0 } title => UiaVariant.FromBStr(title),
+            _ => UiaVariant.Empty,
+        };
         return 0;
     }
 
@@ -114,7 +121,20 @@ internal sealed class UiaFragmentRoot(WindowsAccessibilityBridge bridge)
         {
             // The container has no child nodes; resolve the point to an item index.
             int idx = bridge.VirtualItemIndexAt(hit.ElementId, local);
+            // In a table's row, its cell.
+            if (idx >= 0 && hit.ColumnAt(idx, local.X) is >= 0 and var at)
+            {
+                pRetVal = bridge.NativeCell(hit.ElementId, idx, at, NativeProvider.As.Fragment);
+                return 0;
+            }
             pRetVal = idx >= 0 ? bridge.NativeVirtualItem(hit.ElementId, idx) : bridge.NativeFragment(hit.ElementId);
+            return 0;
+        }
+        if (hit is { Role: AccessibilityRole.Row, Children.Count: 0, Parent: { Columns: not null } table }
+            && WindowsAccessibilityBridge.TryPlaceInTable(hit, out _, out int row, out _)
+            && table.ColumnAt(row, local.X) is >= 0 and var column)
+        {
+            pRetVal = bridge.NativeCell(table.ElementId, row, column, NativeProvider.As.Fragment);
             return 0;
         }
         pRetVal = hit is null ? IntPtr.Zero : bridge.NativeFragment(hit.ElementId);
@@ -156,7 +176,7 @@ internal sealed class UiaFragmentRoot(WindowsAccessibilityBridge bridge)
 
     private static AccessibilityNode? HitTest(AccessibilityNode node, Point localPoint)
     {
-        if (!node.BoundingRect.Contains(localPoint)) return null;
+        if (!node.Covers(localPoint)) return null;
         for (int i = node.Children.Count - 1; i >= 0; i--)
         {
             var inner = HitTest(node.Children[i], localPoint);

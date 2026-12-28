@@ -149,7 +149,7 @@ public class DiffViewTests
     }
 
     [Fact]
-    public void TheScrolledLineIsWidenedSoTextArrivesFromTheRight()
+    public void TheScrolledLineKeepsItsWidthSoTextArrivesFromTheRight()
     {
         using var t = new Fixture();
         t.WriteLeft("a.txt", new string('L', 400) + "\n");
@@ -157,13 +157,18 @@ public class DiffViewTests
         t.Open();
 
         t.OpenDiffOn("a.txt");
-        float atRest = t.FirstLineCell().text.Layout.AbsoluteBorderBox.Width;
+        var text = t.FirstLineCell().text;
+        float atRest = text.Layout.AbsoluteBorderBox.Width, x = text.Layout.AbsoluteBorderBox.X;
+
+        // Shifting alone would leave a hole at the right edge. The line is as wide as the pan's
+        // cell plus all there is to pan at every offset, so text arrives from the right and a
+        // step changes no width (plan 17 round 22: it widened by each step, and was laid out again).
+        Assert.Equal(text.Parent!.Layout.AbsoluteContentBox.Width + t.MaxScrollX(), atRest, 1);
 
         t.Press(KeyCode.Right);
 
-        // Shifting alone would leave a 28px hole at the right edge; the stretch has to give
-        // the line back the width it was moved by.
-        Assert.Equal(atRest + 28f, t.FirstLineCell().text.Layout.AbsoluteBorderBox.Width, 1);
+        Assert.Equal(atRest, t.FirstLineCell().text.Layout.AbsoluteBorderBox.Width, 1);
+        Assert.Equal(x - 28f, t.FirstLineCell().text.Layout.AbsoluteBorderBox.X, 1);
     }
 
     [Fact]
@@ -183,11 +188,12 @@ public class DiffViewTests
         var (cell, text) = t.FirstLineCell();
         float drawn = t.DrawnWidth(text);
         float cellW = cell.Layout.AbsoluteContentBox.Width;
-        // The line runs to thousands of characters, so the drawn part should reach the
-        // cell's edge — within one character of it, since only whole characters are kept.
-        // (The element box always fills the cell; it is the laid-out text that fell short.)
-        Assert.True(drawn > cellW - 12f, $"the line stopped {cellW - drawn:0}px short of the cell edge");
-        Assert.True(drawn <= cellW + 0.5f, "the line overflowed the cell");
+        // The line runs to thousands of characters, so the drawn part reaches the cell's edge
+        // and runs on past it, where the pan's cell clips it: the line is as wide as the cell
+        // plus all there is to pan (plan 17 round 22; before, it was cut at the last whole
+        // character inside the cell).
+        Assert.True(drawn >= cellW, $"the line stopped {cellW - drawn:0}px short of the cell edge");
+        Assert.Equal(HultUI.Core.Layout.Overflow.Hidden, text.Parent!.Box.OverflowX);
     }
 
     [Fact]

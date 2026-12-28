@@ -95,6 +95,45 @@ public class BlobWorkingSetTests(ITestOutputHelper output)
         Assert.Equal(ctx.BlobsMade, ctx.BlobsReleased);
     }
 
+    /// <summary>A diagram zooming draws its text under a new scale each frame (plan 23 step 3,
+    /// docs/design/ELEMENT-TRANSFORM.md §4). The context's blobs are keyed by the text and its font, not
+    /// the matrix: 240 frames from 0.5× to 4× and turning make none after the first, and Skia's own
+    /// glyph cache, which does key on the scale, goes on coming back under its budget. Not on every frame: the
+    /// whole process shares that cache, and with other tests' text drawn meanwhile a frame ends up to 79 KB over it
+    /// now and then. One that is never emptied is at 52 MB or more for the last 60 frames.</summary>
+    [Fact]
+    public void TextUnderAnAnimatingScale_MakesNoBlobsAfterItsFirstFrame()
+    {
+        var surface = new SkiaRasterRenderSurface();
+        surface.Resize(W, H, 1f);
+        var ctx = (SkiaRenderContext)surface.RenderContext;
+        var rows = Enumerable.Range(1, 30).Select(r => DenseRow(ctx, r)).ToArray();
+
+        void Zoomed(int frame)
+        {
+            float scale = 0.5f + 3.5f * frame / 239f;
+            ctx.BeginFrame(W, H, 1f, Color.Black);
+            ctx.PushTransform(System.Numerics.Matrix3x2.CreateScale(scale, scale, new System.Numerics.Vector2(W / 2f, H / 2f))
+                * System.Numerics.Matrix3x2.CreateRotation(frame * 0.01f, new System.Numerics.Vector2(W / 2f, H / 2f)));
+            for (int i = 0; i < rows.Length; i++) ctx.DrawParagraph(rows[i], new Point(4, 4 + i * 16));
+            ctx.Pop();
+            ctx.EndFrame();
+        }
+
+        Zoomed(0);
+        long first = ctx.BlobsMade;
+        long least = long.MaxValue, limit = SkiaSharp.SKGraphics.GetFontCacheLimit();
+        for (int frame = 1; frame < 240; frame++)
+        {
+            Zoomed(frame);
+            if (frame >= 180) least = Math.Min(least, SkiaSharp.SKGraphics.GetFontCacheUsed());
+        }
+        Assert.Equal(first, ctx.BlobsMade);
+        Assert.True(least <= limit, $"the glyph cache held {least} bytes or more for 60 frames, over its {limit}");
+        output.WriteLine($"{first} blobs on the first frame, none after; glyph cache down to {least / 1024} of {limit / 1024} KiB");
+        surface.Dispose();
+    }
+
     /// <summary>A Chinese terminal draws each wide character on its own: a screen of more than
     /// 2,048 different ideographs needs a run blob for each. Its second frame makes none.</summary>
     [HanFontsFact]

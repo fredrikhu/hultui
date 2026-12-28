@@ -88,7 +88,7 @@ static Element DialogButton(Color bg, Color fg, string label, Action onClick)
         .OnHover(b => b.Background(new Color((byte)(bg.R * 0.85f), (byte)(bg.G * 0.85f), (byte)(bg.B * 0.85f), bg.A)))
         .Transition(TransitionProperty.Background, 120f)
         .Children(Text.New(label).FontSize(13f).FontWeight(FontWeight.SemiBold).TextColor(fg));
-    btn.On<ClickEvent>(e => { e.StopPropagation = true; onClick(); });
+    btn.Pressable(e => { e.StopPropagation = true; onClick(); });
     return btn;
 }
 
@@ -101,6 +101,6 @@ static BoxElement LauncherButton(string label, Action onClick)
         .OnHover(b => b.Background(Color.FromHex("#4338CA")))
         .Transition(TransitionProperty.Background, 140f)
         .Children(Text.New(label).FontSize(14f).FontWeight(FontWeight.Bold).TextColor(Color.White));
-    btn.On<ClickEvent>(_ => onClick());
+    btn.Pressable(onClick);
     return btn;
 }

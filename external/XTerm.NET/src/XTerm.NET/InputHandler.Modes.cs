@@ -361,6 +361,7 @@ public partial class InputHandler
 
                 case TerminalMode.Wraparound:
                     // Mode 7: Wraparound mode
+                    SettleAsConPty();
                     _terminal.Options.Wraparound = false;
                     break;
 

@@ -55,10 +55,6 @@ internal interface ITouchTextEditing
 /// <summary>The edit bar's share of a text control's context menu.</summary>
 internal static class TouchEdit
 {
-    /// <summary>The labels the three controls give their clipboard items: what a phone's edit bar
-    /// offers. Undo and Redo, a link's items and a table's stay in the menu.</summary>
-    private static readonly string[] BarLabels = ["Cut", "Copy", "Paste", "Select All"];
-
     /// <summary>The menu's enabled clipboard items, in the menu's order.</summary>
     public static List<ContextMenuItem> BarItems(IReadOnlyList<ContextMenuItem> menu)
     {
@@ -68,14 +64,16 @@ internal static class TouchEdit
         return items;
     }
 
-    /// <summary>Whether the menu holds something enabled beyond the bar's items, which the bar's
-    /// "more" item opens the menu for.</summary>
+    /// <summary>Whether the menu holds something enabled beyond the editing commands (a link's items, a
+    /// table's), which the bar's "more" item opens the menu for.</summary>
     public static bool HasMore(IReadOnlyList<ContextMenuItem> menu)
     {
         foreach (var item in menu)
-            if (!item.IsSeparator && !item.IsDisabled && !IsBarItem(item) && item.Label is not ("Undo" or "Redo")) return true;
+            if (!item.IsSeparator && !item.IsDisabled && item.Command is null) return true;
         return false;
     }
 
-    private static bool IsBarItem(ContextMenuItem item) => !item.IsSeparator && Array.IndexOf(BarLabels, item.Label) >= 0;
+    /// <summary>What a phone's edit bar offers. Undo and Redo, a link's items and a table's stay in the menu.</summary>
+    private static bool IsBarItem(ContextMenuItem item) =>
+        item.Command is EditCommand.Cut or EditCommand.Copy or EditCommand.Paste or EditCommand.SelectAll;
 }

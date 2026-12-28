@@ -801,6 +801,84 @@ public class A11yCurrentItemFocusTests
         Assert.True(rig.HasFocus(opener));
     }
 
+    /// <summary>
+    /// A press on empty space while a menu is open closes the menu and clears the focus: nothing in the
+    /// window has it. A reader was told nothing (the entry it was on only lost HasKeyboardFocus, with its
+    /// menu gone), and Narrator and NVDA kept the closed menu's entry as the focus. The window's root is
+    /// told focused now, once, as a Win32 window that took the focus back is (plan 17 round 22 step 10),
+    /// and GetFocus answers it (null here). A window in the back is told nothing: a menu its deactivation
+    /// closed is not where its reader is.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void APressOnNothing_WithAMenuOpen_TellsTheWindowsRoot_OnceIfTheWindowIsInFront(bool inFront)
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => inFront;
+        var (opener, root) = Opener();
+        rig.Session.Window.SetRoot(root);
+        Settle(rig.Session);
+        opener.Focus();
+        rig.Session.PumpFrame();
+        rig.Session.Window.Window.OpenMenu([Entry("Copy hash"), Entry("Revert")], new Point(20, 40),
+            new MenuRequest { HighlightFirst = true });
+        rig.Session.PumpFrame();
+        var menu = rig.Menu();
+        Assert.Equal(Item(menu, 0), rig.GetFocus());
+        rig.Raised.Clear();
+
+        rig.Session.Window.MouseDown(500, 450);
+        rig.Session.Window.MouseUp(500, 450);
+        rig.Session.PumpFrames(2);
+        Assert.Null(rig.Session.Window.Window.FocusedElement);
+        List<ElementId?> rootTold = inFront ? [null] : [];
+        Assert.Equal(rootTold, rig.FocusEvents());
+        Assert.Null(rig.GetFocus());
+        Assert.False(rig.HasFocus(opener));
+
+        // Nothing more while nothing has it; a Tab from there is a move as before.
+        rig.Raised.Clear();
+        rig.Session.PumpFrames(2);
+        Assert.Empty(rig.FocusEvents());
+        rig.Session.Window.PressKey(KeyCode.Tab);
+        rig.Session.PumpFrame();
+        Assert.Equal([opener.Id], rig.FocusEvents());
+    }
+
+    /// <summary>The same press with no client listening: the window tells the bridge nothing, and the
+    /// bridge raises nothing.</summary>
+    [WindowsFact]
+    public void APressOnNothing_WithAMenuOpen_RaisesNothingWhileNoClientListens()
+    {
+        using var hwnd = TestHwnd.Create();
+        using var session = HeadlessSession.Create(600, 500);
+        var window = session.Window.Window;
+        var router = new AccessibilityActionRouter(window);
+        var host = new UiaHostBridge(window, router);
+        window.SetUiaHostBridge(host);
+        window.SetActionRouter(router);
+        using var bridge = new WindowsAccessibilityBridge(hwnd.Handle, host);
+        var raised = new List<UiaRaised>();
+        bridge.Raised = raised.Add;
+        bridge.InForeground = () => true;
+        session.Window.InstallAccessibilityBridge(bridge);
+        var (opener, root) = Opener();
+        session.Window.SetRoot(root);
+        Settle(session);
+        opener.Focus();
+        session.PumpFrame();
+        window.OpenMenu([Entry("Copy hash"), Entry("Revert")], new Point(20, 40), new MenuRequest { HighlightFirst = true });
+        session.PumpFrame();
+
+        session.Window.MouseDown(500, 450);
+        session.Window.MouseUp(500, 450);
+        session.PumpFrames(2);
+        Assert.Null(window.FocusedElement);
+        Assert.False(bridge.IsActive);
+        Assert.Empty(raised);
+    }
+
     [WindowsFact]
     public void AContextMenuOpenedWithNothingHighlighted_IsTheReadersFocusItself_UntilAKeyHighlightsAnEntry()
     {
@@ -1009,14 +1087,16 @@ public class A11yCurrentItemFocusTests
     /// bar": with nothing focused before F10 (a click on the page clears the focus) the bar had nothing to
     /// give the keyboard back to and kept it, with no title current, so its own node was the reader's
     /// focus and Escape told it. The keyboard goes back to nothing now, as it was, and a reader is told no
-    /// bar: the title lets go of the focus, and nothing has it (GetFocus answers the window). F10 works
-    /// again from there.
+    /// bar: the title lets go of the focus, and nothing has it (GetFocus answers the window), and the
+    /// window's root is told focused, as a Win32 window whose menu bar lets go is (plan 17 round 22 step
+    /// 10). F10 works again from there.
     /// </summary>
     [WindowsFact]
     public void AMenuBar_F10_RightRight_Escape_WithNothingFocused_GivesTheKeysBackToNothing_AndTellsNoBar()
     {
         using var f = new MenuBarFixture(focusDocument: false);
         var rig = f.Rig;
+        rig.Bridge.InForeground = () => true;
         Assert.Null(rig.Session.Window.Window.FocusedElement);
 
         f.Press(KeyCode.F10);
@@ -1027,7 +1107,7 @@ public class A11yCurrentItemFocusTests
 
         f.Press(KeyCode.Escape);
         Assert.Null(rig.Session.Window.Window.FocusedElement);
-        Assert.Empty(rig.FocusEvents());
+        Assert.Equal([null], rig.FocusEvents());
         Assert.Contains(Prop(HasKeyboardFocus, f.Title(2)), rig.Raised);
         Assert.False(rig.HasFocus(f.Title(2)));
         Assert.False(rig.HasFocus(f.BarNode().ElementId));
@@ -1038,7 +1118,7 @@ public class A11yCurrentItemFocusTests
         Assert.Equal([f.Title(0)], rig.FocusEvents());
         f.Press(KeyCode.F10);
         Assert.Null(rig.Session.Window.Window.FocusedElement);
-        Assert.Empty(rig.FocusEvents());
+        Assert.Equal([null], rig.FocusEvents());
     }
 
     // ── A press that moves the focus ──
@@ -1293,6 +1373,88 @@ public class A11yCurrentItemFocusTests
         }
     }
 
+    /// <summary>
+    /// With nothing focused in it, a window came to the front in silence, at launch, by Alt+Tab and back
+    /// from the tray (heard in the reader VM, 2026-12-25), where NVDA and Narrator say a native window's
+    /// title. Its root is told focused then, once an activation, as Windows tells a native window that takes the
+    /// keyboard itself. Nothing for a window that is in the back again by the frame's end: its reader is
+    /// in another one.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AWindowThatComesToTheFront_WithNothingFocused_TellsTheWindowsRoot_OnceIfItIsInFront(bool inFront)
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => inFront;
+        var button = Button.New("Fetch now");
+        rig.Session.Window.SetRoot(Flex.Column().Children(TextB.New("Rain until the evening."), button));
+        Settle(rig.Session);
+        rig.Raised.Clear();
+
+        for (int i = 0; i < 2; i++)
+        {
+            rig.Session.Window.Activate();
+            rig.Session.PumpFrame();
+            List<UiaRaised> rootTold = inFront ? [new(UiaRaisedKind.Event, FocusChanged, null)] : [];
+            Assert.Equal(rootTold, rig.Raised);
+            Assert.Null(rig.GetFocus());
+            rig.Raised.Clear();
+            rig.Session.PumpFrames(2);
+            Assert.Empty(rig.Raised);
+        }
+
+        // Once something has the focus it is told alone: a reader says the window with it.
+        button.Focus();
+        rig.Session.PumpFrame();
+        rig.Raised.Clear();
+        rig.Session.Window.Activate();
+        rig.Session.PumpFrame();
+        Assert.Equal([Focus(button.Id)], rig.Raised);
+    }
+
+    /// <summary>An app that focuses something as its window comes to the front: the reader hears that
+    /// element, not the window and then the element.</summary>
+    [WindowsFact]
+    public void AWindowThatFocusesAnElementAsItComesToTheFront_TellsTheElementOnly()
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => true;
+        var button = Button.New("Fetch now");
+        rig.Session.Window.SetRoot(Flex.Column().Children(button));
+        Settle(rig.Session);
+        rig.Session.Window.Window.Activated += () => button.Focus();
+        rig.Raised.Clear();
+
+        rig.Session.Window.Activate();
+        rig.Session.PumpFrames(2);
+        Assert.Equal([button.Id], rig.FocusEvents());
+    }
+
+    /// <summary>The focused element is in a part of the window hidden from readers (a page under a player):
+    /// no provider stands for it, so the window is told, as with nothing focused.</summary>
+    [WindowsFact]
+    public void AWindowThatComesToTheFront_WithTheFocusWhereNoReaderSees_TellsTheWindowsRoot()
+    {
+        using var rig = new UiaRig();
+        rig.Bridge.InForeground = () => true;
+        var button = Button.New("Fetch now");
+        var page = Flex.Column().Children(button);
+        rig.Session.Window.SetRoot(Flex.Column().Children(TextB.New("Rain until the evening."), page));
+        Settle(rig.Session);
+        button.Focus();
+        rig.Session.PumpFrame();
+        page.AccessibilityHidden = true;
+        Settle(rig.Session);
+        Assert.Same(button, rig.Session.Window.Window.FocusedElement);
+        Assert.Null(rig.GetFocus());
+        rig.Raised.Clear();
+
+        rig.Session.Window.Activate();
+        rig.Session.PumpFrame();
+        Assert.Equal([null], rig.FocusEvents());
+    }
+
     [Fact]
     public void AWindowThatComesToTheFront_TellsNoBridgeWhileNoClientListens()
     {
@@ -1527,6 +1689,98 @@ public class A11yCurrentItemFocusTests
             Assert.Equal(IntPtr.Zero, selection);
         }
         finally { Marshal.Release(menuNative); }
+    }
+
+    // ── The links in a text (docs/plans/25, step 2.3) ──
+
+    private static (Element Before, TextElement Label, Element After, Element Root) LinkedText(List<string> opened, float width = 500)
+    {
+        const string words = "Read the terms and the privacy policy first";
+        var label = TextB.New(words).Links([new TextLink(words.IndexOf("terms", StringComparison.Ordinal), 5, "terms"),
+            new TextLink(words.IndexOf("privacy", StringComparison.Ordinal), 14, "policy")], opened.Add);
+        var before = Button.New("Before");
+        var after = Button.New("After");
+        return (before, label, after, Box.New().Width(width).Children(before, label, after));
+    }
+
+    /// <summary>
+    /// A text with links holds the element focus while Tab goes from link to link in it: UI Automation
+    /// answers the link, a hyperlink with its own words that Invoke opens, and each step is a focus move.
+    /// A reader heard one text and no link in it. It is not told "1 of 2": the links are no set.
+    /// </summary>
+    [WindowsFact]
+    public void ALinkInAText_HasTheReadersFocus_AndOpensByInvoke()
+    {
+        using var rig = new UiaRig();
+        var opened = new List<string>();
+        var (before, label, after, root) = LinkedText(opened);
+        rig.Session.Window.SetRoot(root);
+        Settle(rig.Session);
+        before.Focus();
+        rig.Session.PumpFrame();
+        var links = rig.Node(label.Id)!.Children.Select(c => c.ElementId).ToArray();
+        Assert.Equal(2, links.Length);
+        rig.Raised.Clear();
+
+        void Tab(KeyModifiers modifiers = KeyModifiers.None) { rig.Session.Window.PressKey(KeyCode.Tab, modifiers); rig.Session.PumpFrame(); }
+        Tab();
+        Assert.Equal([Prop(HasKeyboardFocus, before.Id), Prop(HasKeyboardFocus, links[0]), Focus(links[0])], rig.Raised);
+        Assert.Equal(links[0], rig.GetFocus());
+        Assert.True(rig.HasFocus(links[0]));
+        Assert.True(rig.Answer(links[0], IsKeyboardFocusable));
+        Assert.True(rig.Answer(links[1], IsKeyboardFocusable));
+        Assert.False(rig.HasFocus(label));
+        Assert.False(rig.Answer(label.Id, IsKeyboardFocusable));
+        Tab();
+        Assert.Equal(links[1], rig.GetFocus());
+        Tab(KeyModifiers.Shift);
+        Tab();
+        Tab();
+        Assert.Equal([links[0], links[1], links[0], links[1], after.Id], rig.FocusEvents());
+
+        var native = rig.Bridge.NativeFragment(links[1]);
+        try
+        {
+            var link = (INativeSimple)NativeProvider.LogicOf(native)!;
+            Assert.Equal(0, link.GetPropertyValue(UiaInterop.UIA_ControlTypePropertyId, out var type));
+            Assert.Equal(UiaInterop.UIA_HyperlinkControlTypeId, type.IntValue);
+            Assert.Equal(0, link.GetPropertyValue(UiaInterop.UIA_PositionInSetPropertyId, out var place));
+            Assert.Equal(0, (int)place.Vt);
+            Assert.Equal(0, link.GetPatternProvider(UiaInterop.UIA_InvokePatternId, out var invoke));
+            Assert.Equal(0, ((INativeInvoke)NativeProvider.LogicOf(invoke)!).Invoke());
+            Marshal.Release(invoke);
+        }
+        finally { Marshal.Release(native); }
+        rig.Session.PumpFrame();
+        Assert.Equal(["policy"], opened);
+    }
+
+    /// <summary>A point beside a link that wraps, inside the box round its two lines, is on the text.</summary>
+    [WindowsFact]
+    public void APointBesideALinkThatWraps_IsTheText()
+    {
+        using var rig = new UiaRig();
+        var (_, label, _, root) = LinkedText([], width: 230);
+        rig.Session.Window.SetRoot(root);
+        Settle(rig.Session);
+        var link = rig.Node(label.Id)!.Children[1];
+        var parts = link.Parts!;
+        Assert.Equal(2, parts.Length);
+        ElementId? At(float x, float y)
+        {
+            var at = rig.Bridge.ToScreen(new Rect(link.BoundingRect.X + x, link.BoundingRect.Y + y, 0, 0));
+            var native = rig.Bridge.NativeRootFragmentRoot();
+            try
+            {
+                Assert.Equal(0, ((UiaFragmentRoot)NativeProvider.LogicOf(native)!).ElementProviderFromPoint(at.X, at.Y, out var hit));
+                try { return (NativeProvider.LogicOf(hit) as UiaFragment)?.ElementId; }
+                finally { Marshal.Release(hit); }
+            }
+            finally { Marshal.Release(native); }
+        }
+        foreach (var part in parts) Assert.Equal(link.ElementId, At(part.X + part.Width / 2, part.Y + part.Height / 2));
+        Assert.True(parts[0].X > 10);   // the second line starts further left than the first
+        Assert.Equal(label.Id, At(parts[0].X - 5, parts[0].Y + parts[0].Height / 2));
     }
 
     // ── AT-SPI ──
@@ -1790,5 +2044,30 @@ public class A11yCurrentItemFocusTests
         Assert.Equal([Focused(Item(body, 3), false), Focused(Item(body, 7), true)],
             rig.Signals.Lines.Where(l => l.StartsWith("state-changed:focused", StringComparison.Ordinal)));
         Assert.Single(rig.Signals.Lines, l => l.StartsWith("announcement", StringComparison.Ordinal));
+    }
+
+    /// <summary>The links in a text by AT-SPI: each has the focused state as Tab reaches it, and is a link
+    /// with its own words that a client's action opens.</summary>
+    [Fact]
+    public void ATSPI_ALinkInAText_HasTheFocusedState_AndAnAction()
+    {
+        using var rig = new AtSpiRig();
+        var (before, label, after, root) = LinkedText([]);
+        rig.Session.Window.SetRoot(root);
+        Settle(rig.Session);
+        before.Focus();
+        rig.Session.PumpFrame();
+        var links = Walk(rig.Session.Window.AccessibilityTree).Where(n => n.Role == AccessibilityRole.Link).Select(n => n.ElementId).ToArray();
+        Assert.Equal(2, links.Length);
+        rig.Signals.Lines.Clear();
+        for (int i = 0; i < 3; i++) { rig.Session.Window.PressKey(KeyCode.Tab); rig.Session.PumpFrame(); }
+        Assert.Equal(
+        [
+            Focused(before.Id, false), Focused(links[0], true), Focused(links[0], false), Focused(links[1], true),
+            Focused(links[1], false), Focused(after.Id, true),
+        ], rig.Signals.States());
+        Assert.Equal(["terms", "privacy policy"], links.Select(l => rig.Object(l).Name));
+        Assert.All(links, l => Assert.Equal((AtSpiConstants.RoleLink, AtSpiActionKind.Click, true),
+            (rig.Object(l).Role, rig.Object(l).Action, rig.Object(l).Focusable)));
     }
 }

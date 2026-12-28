@@ -124,23 +124,34 @@ public class MpvHttpStreamTests
         Assert.Throws<HttpRequestException>(stream.Open);
     }
 
+    /// <summary>
+    /// At once, not after .NET's drain of the response: a body under 1 MiB (this one) was read on for
+    /// up to 2 s before its connection closed, so every cancel took 2 s, and over 5 on a busy CI
+    /// runner (run 46052464732). The quickest of a few, because a busy machine can hold up any one
+    /// of them; the drain held up them all.
+    /// </summary>
     [Fact]
     public void Cancel_EndsAReadThatWaitsOnTheNetwork()
     {
-        using var server = new RangeServer(Data) { Stall = true };
-        using var stream = new MpvHttpStream(server.Url);
-        stream.Open();
+        var quickest = TimeSpan.MaxValue;
+        for (int i = 0; i < 3 && quickest > TimeSpan.FromSeconds(1.5); i++)
+        {
+            using var server = new RangeServer(Data) { Stall = true };
+            using var stream = new MpvHttpStream(server.Url);
+            stream.Open();
 
-        var read = Task.Run(() => stream.Read(new byte[4096]));
-        Assert.False(read.Wait(300));   // it waits for bytes that do not come
-        stream.Cancel();
+            var read = Task.Run(() => stream.Read(new byte[4096]));
+            Assert.False(read.Wait(300));   // it waits for bytes that do not come
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            stream.Cancel();
 
-        // At once, not after .NET's drain of the response: a body under 1 MiB (this one) was read
-        // on for up to 2 s before its connection closed, so every cancel took 2 s, and over 5 on a
-        // busy CI runner (run 46052464732).
-        Assert.True(read.Wait(TimeSpan.FromSeconds(1.5)), "the read did not end before the response's drain would have");
-        Assert.Equal(-1, read.Result);
-        Assert.Equal(-1, stream.Read(new byte[16]));
+            Assert.True(read.Wait(TimeSpan.FromSeconds(30)), "the read did not end");
+            if (clock.Elapsed < quickest) quickest = clock.Elapsed;
+            Assert.Equal(-1, read.Result);
+            Assert.Equal(-1, stream.Read(new byte[16]));
+        }
+        Assert.True(quickest < TimeSpan.FromSeconds(1.5),
+            $"a cancelled read ended after {quickest.TotalMilliseconds:0} ms at best: the response's drain?");
     }
 
     [Theory]

@@ -374,6 +374,41 @@ Found on the lab servers, read only (`LiveRequestServerTests.TheOutSeasonLookAsk
    request-server record has seasons 3 and 4 aired and unasked for, and whose season 1 (also
    missing) is below what is watched, so it is not offered.
 
+## Slice 9 — metadata, shown and refreshed (**done**, 2026-12-28)
+
+| | |
+|---|---|
+| Show metadata | a page per item (`ApertureApp.Metadata.cs`) from the one full item read, `GetMetadataAsync`; the wording of codecs, layouts and ids is `MetadataText`, checked against a tally of what the lab server's files hold |
+| Refresh metadata | `POST /Items/{id}/Refresh` with the query Jellyfin's web client sends for each choice (`ApertureApp.MetadataRefresh.cs`); offered when `/Users/Me` says administrator |
+| Knowing when it is done | the item's `Etag`, asked for alone, every 3 s for at most 40 looks |
+
+1. **A full refresh always saves the item; a scan saves it only when something changed.** That is why a
+   scan nobody sees end says nothing, and the other two say that the server is still busy.
+2. **A series is saved before its episodes.** The page is read again when the series is, and an episode's
+   new text can come after that; F5 fetches it.
+3. **Selectable text is a Tab stop.** Twenty values stood between two buttons, and on a TV they kept Down
+   from reaching the page. They have `TabIndex` -1, and the page itself is what scrolls.
+
+Only reading was tried on the lab server: the refresh itself is tested against a server in the test process.
+
+## Slice 10 — skip intro and credits (**done**, 2026-12-28)
+
+| | |
+|---|---|
+| Where they are | `GET /MediaSegments/{id}`, else the chapters' names (`Aperture.Core/MediaSegments.cs`) |
+| The button, S, the two settings | `ApertureApp.Skip.cs` |
+| Offline | the server's marks are kept with a download, as its chapters were |
+
+1. **The lab server has no segments at all**, as it has no plugin that makes them, and that is the usual state of
+   a Jellyfin server. 78 of 150 episodes sampled there have named chapters, so the names are what makes this
+   work today.
+2. **A name is a hint, so each has a limit.** Over 1,178 episodes "Opening" was 86 to 109 s long and "Intro" 21 to
+   1,347 s: a few files call the whole episode that. The limits are in `MediaSegments.KindOf`.
+3. **The credits can start at 79 % of an episode**, and Jellyfin marks as watched only what stopped past 90 %.
+   Going on from the credits reports the full length as where it stopped.
+4. **A seek is not where the film is yet.** The backend can report the old position after it, which put the
+   playhead back in the intro and brought the button up again; those reports are not looked at.
+
 ## Things deliberately not done
 
 - **A device profile, by default.** Aperture tells the server it can direct-play and
@@ -383,5 +418,5 @@ Found on the lab servers, read only (`LiveRequestServerTests.TheOutSeasonLookAsk
   direct-play nothing (see the README).
 - **SyncPlay, live TV, music.** Each is its own app inside the API; the music
   libraries are filtered out of the home screen rather than half-rendered.
-- **Writing metadata.** Aperture reads the library and reports playback. Editing
-  what a film *is* belongs in the server's own dashboard.
+- **Editing metadata.** Aperture can ask the server to refresh what it knows (slice 9).
+  Changing what a film *is* by hand belongs in the server's own dashboard.

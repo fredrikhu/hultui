@@ -198,6 +198,32 @@ public sealed class TextAreaTextPatternTests : IDisposable
         }
     }
 
+    /// <summary>What Narrator goes by to take Tab for itself in a text (plan 24, 7.9).</summary>
+    [WindowsFact]
+    [SupportedOSPlatform("windows")]
+    public void UIA_ATextsRanges_SayWhetherItIsReadOnly()
+    {
+        using var rig = new UiaRig();
+        var (area, _) = Mount(rig.Session, "hello");
+        Assert.False(ReadOnly());
+        area.ReadOnly = true;
+        rig.Session.PumpFrame();
+        Assert.True(ReadOnly());
+
+        bool ReadOnly()
+        {
+            var range = UiaTextRange.Create(rig.Bridge, area.Id, 0, 5);
+            try
+            {
+                var logic = Assert.IsType<UiaTextRange>(NativeProvider.LogicOf(range));
+                Assert.Equal(0, logic.GetAttributeValue(UiaInterop.UIA_IsReadOnlyAttributeId, out var value));
+                Assert.Equal(UiaVariant.VT_BOOL, value.Vt);
+                return value.ShortValue != 0;
+            }
+            finally { Marshal.Release(range); }
+        }
+    }
+
     [WindowsFact]
     [SupportedOSPlatform("windows")]
     public void UIA_AKeystroke_RaisesTextChanged_NoValueValue_AndACaretMoveTextSelectionChanged()
@@ -275,6 +301,50 @@ public sealed class TextAreaTextPatternTests : IDisposable
         ], signals.Lines);
     }
 
+    /// <summary>A client sets the caret and the selection, and reads them back on the bus thread as soon as
+    /// it is answered, before the frame's tree has them: Orca copies the selection it just made.</summary>
+    [Theory]
+    [InlineData("input")]
+    [InlineData("area")]
+    [InlineData("editor")]
+    public void ATSPI_AClientsSelection_IsReadBackAtOnce_AndToldOnce(string which)
+    {
+        using var session = HeadlessSession.Create(600, 400);
+        var signals = new Signals();
+        using var bridge = new LinuxAccessibilityBridge(signals, session.Window.InstallActionRouter());
+        session.Window.InstallAccessibilityBridge(new Active(bridge));
+        Element field = which switch
+        {
+            "input" => TextInput.New("hello world").Width(300),
+            "area" => TextArea.New("hello world").Width(300).Height(100),
+            _ => RichTextEditor.New(RichDocument.FromPlainText("hello world")).Width(300).Height(100),
+        };
+        session.Window.SetRoot(Flex.Column().Children(field));
+        session.PumpFrames(3);
+        IAtSpiTree tree = bridge;
+        var obj = tree.Find(AtSpiConstants.AccessiblePathPrefix + field.Id.Value)!;
+        ulong id = field.Id.Value;
+
+        List<(int, int, int)> Ask(int anchor, int caret)
+        {
+            var read = new List<(int, int, int)>();
+            signals.Lines.Clear();
+            Assert.True(OtherThread.Run(() => tree.SetSelection(obj, anchor, caret, done: () => read.Add(OtherThread.Run(() =>
+            {
+                var text = obj.CurrentText!;
+                return (text.SelectionStart, text.SelectionEnd, text.Caret);
+            })))));
+            Assert.Empty(read);   // nothing until the UI thread has done it
+            session.PumpFrame();
+            return read;
+        }
+
+        Assert.Equal([(0, 5, 5)], Ask(0, 5));
+        Assert.Equal([$"text-caret-moved {id} 5", $"text-selection-changed {id}"], signals.Lines);
+        Assert.Equal([(0, 0, 4)], Ask(4, 4));
+        Assert.Equal([$"text-caret-moved {id} 4", $"text-selection-changed {id}"], signals.Lines);
+    }
+
     // ── A text input: its value as text too (plan 20 phase 6, TALKBACK.md §10) ──
 
     private static TextInputElement MountInput(HeadlessSession session, string text)
@@ -322,9 +392,11 @@ public sealed class TextAreaTextPatternTests : IDisposable
 
     [WindowsFact]
     [SupportedOSPlatform("windows")]
-    public void UIA_APasswordField_OffersItsBulletsAsText()
+    public void UIA_APasswordField_OffersItsBulletsAsText_AndNoValue()
     {
-        // Since plan 17 round 21, so a reader learns where its caret is (TextInputCaretGeometryTests).
+        // Its text pattern is the bullets, as a WPF PasswordBox's is its mask characters, so NVDA's Backspace
+        // reads one (plan 17 round 22 step 24; step 10 offered none, as a Win32 password edit). Its value is
+        // not given, as a Win32 password edit's (no string; the pattern's empty); round 21 gave the bullets.
         using var rig = new UiaRig();
         var input = MountInput(rig.Session, "");
         input.Masked = true;
@@ -333,7 +405,7 @@ public sealed class TextAreaTextPatternTests : IDisposable
         rig.Session.PumpFrame();
         Assert.True(rig.HasTextPattern(input));
         Assert.Equal("●●", OtherThread.Run(() => rig.Bridge.GetText(input.Id)!.Text));
-        Assert.Equal(("●●", "●●"), rig.Value(input));
+        Assert.Equal((null, ""), rig.Value(input));
     }
 
     [Fact]
@@ -357,7 +429,6 @@ public sealed class TextAreaTextPatternTests : IDisposable
         ulong id = input.Id.Value;
         Assert.Equal(
         [
-            $"property-change:accessible-value {id} 7",
             $"text-changed:insert {id} 0 ab",
             $"text-caret-moved {id} 2",
             $"text-caret-moved {id} 3",
@@ -461,6 +532,8 @@ public sealed class TextAreaTextPatternTests : IDisposable
             int k = at - start;
             int next = k >= length ? k : text.NextCharacter(at) - start;
             float x0 = X(k), x1 = X(next);
+            // (White space that hangs past the edge ends at it, as the caret does.)
+            (x0, x1) = (Math.Min(x0, content.Width), Math.Min(x1, content.Width));
             var expected = new Rect(frameX + Math.Min(x0, x1), frameY + row * lh, Math.Abs(x1 - x0), lh);
             Assert.Equal(expected, text.Geometry.CharacterBounds(text, at));
             boxes++;
@@ -576,7 +649,7 @@ public sealed class TextAreaTextPatternTests : IDisposable
     }
 
     [Fact]
-    public void AReadOnlySwitch_ReachesTheTextAReaderReads_WithNoTreeBuilt()
+    public void AReadOnlySwitch_ReachesTheTextAReaderReads_AndIsTold_WithNoTreeBuilt()
     {
         using var session = HeadlessSession.Create(600, 400);
         var bridge = session.Window.InstallAccessibilityBridge();
@@ -591,6 +664,7 @@ public sealed class TextAreaTextPatternTests : IDisposable
         session.PumpFrame();
         Assert.False(Read(area).IsReadOnly);
         Assert.Equal(trees, session.Window.AccessibilityTreesBuilt);
-        Assert.Empty(bridge.Diffs);
+        Assert.Equal([AccessibilityProperties.IsReadOnly, AccessibilityProperties.IsReadOnly],
+            bridge.Diffs.SelectMany(d => d.PropertyChanged).Select(c => c.PropertyName));
     }
 }

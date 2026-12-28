@@ -40,3 +40,17 @@ the same geometry.
 python scripts/generate-hultui-icons.py                     # docs/brand/*.svg and src/icon.png
 python scripts/generate-hultui-icons.py --preview out/      # also 512, 32 and 16 px PNGs of each
 ```
+
+## Apps in the family
+
+Lattice and Tempo wear the framework's own theme, so their icons are of this family: the tile, the
+palette, and one amber thing. Lattice's is a small diagram, a node above two others joined by a
+routed edge; Tempo's is a bar chart whose tallest bar is the accent. Both are drawn on a grid of
+sixteenths, so their edges land on whole pixels at 16 px. `scripts/generate-lattice-tempo-icons.py`
+writes their `.ico` and `.png` files and takes the tile, the colours and the renderer from
+`generate-hultui-icons.py`, so a change to the family reaches them the next time it runs.
+
+```bash
+python scripts/generate-lattice-tempo-icons.py                  # apps/Lattice/Lattice/Assets, apps/Tempo/Tempo/Assets
+python scripts/generate-lattice-tempo-icons.py --preview out/   # also 512, 32 and 16 px PNGs of each
+```

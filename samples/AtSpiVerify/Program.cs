@@ -1,6 +1,11 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Builders;
+using HultUI.Core.Components;
 using HultUI.Core.Elements;
+using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
+using HultUI.Core.RichText;
+using HultUI.Core.Styling;
 using HultUI.Headless;
 using HultUI.Platform.Accessibility.Linux;
 
@@ -53,6 +58,76 @@ if (!bridge.IsActive)
 
 Console.WriteLine("[harness] Exported to the a11y bus. Toolkit name = 'HultUI'.");
 
+// ── Headings mode (ATSPI_HEADINGS=1): a title whose level goes 1 → 3 → none → 1 every 2 s, and a rich text
+//    editor with headings, for atspi_headings.py: what a caching client reads of both.
+if (Environment.GetEnvironmentVariable("ATSPI_HEADINGS") == "1")
+{
+    var title = Text.New("Reports").Heading(1);
+    column.AddChild(title);
+    column.AddChild(RichTextEditor.New(new RichDocument(
+    [
+        RichBlock.Heading(1, "Meeting"), RichBlock.Paragraph("Body"), RichBlock.Heading(2, "Next"),
+    ])).AccessibleName("Notes").Width(300).Height(120));
+    bool hstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; hstop = true; };
+    for (int step = 0; !hstop; step++)
+    {
+        title.HeadingLevel = (step % 3) switch { 0 => 1, 1 => 3, _ => 0 };
+        for (int t = 0; t < 20 && !hstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+    }
+    return;
+}
+
+// ── Formats mode (ATSPI_FORMATS=1): a rich text editor with bold, coloured and linked text, for
+//    atspi_formats.py: the attribute runs Orca reads a text's fonts and colours from.
+if (Environment.GetEnvironmentVariable("ATSPI_FORMATS") == "1")
+{
+    column.AddChild(RichTextEditor.New(new RichDocument(
+    [
+        RichBlock.Heading(1, "Letter"),
+        RichBlock.Paragraph("One bold word", new RichSpan(4, 4, new RichMarks(InlineStyle.Bold | InlineStyle.Italic))),
+        RichBlock.Paragraph("red", new RichSpan(0, 3, new RichMarks(InlineStyle.Strike, Color: new Color(200, 16, 32), Highlight: new Color(255, 240, 0)))),
+        RichBlock.Of(BlockKind.BulletItem, "item"),
+    ])).AccessibleName("Letter text").FontFamily("Inter, sans-serif").FontSize(16).TextColor(new Color(17, 34, 51))
+        .Style(new TextInputStyle { Background = Color.White }).Width(300).Height(160));
+    bool rstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; rstop = true; };
+    while (!rstop) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+    return;
+}
+
+// ── Form mode (ATSPI_FORM=1): a labelled, required field that turns invalid and valid again every 2 s, for
+//    atspi_form.py: the label's relation both ways, and what a caching client reads of the rest.
+if (Environment.GetEnvironmentVariable("ATSPI_FORM") == "1")
+{
+    var field = Field.New("Age", TextInput.New("")).Required().Hint("In years.");
+    column.AddChild(field);
+    bool fstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; fstop = true; };
+    for (int step = 0; !fstop; step++)
+    {
+        field.Error(step % 2 == 0 ? null : "Enter your age.");
+        for (int t = 0; t < 20 && !fstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+    }
+    return;
+}
+
+// ── Table mode (ATSPI_TABLE=1): a short table whose rows have objects and a long one whose rows are served on
+//    demand, whose Size column is hidden and shown again every 2 s, for atspi_table.py.
+if (Environment.GetEnvironmentVariable("ATSPI_TABLE") == "1")
+{
+    var page = new Tables();
+    session.Window.SetRoot(page.Mount());
+    bool tstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; tstop = true; };
+    while (!tstop)
+    {
+        for (int t = 0; t < 20 && !tstop; t++) { session.PumpFrame(TimeSpan.FromMilliseconds(100)); Thread.Sleep(100); }
+        page.TurnSize();
+    }
+    return;
+}
+
 // ── Bulk mode (ATSPI_BULK=1): cycle the named List through empty → N children →
 //    empty so a *live* pyatspi client (see atspi_bulk_verify.py) can confirm it
 //    observes the correct child count after the coalesced children-changed
@@ -84,6 +159,36 @@ if (Environment.GetEnvironmentVariable("ATSPI_BULK") == "1")
         cycle++;
     }
     Console.WriteLine("[harness] Stopped.");
+    return;
+}
+
+// ── Fields mode (ATSPI_FIELDS=1): fields that take a client's caret and selection, and texts that do not,
+//    for atspi_selection.py.
+if (Environment.GetEnvironmentVariable("ATSPI_FIELDS") == "1")
+{
+    const string words = "hello world";
+    var disabled = TextInput.New(words).AccessibleName("Disabled").Width(300);
+    disabled.AccessibleEnabled = false;
+    var screen = Canvas.New().AccessibleRole(AccessibilityRole.Document).AccessibleName("Screen").Width(300).Height(20);
+    screen.TextSource = new Words();   // a text that is only read, as a terminal's
+    const string emoji = "a😀b 👍🏽c";   // 7 characters, 10 UTF-16 units: a client counts the first
+    var typed = TextArea.New(emoji).AccessibleName("Emoji area").Width(300).Height(40);
+    column.Children(
+        TextInput.New(emoji).AccessibleName("Emoji input").Width(300),
+        typed,
+        RichTextEditor.New(RichDocument.FromPlainText(emoji)).AccessibleName("Emoji editor").Width(300).Height(40),
+        Button.New("Change").OnClick(_ => typed.Text = "a😀😁xb 👍🏽c"),
+        TextInput.New(words).AccessibleName("Input").Width(300),
+        TextArea.New(words).AccessibleName("Area").Width(300).Height(40),
+        TextArea.New(words).ReadOnly().AccessibleName("Read-only area").Width(300).Height(40),
+        RichTextEditor.New(RichDocument.FromPlainText(words)).AccessibleName("Editor").Width(300).Height(40),
+        RichTextEditor.New(RichDocument.FromPlainText(words)).ReadOnly().AccessibleName("Read-only editor").Width(300).Height(40),
+        TextInput.New(words).Password().AccessibleName("Password").Width(300),
+        disabled,
+        screen);
+    bool fstop = false;
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; fstop = true; };
+    while (!fstop) { session.PumpFrame(TimeSpan.FromMilliseconds(10)); Thread.Sleep(10); }
     return;
 }
 
@@ -124,3 +229,35 @@ while (!stop)
 }
 
 Console.WriteLine("[harness] Stopped.");
+
+sealed class Words : IAccessibleTextSource
+{
+    public AccessibleText? AccessibleText { get; } = new("hello world", caret: 0);
+}
+
+sealed class Tables : Component
+{
+    private readonly TableView<int> _short, _long;
+
+    public Tables()
+    {
+        (_short, _long) = (Make(), Make());
+        _short.SetSort("name", SortDirection.Ascending);
+    }
+
+    private TableView<int> Make() => new(
+    [
+        new() { Id = "name", Header = "Name", Width = 120, Frozen = true, Text = i => $"file {i}", Compare = (a, b) => a - b },
+        new() { Id = "size", Header = "Size", Width = 100, Text = i => $"{i} KB" },
+        new() { Id = "kind", Header = "Kind", Width = 300, Text = _ => "Text" },
+    ], MarkDirty);
+
+    public void TurnSize()
+    {
+        foreach (var table in (TableView<int>[])[_short, _long]) table.SetVisible("size", !table.VisibleColumns.Any(c => c.Id == "size"));
+    }
+
+    public override Element Build() => Flex.Column(gap: 8).Children(
+        _short.List([.. Enumerable.Range(0, 40)]).SelectedIndex(1).AccessibleName("Files").Height(100),
+        _long.List([.. Enumerable.Range(0, 5_000)]).SelectedIndex(1).AccessibleName("Many files").Height(100));
+}

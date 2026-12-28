@@ -14,7 +14,7 @@ namespace Aperture.Tests;
 /// <summary>
 /// A key draws a frame only when it changes something (plan 17 round 21). The root hears keys
 /// passively and asks for the frame itself, but not for a cursor key that leaves the cursor where it
-/// was; a pressable box (Ui.Pressable) and the rail hear keys passively and mark only what they act
+/// was; a pressable box and the rail hear keys passively and mark only what they act
 /// on. An arrow at a grid's end drew a frame of the same pixels for every key: 50 Downs, 50 frames.
 /// A key that moves the cursor, presses a card or opens a menu still draws its frame, and that frame
 /// is what a full build draws.
@@ -119,11 +119,15 @@ public class CardKeyFrameTests
         return frames;
     }
 
-    /// <summary>Pumps until a sixteen-pump stretch draws nothing.</summary>
+    /// <summary>Pumps until three sixteen-pump stretches in a row draw nothing: longer than the half
+    /// second after which the tooltip of what has the keyboard opens.</summary>
     private static void Idle(HeadlessSession session)
     {
-        for (int i = 0; i < 50; i++)
-            if (FramesDrawn(session) == 0) return;
+        for (int i = 0, quiet = 0; i < 50; i++)
+        {
+            quiet = FramesDrawn(session) == 0 ? quiet + 1 : 0;
+            if (quiet == 3) return;
+        }
         Assert.Fail("the window never went idle");
     }
 

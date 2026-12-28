@@ -11,8 +11,8 @@ namespace HultUI.Syntax.Tests;
 /// Meridian's response tests tokenized the same JSON twice and, on a loaded CI runner, compared
 /// 7,223 spans with 3,003, and 11,157 with 17,183 of its 26,002.
 ///
-/// <para>Run alone: the line stopped here holds the highlighter's gate for 300 ms, and
-/// <see cref="HighlighterConcurrencyTests"/> times tokenizes that would wait for it.</para>
+/// <para>Run alone: the lines not stopped here are held to the real 250 ms each, which tests
+/// beside it could make one of them run out of.</para>
 /// </summary>
 [Collection(nameof(TokenizeBudgetTests))]
 public class TokenizeBudgetTests

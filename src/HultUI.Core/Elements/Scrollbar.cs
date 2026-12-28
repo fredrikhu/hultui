@@ -33,8 +33,17 @@ internal sealed class Scrollbar
 
     // ──── Appearance ────
 
-    public Color TrackColor = new(128, 128, 128, 100);
-    public Color ThumbColor = new(128, 128, 128, 180);
+    internal static readonly Color DefaultTrack = new(128, 128, 128, 100);
+
+    public Color TrackColor = DefaultTrack;
+
+    /// <summary>The app's, or else the theme's.</summary>
+    public Color ThumbColor { get => _thumb ?? ThemeThumb; set => _thumb = value; }
+    private Color? _thumb;
+
+    /// <summary><see cref="Styling.Theme.ScrollThumb"/>, which the owner's ApplyTheme writes. A grey
+    /// before it has.</summary>
+    public Color ThemeThumb = new(128, 128, 128, 180);
 
     /// <summary>Track colour while expanded. Null keeps <see cref="TrackColor"/>.</summary>
     public Color? TrackHoverColor;
@@ -76,8 +85,12 @@ internal sealed class Scrollbar
     {
         if (hovered == _hovered) return;
         _hovered = hovered;
-        if (!ExpandOnHover) return;
+        if (ExpandOnHover) Expand(hovered, owner);
+    }
 
+    // Apart from SetHover, which every pointer move over a bar calls: the closure is made on entry.
+    private void Expand(bool hovered, Element owner)
+    {
         float target = hovered ? 1f : 0f;
         _tween.Cancel();
 
@@ -128,7 +141,7 @@ internal sealed class Scrollbar
     public void CopyFrom(Scrollbar other)
     {
         TrackColor = other.TrackColor;
-        ThumbColor = other.ThumbColor;
+        _thumb = other._thumb;   // the theme's stays: the style pass writes it on the live element
         TrackHoverColor = other.TrackHoverColor;
         Width = other.Width;
         Radius = other.Radius;

@@ -1,4 +1,5 @@
 ﻿using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
@@ -10,7 +11,7 @@ using HultUI.Core.Threading;
 
 namespace HultUI.Core.Elements;
 
-public abstract class Element
+public abstract partial class Element
 {
     // ──── Identity ────
     public ElementId Id { get; } = ElementId.New();
@@ -97,7 +98,18 @@ public abstract class Element
     }
 
     // ──── Tree structure ────
-    public Element? Parent { get; internal set; }
+    public Element? Parent
+    {
+        get => _parent;
+        internal set
+        {
+            _parent = value;
+            bool disabled = value is { IsEffectivelyEnabled: false };
+            if (disabled != _disabledAbove) DisabledAboveChanged(disabled);
+        }
+    }
+    private Element? _parent;
+
     // Allocated on first child: roughly half of a real tree is leaves (text,
     // icons), and an empty List per leaf adds up at 10k+ elements.
     private ChildList? _children;
@@ -211,14 +223,18 @@ public abstract class Element
     }
 
     /// <summary>
-    /// Draw the theme's two-ring focus visual around this element while it has focus.
+    /// Draw the theme's two-ring focus visual around this element while it has focus. On, so that
+    /// whatever takes the focus shows it (WCAG 2.4.7).
     ///
-    /// <para>Opt-in, because the visual is drawn <i>outside</i> the element: in a tight row it
-    /// needs a pixel or two of clearance that only the app knows it has, and a control that
-    /// already shows focus its own way (a text box lighting its underline) would end up saying
-    /// it twice.</para>
+    /// <para>Turn it off where the element shows the focus its own way, as a text box lights its
+    /// underline and a list draws its cursor's row, or it is said twice. The visual is drawn
+    /// <i>outside</i> the element, over what is beside it: in a tight row leave it a few pixels.</para>
     /// </summary>
-    public bool ShowsFocusVisual { get; set; }
+    public bool ShowsFocusVisual { get => _showsFocusVisual ?? NeedsFocusVisual; set => _showsFocusVisual = value; }
+    private bool? _showsFocusVisual;
+
+    /// <summary><see cref="ShowsFocusVisual"/> until it is set: false for an element that shows its focus itself.</summary>
+    private protected virtual bool NeedsFocusVisual => true;
 
     /// <summary>
     /// This element's border box in window coordinates — where it actually is on screen, with
@@ -230,11 +246,16 @@ public abstract class Element
     /// overlay, a tooltip, a synthesized click. Using the layout box instead is silently
     /// correct until something scrolls and then silently wrong, which is how a dropdown ended
     /// up opening a third of a page away from the control it belongs to.</para>
+    ///
+    /// <para>Inside a scaled, moved or rotated subtree (<see cref="Transform"/>) it is where the box is
+    /// drawn: scaled and moved with it, and under a rotation the rotated box's axis-aligned bounds, as a
+    /// browser's <c>getBoundingClientRect</c> gives them.</para>
     /// </summary>
     public Rect ScreenBorderBox
     {
         get
         {
+            if (ScreenTransform is { } m) return MapRect(Layout.AbsoluteBorderBox, m);
             var offset = AncestorScrollOffset;
             var stuck = StickyShiftWithAncestors;
             var box = Layout.AbsoluteBorderBox;
@@ -247,6 +268,7 @@ public abstract class Element
     {
         get
         {
+            if (ScreenTransform is { } m) return MapRect(Layout.AbsoluteContentBox, m);
             var offset = AncestorScrollOffset;
             var stuck = StickyShiftWithAncestors;
             var box = Layout.AbsoluteContentBox;
@@ -283,18 +305,53 @@ public abstract class Element
         }
     }
 
+    /// <summary><paramref name="box"/>, in the unscrolled layout space of
+    /// <see cref="LayoutResult.AbsoluteBorderBox"/>, where it is in the window: a part of this element, as
+    /// <see cref="WindowBorderBox"/> is the whole.</summary>
+    internal Rect LayoutToWindow(Rect box)
+    {
+        var origin = TreeOrigin;
+        if (ScreenTransform is { } m) return MapRect(box, m).Translate(origin.X, origin.Y);
+        var offset = AncestorScrollOffset;
+        var stuck = StickyShiftWithAncestors;
+        return box.Translate(origin.X - offset.X + stuck.X, origin.Y - offset.Y + stuck.Y);
+    }
+
     /// <summary>
     /// A point where this element's pointer events arrive (the window's space, or its overlay's)
     /// taken back into the unscrolled layout space of <see cref="LayoutResult.AbsoluteBorderBox"/>:
     /// the inverse of <see cref="ScreenBorderBox"/>'s shift. An editor that maps the pointer to a
     /// place in its text from its layout box needs it, or every scroll view above it moves the
-    /// click by as far as it has scrolled.
+    /// click by as far as it has scrolled. Inside a transformed subtree the transforms are undone too
+    /// (<see cref="ScreenTransform"/>, inverted), so a click in a text box in a zoomed view lands on the
+    /// character under it.
     /// </summary>
     internal Point PointerToLayout(Point pointer)
     {
+        if (ScreenTransform is { } m)
+        {
+            // A transform of no size draws nothing to point at: the point stays where it is.
+            if (!System.Numerics.Matrix3x2.Invert(m, out var inverse)) return pointer;
+            var v = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(pointer.X, pointer.Y), inverse);
+            return new Point(v.X, v.Y);
+        }
         var offset = AncestorScrollOffset;
         var stuck = StickyShiftWithAncestors;
         return new Point(pointer.X + offset.X - stuck.X, pointer.Y + offset.Y - stuck.Y);
+    }
+
+    /// <summary><see cref="PointerToLayout"/> the other way: where a point of this element's layout space is
+    /// drawn, in the space its pointer events arrive in.</summary>
+    internal Point LayoutToPointer(Point layout)
+    {
+        if (ScreenTransform is { } m)
+        {
+            var v = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(layout.X, layout.Y), m);
+            return new Point(v.X, v.Y);
+        }
+        var offset = AncestorScrollOffset;
+        var stuck = StickyShiftWithAncestors;
+        return new Point(layout.X - offset.X + stuck.X, layout.Y - offset.Y + stuck.Y);
     }
 
     /// <summary>Where the overlay this element is the root of sits in the window, kept by the
@@ -410,14 +467,21 @@ public abstract class Element
     /// that exit. This check is for the two that never unmount: the twin, and a root
     /// dropped by <c>Window.SetRoot</c>.</para>
     /// </summary>
-    public bool IsHosted
+    public bool IsHosted => RootHost is not null;
+
+    /// <summary>The host of the root this element hangs off, the window showing it, or null where
+    /// <see cref="IsHosted"/> says no. The element's own <see cref="OverlayHost"/> is a copy the style
+    /// pass made, which a <c>Window.SetRoot</c> does not clear. An overlay that has closed and still fades
+    /// (<see cref="Exit"/>) has none: what is drawn of it is its picture, and a video in it that listened again as it
+    /// was drawn would keep the display awake for good.</summary>
+    internal IOverlayHost? RootHost
     {
         get
         {
-            if (_detached) return false;
+            if (_detached) return null;
             var e = this;
             while (e.Parent is not null) e = e.Parent;
-            return e.OverlayHost is not null;
+            return LeavingPicture.Count > 0 && e.Picture is not null ? null : e.OverlayHost;
         }
     }
 
@@ -491,6 +555,14 @@ public abstract class Element
     /// </summary>
     internal virtual void OnFontsChanged() { }
 
+    /// <summary>
+    /// The text HultUI shows by itself is in another language now (<see cref="Localization.Strings.Use"/>).
+    /// Called by the window on every element of its tree and its overlays, each of which it then marks
+    /// for layout. A control that wrote such text into a part it keeps writes it again here; one that
+    /// reads it as it measures, draws or is named has nothing to do.
+    /// </summary>
+    internal virtual void OnStringsChanged() { }
+
     // ──── Visual ────
     private float _opacity = 1f;
     public float Opacity
@@ -506,28 +578,142 @@ public abstract class Element
     }
 
     /// <summary>
-    /// What the renderer paints this subtree at: <see cref="Opacity"/>, times whatever a
-    /// control adds for a state of its own — a disabled button dims through here rather
-    /// than by writing <see cref="Opacity"/>, which is the app's to set and animate.
+    /// What the renderer paints this subtree at: <see cref="Opacity"/>, dimmed further where a
+    /// disabled part of the window begins (<see cref="IsEnabled"/>), which leaves
+    /// <see cref="Opacity"/> as it is, the app's to set and animate. Only the topmost disabled
+    /// element dims, so a disabled button in a disabled form is as dim as the form. And fainter while it
+    /// comes or goes (<see cref="Enter"/>, <see cref="Exit"/>), which is not the app's opacity either.
     /// </summary>
-    internal virtual float RenderOpacity => _opacity;
+    internal float RenderOpacity
+    {
+        get
+        {
+            float opacity = _disabled && !_disabledAbove ? _opacity * DisabledOpacity : _opacity;
+            return _extras is { } extras ? opacity * extras.Level : opacity;
+        }
+    }
+
+    /// <summary>How much of its colour the element keeps while disabled: as much as a disabled
+    /// button in the theme.</summary>
+    private protected virtual float DisabledOpacity => ((OverlayHost ?? LeavingPicture.Drawing?.Host)?.ActiveTheme ?? Theme.Light).Button.DisabledOpacity;
+
+    // ──── Enabled ────
 
     /// <summary>
-    /// Whether assistive technology should offer this element as enabled: false when the app
-    /// marked it unavailable (<see cref="AccessibleEnabled"/>), and a control with a disabled state
-    /// of its own (a button) adds that.
+    /// False switches off this element and everything inside it: no press, click, key or typed text
+    /// reaches a handler in it, Tab passes it, it is dimmed, and a reader is told it is unavailable.
+    /// A field, a whole form, a button. True, the default, leaves it to the elements above: one inside
+    /// a disabled element is off whatever its own setting (<see cref="IsEffectivelyEnabled"/>).
+    /// <para>What stays: its tooltip shows, so it can say why; the wheel, a finger and the scrollbar
+    /// scroll what scrolls in it; and the elements above it still hear the presses and keys, but not
+    /// its click. The focus inside it stays where it is, for the element to have back when it is
+    /// enabled again (a form disabled while it saves): until then its keys go to the elements above,
+    /// and Tab goes on from there.</para>
     /// </summary>
-    internal virtual bool IsEnabledForAccessibility => _accessibleEnabled;
+    public bool IsEnabled
+    {
+        get => !_disabled;
+        set
+        {
+            if (_disabled == !value) return;
+            _disabled = !value;
+            if (_disabledAbove) return;   // off with or without it
+            EffectivelyEnabledChanged();
+            MarkPaintDirty();
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsEnabled);
+        }
+    }
+    private bool _disabled;
+
+    /// <summary>Whether the element takes input: it and every element above it are enabled
+    /// (<see cref="IsEnabled"/>).</summary>
+    public bool IsEffectivelyEnabled => !(_disabled || _disabledAbove);
+
+    // An element above is disabled: kept on each element as its parent or the setting above changes,
+    // because every press, move and Tab asks.
+    private bool _disabledAbove;
+
+    private void DisabledAboveChanged(bool disabled)
+    {
+        _disabledAbove = disabled;
+        if (!_disabled) EffectivelyEnabledChanged();
+    }
+
+    private void EffectivelyEnabledChanged()
+    {
+        bool disabled = !IsEffectivelyEnabled;
+        if (_children is { } children)
+            for (int i = 0; i < children.Count; i++)
+                if (children[i]._disabledAbove != disabled) children[i].DisabledAboveChanged(disabled);
+        // The hover and press styles come off with the pointer still there, and back.
+        if (_interaction is { } s && (_hovered || _pressed))
+        {
+            s.Hovered = _hovered && !disabled;
+            s.Pressed = _pressed && !disabled;
+            s.Recompute(this, animate: false);
+        }
+        OnTakesEditsChanged();
+        FocusManager?.NotifyEnabledChanged();
+    }
 
     /// <summary>
-    /// False marks an element unavailable to assistive technology: a button the app builds from a
-    /// box, drawn disabled. It is read as UIA's IsEnabled and AT-SPI's enabled and sensitive
-    /// states, and a reader can no longer invoke, toggle, select, expand or set the value of it.
-    /// True (the default) leaves it to the control; a <see cref="ButtonElement"/> is disabled
-    /// while its own <see cref="ButtonElement.IsEnabled"/> is false either way.
-    /// <para>As <c>aria-disabled</c>, it changes nothing else: the element keeps the focus, the
-    /// pointer and the keys, so an app that marks it also stops its own handlers acting. A
-    /// <see cref="ButtonElement"/> does both, and takes the element out of Tab order.</para>
+    /// The <c>ReadOnly</c> of a field: its value can be read, selected and copied, and the user cannot
+    /// change it. It has the focus and the pointer as any other, unlike a disabled one. Kept with what the
+    /// element tells a reader, which is told it.
+    /// </summary>
+    private protected bool IsReadOnlyField
+    {
+        get => _semantics is { ReadOnly: true };
+        set
+        {
+            if (IsReadOnlyField == value) return;
+            _semantics = (_semantics ?? new()) with { ReadOnly = value };
+            OnReadOnlyChanged();
+        }
+    }
+
+    private protected virtual void OnReadOnlyChanged()
+    {
+        NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsReadOnly);
+        MarkPaintDirty();   // its caret, or the part the keys are on
+        if (_focused) FocusManager?.NotifyTextInputChanged();
+        OnTakesEditsChanged();
+    }
+
+    /// <summary>Whether the user can change the value of the field this is.</summary>
+    internal bool TakesEdits => IsEffectivelyEnabled && !IsReadOnlyField;
+
+    /// <summary><see cref="TakesEdits"/> may have changed: a field ends an edit it was in the middle of. A
+    /// press on a disabled one is ended for it, with a <see cref="PointerCancelEvent"/>.</summary>
+    private protected virtual void OnTakesEditsChanged() { }
+
+    /// <summary>This element, or the nearest above it that is enabled: where a press on it, its keys
+    /// and its context menu go from. Null when the whole tree is disabled.</summary>
+    internal Element? NearestEnabled
+    {
+        get
+        {
+            var e = this;
+            while (e is { IsEffectivelyEnabled: false }) e = e._parent;
+            return e;
+        }
+    }
+
+    /// <summary>
+    /// Whether assistive technology should offer this element as enabled: false when it is disabled
+    /// (<see cref="IsEffectivelyEnabled"/>) or the app marked it unavailable
+    /// (<see cref="AccessibleEnabled"/>).
+    /// </summary>
+    internal bool IsEnabledForAccessibility => _accessibleEnabled && IsEffectivelyEnabled;
+
+    /// <summary>
+    /// False marks an element unavailable to assistive technology, and changes nothing else: for a
+    /// control the app draws and disables itself. <see cref="IsEnabled"/> is the setting that also
+    /// stops the input, dims the element and covers what is inside it. This one is read as UIA's
+    /// IsEnabled and AT-SPI's enabled and sensitive states, and a reader can no longer invoke, toggle,
+    /// select, expand or set the value of the element.
+    /// <para>As <c>aria-disabled</c>, the element keeps the focus, the pointer and the keys, so an app
+    /// that marks it also stops its own handlers acting.</para>
     /// </summary>
     public bool AccessibleEnabled
     {
@@ -549,7 +735,80 @@ public abstract class Element
     public Transform2D? Transform
     {
         get => _transform;
-        set { if (Nullable.Equals(_transform, value)) return; _transform = value; MarkPaintDirty(); }
+        set
+        {
+            if (Nullable.Equals(_transform, value)) return;
+            bool had = HasTransform;
+            _transform = value;
+            HasTransform = value is { } t && !t.IsIdentity;
+            MarkPaintDirty();
+            // Where this element and everything under it shows moved, as a scroll moves a view's content:
+            // a reader's highlight and the boxes its clicks aim at follow (on the coalesced schedule a
+            // scroll's change goes on).
+            if (had || HasTransform) NotifyAccessibilityPropertyChanged(AccessibilityProperties.BoundingRect);
+        }
+    }
+
+    /// <summary>Whether <see cref="Transform"/> is set and not the identity: one field read for the
+    /// walks that pass every element (drawing, hit testing, accessibility, <see cref="ScreenTransform"/>).</summary>
+    internal bool HasTransform { get; private set; }
+
+    /// <summary>This element's <see cref="Transform"/> as the matrix drawing concatenates, pivoting on
+    /// the centre of its layout box. Only when <see cref="HasTransform"/>.</summary>
+    internal System.Numerics.Matrix3x2 TransformMatrix
+    {
+        get
+        {
+            var b = Layout.AbsoluteBorderBox;
+            return _transform!.Value.ToMatrix(b.X + b.Width * 0.5f, b.Y + b.Height * 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// Where this element's layout space (<see cref="LayoutResult.AbsoluteBorderBox"/>'s) is drawn, in
+    /// its tree's (the space <see cref="ScreenBorderBox"/> is in), when this element or an ancestor has
+    /// a <see cref="Transform"/>: every transform, scroll view's offset and sticky shift on the way up,
+    /// in the order drawing applies them. Null when none has a transform, as for almost every element:
+    /// one field read per ancestor. Internal (docs/design/ELEMENT-TRANSFORM.md §7).
+    /// </summary>
+    internal System.Numerics.Matrix3x2? ScreenTransform
+    {
+        get
+        {
+            Element? e = this;
+            while (e is not null && !e.HasTransform) e = e.Parent;
+            if (e is null) return null;
+            var m = System.Numerics.Matrix3x2.Identity;
+            for (e = this; e is not null; e = e.Parent)
+            {
+                // Drawing pushes an element's sticky shift, then its transform, then (for its content)
+                // a scroll view's offset: from the inside out, the offset of the view it is in comes last.
+                if (e.HasTransform) m *= e.TransformMatrix;
+                if (e.PositionRead.Type == PositionType.Sticky)
+                {
+                    var shift = e.StickyShift;
+                    m *= System.Numerics.Matrix3x2.CreateTranslation(shift.X, shift.Y);
+                }
+                if (e.Parent is ScrollViewElement scroll)
+                    m *= System.Numerics.Matrix3x2.CreateTranslation(-scroll.ScrollOffsetX, -scroll.ScrollOffsetY);
+            }
+            return m;
+        }
+    }
+
+    /// <summary>The axis-aligned box round <paramref name="r"/> mapped through <paramref name="m"/>: the
+    /// rectangle itself for a scale and a move, the rotated one's bounds under a rotation.</summary>
+    internal static Rect MapRect(Rect r, System.Numerics.Matrix3x2 m)
+    {
+        var a = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.X, r.Y), m);
+        var b = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.Right, r.Y), m);
+        var c = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.X, r.Bottom), m);
+        var d = System.Numerics.Vector2.Transform(new System.Numerics.Vector2(r.Right, r.Bottom), m);
+        float minX = MathF.Min(MathF.Min(a.X, b.X), MathF.Min(c.X, d.X));
+        float minY = MathF.Min(MathF.Min(a.Y, b.Y), MathF.Min(c.Y, d.Y));
+        float maxX = MathF.Max(MathF.Max(a.X, b.X), MathF.Max(c.X, d.X));
+        float maxY = MathF.Max(MathF.Max(a.Y, b.Y), MathF.Max(c.Y, d.Y));
+        return new Rect(minX, minY, maxX - minX, maxY - minY);
     }
 
     // ──── Interaction state (hover / press / focus) ────
@@ -562,6 +821,10 @@ public abstract class Element
     // had focus. The state is not created on demand either — its first recompute snapshots
     // the element's visuals, and a later one would revert an app's own changes.
     private bool _hovered, _pressed, _focused;
+
+    /// <summary>Its drawing threw and the application went on: it is not drawn until it changes
+    /// (<see cref="Rendering.ElementRenderer.RetryChanged"/>).</summary>
+    internal bool LeftOut;
 
     /// <summary>True while the pointer is over this element or a descendant. Its change marks
     /// nothing: an element that draws from it shows that with <c>.OnHover</c> or an enter or leave
@@ -577,6 +840,12 @@ public abstract class Element
     /// looks with nothing marked dirty. See <c>PointerState.DrawnHoverChanges</c>.</summary>
     internal virtual bool DrawsChildHover => false;
 
+    /// <summary>Whether the pointer, now at <paramref name="window"/>, is still this hovered element's although
+    /// it is over something else: on a tooltip the element shows itself (<see cref="IOverlayHost.ShowTooltip"/>),
+    /// or on its way there. The window leaves the hover as it was then, so the tooltip can be read with a
+    /// magnifier that follows the pointer (WCAG 1.4.13). A press still goes to what is under it.</summary>
+    internal virtual bool HoldsHover(Point window) => false;
+
     internal void AddHoverStyle(Action<Element> style) => Interaction.OnHover += style;
     internal void AddPressedStyle(Action<Element> style) => Interaction.OnPressed += style;
     internal void AddFocusStyle(Action<Element> style) => Interaction.OnFocus += style;
@@ -588,6 +857,7 @@ public abstract class Element
     internal void SetInteractionHovered(bool value)
     {
         _hovered = value;
+        value &= IsEffectivelyEnabled;   // a disabled element does not light up
         if (_interaction is { } s && s.Hovered != value) { s.Hovered = value; s.Recompute(this, animate: true); }
         if (IsMenuEntry) NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsSelected);
     }
@@ -599,10 +869,12 @@ public abstract class Element
     internal void SetInteractionPressed(bool value)
     {
         _pressed = value;
+        value &= IsEffectivelyEnabled;
         if (_interaction is { } s && s.Pressed != value) { s.Pressed = value; s.Recompute(this, animate: true); }
     }
     internal void SetInteractionFocused(bool value)
     {
+        if (_focused && !value && _refs is not null) LeaveField();
         _focused = value;
         if (_interaction is { } s && s.Focused != value) { s.Focused = value; s.Recompute(this, animate: true); }
     }
@@ -641,6 +913,10 @@ public abstract class Element
     /// </summary>
     internal virtual bool ManagesOwnChildren => false;
 
+    /// <summary>What <see cref="Components.TreeDiffer.DeferRebuild"/> put off, for the elements that
+    /// build what is in them.</summary>
+    internal virtual void RunDeferredRebuild() { }
+
     /// <summary>
     /// Whether the platform's text input (the IME, and on SDL the text-input events at
     /// all) should be armed while this element has focus. Text boxes say yes; so does any
@@ -672,6 +948,13 @@ public abstract class Element
     internal virtual Accessibility.NativeAccessibleContent NativeAccessibleContent => default;
 
     /// <summary>
+    /// The key that moves to this element or opens it, for a reader (UI Automation's AccessKey, "Alt+f"):
+    /// what the framework's own controls know of their keys, a menu bar's titles' mnemonics. The tree gives
+    /// it to the node (<see cref="Accessibility.AccessibilityNode.AccessKey"/>). Null by default.
+    /// </summary>
+    internal virtual string? AccessibleAccessKey => null;
+
+    /// <summary>
     /// The value a screen reader reads for an element the framework's own types do not cover:
     /// a terminal's visible screen. Read on the UI thread when the accessibility tree is
     /// rebuilt, which happens only while an assistive tool listens, and by the Windows bridge on
@@ -692,6 +975,13 @@ public abstract class Element
     internal virtual Accessibility.IAccessibleTextSource? AccessibleTextSource => null;
 
     /// <summary>
+    /// What describes the content of this element with data (<see cref="Accessibility.IAccessibleContentSource"/>):
+    /// the element itself when it is one (a web view), or the links in its text
+    /// (<see cref="LinkNodes"/>). Null for none, and then its element children are walked.
+    /// </summary>
+    internal virtual Accessibility.IAccessibleContentSource? ContentSource => this as Accessibility.IAccessibleContentSource;
+
+    /// <summary>
     /// Has a screen reader speak <paramref name="text"/>, without moving its focus: a status, a
     /// toast, a program's new output. Spoken only while one listens (nothing is queued for a
     /// reader that starts later), on Windows as a UI Automation notification and on Linux as an
@@ -705,7 +995,7 @@ public abstract class Element
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         if (OverlayHost is Accessibility.IAccessibilityAnnouncer announcer) announcer.Announce(this, text, politeness);
-        else (_pendingAnnouncements ??= []).Add((text, politeness));
+        else (MakeExtras().Announcements ??= []).Add((text, politeness));
     }
 
     // ──── Drag & Drop ────
@@ -726,20 +1016,38 @@ public abstract class Element
         internal set
         {
             _overlayHost = value;
+            if (_extras is not { } extras || value is null) return;
+            extras.Shown = true;
             // Said before the element was in a window: say it now that it is.
-            if (_pendingAnnouncements is { } pending && value is Accessibility.IAccessibilityAnnouncer announcer)
+            if (extras.Announcements is { } pending && value is Accessibility.IAccessibilityAnnouncer announcer)
             {
-                _pendingAnnouncements = null;
+                extras.Announcements = null;
                 foreach (var (text, politeness) in pending) announcer.Announce(this, text, politeness);
             }
         }
     }
 
     private IOverlayHost? _overlayHost;
-    private List<(string Text, Accessibility.AnnouncementPoliteness Politeness)>? _pendingAnnouncements;
 
     // ──── Tooltip ────
-    public string? TooltipText { get; set; }
+    /// <summary>
+    /// Text shown beside the element after the pointer has rested on it, or the keyboard's focus has
+    /// come to it (or into it), for <see cref="Styling.TooltipTheme.ShowDelay"/>. It stays while either is
+    /// there, or while the pointer is on the tooltip itself, and Escape closes it. A screen reader
+    /// says it after the name, as <see cref="AccessibleDescription"/> when the element has none, and
+    /// as the name of an element that has no name.
+    /// </summary>
+    public string? TooltipText
+    {
+        get => _tooltipText;
+        set
+        {
+            if (_tooltipText == value) return;
+            _tooltipText = value;
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
+        }
+    }
+    private string? _tooltipText;
 
     // ──── Context Menu ────
     /// <summary>
@@ -797,7 +1105,18 @@ public abstract class Element
     internal virtual Element? KeyboardContextMenuRow() => null;
 
     // ──── Focus ────
-    public bool IsFocusable { get; set; }
+    /// <summary>Whether the element can take the keyboard focus. False while it is disabled
+    /// (<see cref="IsEffectivelyEnabled"/>), whatever was set.</summary>
+    public bool IsFocusable
+    {
+        get => _focusable && IsEffectivelyEnabled;
+        set => _focusable = value;
+    }
+    private bool _focusable;
+
+    /// <summary>Takes over what was set on <paramref name="source"/>: its <see cref="IsFocusable"/> is false
+    /// while it is disabled, and would stay so here once this is enabled.</summary>
+    private protected void TakeFocusable(Element source) => _focusable = source._focusable;
 
     /// <summary>
     /// Controls Tab traversal order, following HTML <c>tabindex</c> semantics:
@@ -806,7 +1125,9 @@ public abstract class Element
     ///     <item><c>== 0</c> (default): visited after all positives, in document order.</item>
     ///     <item><c>&lt; 0</c>: focusable programmatically via <see cref="Focus"/> but skipped by Tab.</item>
     ///   </list>
-    /// Has no effect unless <see cref="IsFocusable"/> is true.
+    /// Has no effect unless <see cref="IsFocusable"/> is true, but on a scroll view: one with nothing to
+    /// focus in it is a Tab stop, and a negative value keeps it out (docs/FOCUS.md, "Scrolling with the
+    /// keys").
     /// </summary>
     public int TabIndex { get; set; }
 
@@ -863,12 +1184,16 @@ public abstract class Element
     internal FocusManager? FocusManager { get; set; }
 
     /// <summary>
-    /// Programmatically focuses this element. The element must be focusable
-    /// and attached to a tree that has a <see cref="Events.FocusManager"/>.
+    /// Programmatically focuses this element. The element must be focusable, or a scroll view that Tab
+    /// stops at, and attached to a tree that has a <see cref="Events.FocusManager"/>.
+    /// <para>It scrolls nothing into view on a desktop window, as a browser's
+    /// <c>focus({ preventScroll: true })</c>: Tab does, a press and this do not. On a D-pad window
+    /// (<c>Window.ArrowKeysMoveFocus</c>), or to a field while a soft keyboard is up, the window
+    /// scrolls it in. docs/FOCUS.md, "Scrolled into view".</para>
     /// </summary>
     public void Focus()
     {
-        if (!IsFocusable) return;
+        if (!TakesFocus) return;
 
         // FocusManager may not have been propagated yet (e.g. element was
         // just added to the tree and style resolution hasn't run). Walk up
@@ -884,6 +1209,9 @@ public abstract class Element
 
         fm?.SetFocus(this);
     }
+
+    /// <summary>Whether <see cref="Focus"/> moves the focus here.</summary>
+    private protected virtual bool TakesFocus => IsFocusable;
 
     /// <summary>A control's own focus on a press: the mouse's at once. A finger's press may be a scroll
     /// starting, which must leave the focus where it is, and a phone's keyboard with it: the window
@@ -951,6 +1279,15 @@ public abstract class Element
     private string? _accessibleName;
 
     /// <summary>
+    /// The name a control gives itself when the app gave it none: what is chosen in it (a dropdown's
+    /// choice, a picker's date), or what it is (a spinner's "Loading"). Asked whenever a name is, so it
+    /// is in the language of the moment; the control tells a change of what it is made from as its own.
+    /// Null for most. Written into <see cref="AccessibleName"/> it would replace a name the app gives
+    /// ("Start date" read as "2026-09-15") and stay in the language it was made in.
+    /// </summary>
+    internal virtual string? DefaultAccessibleName => null;
+
+    /// <summary>
     /// Expanded state for an expandable node (e.g. a tree item), exposed as the
     /// UIA ExpandCollapse pattern: <c>null</c> = not expandable, <c>true</c> =
     /// expanded, <c>false</c> = collapsed. Expand/Collapse from assistive tech
@@ -1008,15 +1345,173 @@ public abstract class Element
     /// A change is told.</summary>
     public string? AccessibleDescription
     {
-        get => _accessibleDescription;
+        get => _semantics?.Description;
         set
         {
-            if (_accessibleDescription == value) return;
-            _accessibleDescription = value;
+            if (AccessibleDescription == value) return;
+            _semantics = (_semantics ?? new()) with { Description = value };
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
         }
     }
-    private string? _accessibleDescription;
+
+    /// <summary>
+    /// The heading's level, 1 for the page's title to 9; 0 (the default) for an element that is no
+    /// heading. It makes the element a heading (<see cref="AccessibilityRole.Heading"/>) unless
+    /// <see cref="Role"/> says it is something else. Told as UIA's HeadingLevel, as AT-SPI's
+    /// <c>level</c> attribute, and on Android, which has no levels, as a heading. A change is told.
+    /// </summary>
+    /// <remarks>An element given the role <see cref="AccessibilityRole.Heading"/> and no level is told
+    /// as level 2, as a browser tells such a heading (ARIA's default).</remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Less than 0 or more than 9, the most UI Automation
+    /// has.</exception>
+    public int HeadingLevel
+    {
+        get => _semantics?.HeadingLevel ?? 0;
+        set
+        {
+            if (HeadingLevel == value) return;
+            ArgumentOutOfRangeException.ThrowIfNegative(value);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, 9);
+            _semantics = (_semantics ?? new()) with { HeadingLevel = (byte)value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.HeadingLevel);
+        }
+    }
+
+    /// <summary>
+    /// The language of the element's words and of everything inside it, as a language tag ("fr", "pt-BR",
+    /// "zh-Hant"), where it is not the app's (<see cref="Localization.Strings.Language"/>): a quotation, a
+    /// message, a field for a translation. Null, the default, takes the one above. A screen reader can then
+    /// speak it with a voice for it: UIA's Culture, AT-SPI's Locale and <c>language</c>, a locale on
+    /// Android's text. It changes nothing drawn. A change is told.
+    /// </summary>
+    /// <exception cref="ArgumentException">Not a language tag: "fr_FR", for "fr-FR".</exception>
+    public string? Language
+    {
+        get => _semantics?.Language;
+        set
+        {
+            value = Localization.Strings.LanguageTag(value);
+            if (Language == value) return;
+            if (value is not null) s_languages = true;
+            _semantics = (_semantics ?? new()) with { Language = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Language);
+        }
+    }
+
+    // Whether any element was ever given a language. Most apps give none, and every node made and every
+    // one compared asks what language it is in: they then look no further than here.
+    private static bool s_languages;
+
+    /// <summary>The <see cref="Language"/> of the element or of the nearest one above it that has one; null
+    /// for none.</summary>
+    internal string? LanguageInForce
+    {
+        get
+        {
+            if (!s_languages) return null;
+            for (Element? e = this; e is not null; e = e._parent)
+                if (e._semantics?.Language is { } language) return language;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether the field has to be filled in, as a screen reader says it: UIA's IsRequiredForForm, AT-SPI's
+    /// <c>required</c> state, and in the state TalkBack says. It checks nothing and draws nothing, so show
+    /// it as well. A change is told.
+    /// </summary>
+    public bool AccessibleRequired
+    {
+        get => _semantics is { Required: true };
+        set
+        {
+            if (AccessibleRequired == value) return;
+            _semantics = (_semantics ?? new()) with { Required = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsRequired);
+        }
+    }
+
+    /// <summary>
+    /// What is wrong with what the field holds, in words for its user ("Enter five digits."); null (or
+    /// empty) when nothing is. A screen reader says that the field is invalid, and then this, before
+    /// the <see cref="AccessibleDescription"/>: UIA's IsDataValidForForm and HelpText, AT-SPI's
+    /// <c>invalid-entry</c> state and description, Android's error. It draws nothing, so show the message
+    /// as well. A change is told.
+    /// </summary>
+    public string? AccessibleError
+    {
+        get => _semantics?.Error;
+        set
+        {
+            if (value is "") value = null;
+            if (AccessibleError == value) return;
+            _semantics = (_semantics ?? new()) with { Error = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Error);
+        }
+    }
+
+    /// <summary>
+    /// The text that labels this element (<see cref="TextElement.LabelFor{T}"/>), while it is in a tree; null
+    /// for none. Found through the refs the element was built with, so an element without one, as most
+    /// are, is asked nothing and no element is larger for it. A text that is a label has none itself.
+    /// </summary>
+    internal TextElement? LabelElement => _refs is null || _semantics?.LabelFor is not null ? null : FindLabel();
+
+    private TextElement? FindLabel()
+    {
+        foreach (var r in _refs!)
+            // The ref may be another element's by now: a later build gave it to one.
+            if (r.Label is { IsMounted: true } label && ReferenceEquals(r.Target, this)) return label;
+        return null;
+    }
+
+    /// <summary>The ref to the field this element labels: <see cref="TextElement.LabelFor{T}"/>.</summary>
+    private protected IRef? LabelForRef
+    {
+        get => _semantics?.LabelFor;
+        set
+        {
+            var was = LabelForRef;
+            if (ReferenceEquals(was, value)) return;
+            _semantics = (_semantics ?? new()) with { LabelFor = value };
+            Relabel(was, value);
+        }
+    }
+
+    /// <summary>Points the ref of the field this text labels at it, the live one after a patch, and takes
+    /// it off the one it labelled. Tells it when they are two: of itself, not of the fields, since a ref
+    /// points at the build's own copy of a field until the patch gets to it.</summary>
+    private void Relabel(IRef? was, IRef? now)
+    {
+        if (now is not null) now.Label = (TextElement)this;
+        if (ReferenceEquals(was, now)) return;
+        if (was is not null && ReferenceEquals(was.Label, this)) was.Label = null;
+        NotifyAccessibilityPropertyChanged(AccessibilityProperties.Label);
+    }
+
+    /// <summary>The columns of the rows this list is of, which make it a table to assistive technology;
+    /// null for any other element.</summary>
+    internal AccessibleColumns? AccessibleColumns
+    {
+        get => _semantics?.Columns;
+        set
+        {
+            if (ReferenceEquals(AccessibleColumns, value)) return;
+            // The columns' own object, when there is nothing else to say: a table is built again with it.
+            _semantics = _semantics is null ? value!.Semantics : _semantics with { Columns = value };
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Columns);
+        }
+    }
+
+    /// <summary>Makes a new element the cell of a row's <paramref name="column"/>th column
+    /// (<see cref="AccessibleSemantics.Column"/>), which it is to assistive technology in a table's
+    /// row.</summary>
+    private protected void SetAccessibleColumn(int column) => _semantics = AccessibleColumns.CellAt(column);
+
+    /// <summary>The rarely set part of what the element tells assistive technology; null while none of
+    /// it is set.</summary>
+    internal AccessibleSemantics? Semantics => _semantics;
+    private AccessibleSemantics? _semantics;
 
     /// <summary>
     /// Set by <c>Window</c> on the root when a platform accessibility bridge is
@@ -1043,6 +1538,31 @@ public abstract class Element
                 return;
             }
         }
+    }
+
+    /// <summary>Takes a rebuilt element's <see cref="AccessibleSemantics"/>, the same object, and tells
+    /// what differs, as the setters do.</summary>
+    private void PatchSemantics(AccessibleSemantics? now)
+    {
+        var was = _semantics;
+        if (ReferenceEquals(was, now)) return;
+        _semantics = now;
+        if (was?.Description != now?.Description)
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Description);
+        if ((was?.HeadingLevel ?? 0) != (now?.HeadingLevel ?? 0))
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.HeadingLevel);
+        if (was?.Language != now?.Language)
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Language);
+        if ((was?.Required ?? false) != (now?.Required ?? false))
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsRequired);
+        if (was?.Error != now?.Error)
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Error);
+        if ((was?.ReadOnly ?? false) != (now?.ReadOnly ?? false))
+            OnReadOnlyChanged();
+        if (was?.LabelFor is not null || now?.LabelFor is not null)
+            Relabel(was?.LabelFor, now?.LabelFor);
+        if (!ReferenceEquals(was?.Columns, now?.Columns) || (was?.Column ?? 0) != (now?.Column ?? 0))
+            NotifyAccessibilityPropertyChanged(AccessibilityProperties.Columns);
     }
 
     // ──── Refs ────
@@ -1074,6 +1594,27 @@ public abstract class Element
         r.SetTarget(this);
         return this;
     }
+
+    /// <summary>Makes <paramref name="link"/> the element's tie to the <see cref="FieldElement"/> it is in, in
+    /// place of one it had: an app may keep a control and build the field round it anew.</summary>
+    internal void SetFieldLink(FieldLink link)
+    {
+        _refs ??= [];
+        int at = _refs.FindIndex(r => r is FieldLink);
+        if (at < 0) _refs.Add(link);
+        else _refs[at] = link;
+        link.SetTarget(this);
+    }
+
+    private void LeaveField()
+    {
+        foreach (var r in _refs!)
+            if (r is FieldLink link) link.Left = true;
+    }
+
+    /// <summary>The element this one is the label of (<see cref="TextElement.LabelFor{T}"/>), while it is in the
+    /// window: where a press on the label puts the focus.</summary>
+    internal Element? Labelled => _semantics?.LabelFor?.Target is Element { IsMounted: true } labelled ? labelled : null;
 
     // ──── Events ────
     /// <summary>
@@ -1223,6 +1764,16 @@ public abstract class Element
     internal bool HasEventHandler<TEvent>() where TEvent : ElementEvent => Listens(_handlers, typeof(TEvent));
 
     internal bool HasAnyEventHandlers => _handlers is not null;
+
+    /// <summary><see cref="HasEventHandler{TEvent}"/>, but for the framework's own (<see cref="OnOwn{TEvent}"/>):
+    /// whether the app does something with the event here.</summary>
+    internal bool HasAppHandler<TEvent>() where TEvent : ElementEvent
+    {
+        if (_handlers is { } items)
+            for (int i = 0; i < items.Length && items[i].Kind is { } kind; i++)
+                if (!items[i].Owned && kind.Type == typeof(TEvent)) return true;
+        return false;
+    }
 
     /// <summary>Whether <paramref name="items"/> holds a handler for <paramref name="eventType"/>.</summary>
     private static bool Listens(EventHandlerEntry[]? items, Type eventType)
@@ -1506,6 +2057,8 @@ public abstract class Element
     /// </summary>
     private void NoteChildJoined(Element child)
     {
+        if (child._extendsHitArea || child.HasExtendedHitAreaBelow) NoteExtendedHitAreaBelow();
+        if (child._extras is not null || _extras is not null || child.PassesMotion) JoinedWithMotion(child);
         // A child marked for style — one moved here from another parent (MovedUnder), or one
         // marked before it joined — is resolved only if the pass can reach it.
         if ((child.DirtyFlags & DirtyFlags.Style) != 0 && (DirtyFlags & DirtyFlags.Style) == 0)
@@ -1589,12 +2142,12 @@ public abstract class Element
     /// host stops rebuilding before the elements it built hear about it. The walk covers
     /// the whole subtree: the removal already cost a build of at least that size.
     /// </summary>
-    private void Unmount()
+    private protected void Unmount()
     {
         if (_mounted)
         {
             _mounted = false;
-            _pendingAnnouncements = null; // gone before a window took it: a rebuild's twin
+            if (_extras is { } extras) ForgetMotion(extras);
             if (LayoutWatch.On) LayoutWatch.Forget(this);   // back in a tree, it hears its box anew
             OnUnmounted();
             // Its synthetic accessibility nodes (list items, described content) go with it:
@@ -1665,12 +2218,14 @@ public abstract class Element
         if (_children?.Remove(child) == true)
         {
             _children.ZOrder = null;
+            var picture = child._extras is null && !child.PassesMotion ? null : LeavingPicture.Of(child, this);
             ClearFocusIfRemoved(child);
             child.Unmount();
             child.Parent = null;
             // The style pass copied the window onto every element it resolved; left in
             // place, it tells IsHosted this subtree is still on screen.
             child.OverlayHost = null;
+            if (picture is not null) KeepPicture(picture);
             MarkLayoutDirty();
             MarkChildrenDirty();
         }
@@ -1703,13 +2258,16 @@ public abstract class Element
             {
                 foreach (var old in current)
                 {
+                    LeavingPicture? picture = null;
                     if (!(marked ? old._staying : Array.IndexOf(children, old) >= 0))
                     {
+                        if (old._extras is not null || old.PassesMotion) picture = LeavingPicture.Of(old, this);
                         ClearFocusIfRemoved(old);
                         old.Unmount();
                         old.OverlayHost = null; // see RemoveChild
                     }
                     old.Parent = null;
+                    if (picture is not null) KeepPicture(picture);
                 }
             }
             finally
@@ -1774,6 +2332,8 @@ public abstract class Element
             from._children.ZOrder = null;
         }
         child.Parent = null;
+        if (index >= 0 && Building > 0 && child._mounted)
+            (_buildMoves ??= []).Add(new BuildMove(from, child, index, _buildSerial));
         if (index >= 0 && Building > 0 && from._mounted && child._mounted && !to._mounted)
         {
             (_pendingMoves ??= []).Add(new PendingMove(from, child, index));
@@ -1797,6 +2357,21 @@ public abstract class Element
     /// <summary>How many component builds are running on this thread (ComponentHost): only a
     /// move made inside one waits for the reconcile that follows it.</summary>
     [ThreadStatic] internal static int Building;
+
+    // The number of the last component build begun on this thread. A move made during a build, or
+    // during one nested in it, carries that build's number or a higher one.
+    [ThreadStatic] private static long _buildSerial;
+
+    /// <summary>How many component builds have begun on this thread. The performance suite reads it
+    /// before and after a step to count the step's.</summary>
+    internal static long BuildsBegun => _buildSerial;
+
+    /// <summary>A move made while a component builds, in the order they were made: what
+    /// <see cref="UndoMoves"/> takes back when the build throws. Unlike <see cref="PendingMove"/>
+    /// it counts a move into a container the build has already put in its tree, too.</summary>
+    private readonly record struct BuildMove(Element From, Element Child, int Index, long Build);
+
+    [ThreadStatic] private static List<BuildMove>? _buildMoves;
 
     /// <summary><paramref name="child"/> joins a live parent the ordinary way: a move of it
     /// still pending is over, and the parent it left is marked, as a move always marked it.</summary>
@@ -1891,13 +2466,74 @@ public abstract class Element
         list.AddRange(result);
         list.ZOrder = null;
 
+        CarryMarks(parent, carried);
+        return true;
+    }
+
+    /// <summary>Marks <paramref name="parent"/> and what is above it with the marks a child that
+    /// came back made in another tree.</summary>
+    private static void CarryMarks(Element parent, DirtyFlags carried)
+    {
         if ((carried & DirtyFlags.Layout) != 0) parent.MarkLayoutDirty();
         if ((carried & DirtyFlags.Children) != 0) parent.MarkChildrenDirty();
         if ((carried & DirtyFlags.Paint) != 0) parent.MarkPaintDirty();
         if ((carried & DirtyFlags.Style) != 0)
             for (var e = parent; e is not null && (e.DirtyFlags & DirtyFlags.Style) == 0; e = e.Parent)
                 e.DirtyFlags |= DirtyFlags.Style;
-        return true;
+    }
+
+    /// <summary>
+    /// Build number <paramref name="build"/> threw: every child it moved out of the live tree, and
+    /// every one a build nested in it moved, goes back to the parent and the place it had. A child
+    /// that landed in the live tree meanwhile (a part rebuilt in the middle of its parent's build)
+    /// stays there.
+    /// </summary>
+    private static void UndoMoves(List<BuildMove> moves, long build)
+    {
+        // The last moved first, as each removal shifted the places of the ones after it.
+        for (int i = moves.Count - 1; i >= 0 && moves[i].Build >= build; i--)
+        {
+            var (from, child, index, _) = moves[i];
+            moves.RemoveAt(i);
+            if (!child._mounted || !from._mounted || ReferenceEquals(Top(child), Top(from))) continue;
+            if (child.Parent?._children is { } lost)
+            {
+                lost.Remove(child);
+                lost.ZOrder = null;
+            }
+            child.Parent = from;
+            var children = from._children ??= new();
+            children.Insert(Math.Min(index, children.Count), child);
+            children.ZOrder = null;
+            CarryMarks(from, child.DirtyFlags);
+            _pendingMoves?.RemoveAll(m => ReferenceEquals(m.Child, child) && ReferenceEquals(m.From, from));
+        }
+        // No reconcile follows a build that threw, so what is left marks its old parent now.
+        if (Building == 0 && !Components.TreeDiffer.IsReconciling) FlushPendingMoves();
+
+        static Element Top(Element e)
+        {
+            while (e.Parent is { } up) e = up;
+            return e;
+        }
+    }
+
+    /// <summary>A component's <c>Build()</c> begins; the number is for <see cref="EndBuild"/>.</summary>
+    internal static long BeginBuild()
+    {
+        Building++;
+        return ++_buildSerial;
+    }
+
+    /// <summary>Build number <paramref name="build"/> is over: <paramref name="built"/>, or it
+    /// threw, and the children it had moved into the tree it was making go back where they were.</summary>
+    internal static void EndBuild(long build, bool built)
+    {
+        Building--;
+        if (_buildMoves is not { } moves) return;
+        if (!built) UndoMoves(moves, build);
+        // Kept while an outer build runs, which may yet throw and take this one's tree with it.
+        if (Building == 0) moves.Clear();
     }
 
     /// <summary>Marks the old parent of every move no reconcile put back, as a move always
@@ -1968,17 +2604,19 @@ public abstract class Element
         else layoutChanged |= _gridItem?.CopyFrom(GridItemStyle.Default) ?? false;
         if (source._inherited is not null) Inherited.CopyFrom(source._inherited);
         else _inherited?.CopyFrom(InheritedStyle.Default);
-        IsFocusable = source.IsFocusable;
+        IsEnabled = source.IsEnabled;
+        TakeFocusable(source);
         TabIndex = source.TabIndex;
         AcceptsTextInput = source.AcceptsTextInput;
         TextInputArea = source.TextInputArea;
         // Like focusability: an element built out of the pointer's reach once (a field shown off
         // until its checkbox is ticked) kept that for good, every later build asking for it back.
         IsHitTestVisible = source.IsHitTestVisible;
+        ExtendsHitArea = source.ExtendsHitArea;
         // With the two above: an element patched from a build that asks for the ring kept the
         // one it was made with. Aperture's first library button, patched from the rail's spacer
         // once the libraries loaded, took Tab with no ring (2026-11-21).
-        ShowsFocusVisual = source.ShowsFocusVisual;
+        _showsFocusVisual = source._showsFocusVisual;
         Draggable = source.Draggable;
         IsWindowDragRegion = source.IsWindowDragRegion;
         IsWindowMaximizeButton = source.IsWindowMaximizeButton;
@@ -1986,6 +2624,7 @@ public abstract class Element
         // The menu the build set, if any; the element's own stays this element's (see _contextMenuItems).
         _contextMenuItems = source._contextMenuItems;
         _opacity = source._opacity;
+        if (_extras is not null || source._extras is not null) (Enter, Exit) = (source.Enter, source.Exit);
         Transform = source.Transform;
         AccessibilityHidden = source.AccessibilityHidden;
         // Interaction config follows the latest build, like event handlers: overrides
@@ -2001,7 +2640,7 @@ public abstract class Element
             _interaction?.ClearConfig();
         Role = source.Role;
         AccessibleName = source.AccessibleName;
-        AccessibleDescription = source.AccessibleDescription;
+        PatchSemantics(source._semantics);
         AutomationId = source.AutomationId;
         AccessibleExpanded = source.AccessibleExpanded;
         AccessibleSelected = source.AccessibleSelected;
@@ -2020,6 +2659,10 @@ public abstract class Element
         {
             foreach (var r in source._refs)
                 r.SetTarget(this);
+            // The refs of the latest build are this element's: its label is found through them.
+            bool same = CollectionsMarshal.AsSpan(_refs).SequenceEqual(CollectionsMarshal.AsSpan(source._refs));
+            _refs = source._refs;
+            if (!same && LabelElement is not null) NotifyAccessibilityPropertyChanged(AccessibilityProperties.Label);
         }
 
         // A rebuilt component patches every element it keeps, and marking each one's layout dirty
@@ -2185,6 +2828,61 @@ public abstract class Element
     /// </summary>
     public bool IsHitTestVisible { get; set; } = true;
 
+    /// <summary>
+    /// Whether the element, where it is smaller than 24 × 24, takes the pointer up to that round its
+    /// centre: a press, hover, the cursor and its tooltip, but not the wheel or a drop. What is
+    /// drawn and laid out stays as it is. Something else that takes the pointer keeps its own box, and
+    /// so does what lies over the rest (a popup, a positioned element); a clip cuts the area
+    /// off; between two such elements the nearer one takes it. The small built-in controls set it
+    /// (a checkbox, a radio button, a switch, a slider, a tab's close button, a splitter);
+    /// set it on a small target of your own, for WCAG 2.5.8. docs/ELEMENTS.md, "Small targets".
+    /// </summary>
+    public bool ExtendsHitArea
+    {
+        get => _extendsHitArea;
+        set
+        {
+            _extendsHitArea = value;
+            if (value) Parent?.NoteExtendedHitAreaBelow();
+        }
+    }
+    private bool _extendsHitArea;
+
+    /// <summary>Whether an element under this one <see cref="ExtendsHitArea"/>, or has: the hit tester
+    /// looks for one only where this says so. Never taken back, which costs a look and no more.</summary>
+    internal bool HasExtendedHitAreaBelow { get; private set; }
+
+    private void NoteExtendedHitAreaBelow()
+    {
+        for (var e = this; e is { HasExtendedHitAreaBelow: false }; e = e.Parent) e.HasExtendedHitAreaBelow = true;
+    }
+
+    /// <summary>Whether the pointer does something here, so a small neighbour's larger area gives way to
+    /// it (<see cref="HitTester.PointerTarget"/>): a handler for a pointer event, a menu, a tooltip or a
+    /// drag, and a label, whose click is its field's. The focus alone does not count: a page or a scroll
+    /// view may take it.</summary>
+    internal bool TakesPointer
+    {
+        get
+        {
+            if (Draggable || _tooltipText is not null || LabelForRef is not null) return true;
+            // The app's menu. An element's own is a text field's or a selectable label's, which have handlers.
+            if (_contextMenuItems is { } menu && !ReferenceEquals(menu, NoContextMenu)) return true;
+            if (_handlers is not { } items) return false;
+            for (int i = 0; i < items.Length && items[i].Kind is { } kind; i++)
+                if (kind.IsPointer) return true;
+            return false;
+        }
+    }
+
+    /// <summary>Whether the element fills its box with something to see, so a press anywhere in it is on
+    /// the element and not on what is behind the window (<see cref="HitTester.HasUiAt"/>). True unless a
+    /// type says otherwise: a new kind of element then takes the presses of what is behind it, which
+    /// shows at once, rather than letting them through, which does not. A box looks at its
+    /// background; a label is no wider than its letters to the eye, but its box is; what only holds
+    /// others says no.</summary>
+    internal virtual bool FillsBox => true;
+
     // ──── Measurement (overridden by leaf elements) ────
     /// <summary>The shape this element's content has of its own — a picture's width over its
     /// height — or 0 for none. The layout keeps it when the app gives one side and leaves the
@@ -2284,6 +2982,9 @@ internal readonly record struct EventHandlerEntry(
 internal abstract class EventKind(Type type)
 {
     public readonly Type Type = type;
+
+    /// <summary>A press, a click, a hover, a finger's gesture: not the wheel, a key or a drop.</summary>
+    public readonly bool IsPointer = type.IsSubclassOf(typeof(PointerEvent));
 
     /// <summary>Runs <paramref name="handler"/>, an <see cref="Action{T}"/> of this kind's type, with
     /// <paramref name="evt"/>, an event of exactly that type.</summary>

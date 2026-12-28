@@ -84,6 +84,25 @@ internal static class WidgetMapper
         return sizes;
     }
 
+    /// <summary>
+    /// The description of the drawn check box (before Android 12) whose action is <paramref name="name"/>
+    /// with <paramref name="argument"/>, which says whether it is ticked; null where the tree has none.
+    /// HultUI has the screen reader say it after a press on one: the update replaces the row the screen
+    /// reader had focused, which then says nothing.
+    /// </summary>
+    public static string? DrawnCheckDescription(MappedView view, string name, string? argument)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        foreach (var v in view.All())
+        {
+            if (v.Kind != WidgetViewKind.Check) continue;
+            bool pressed = v.Calls.Any(c => c is WidgetCall.Click { CheckedAfter: not null, Action: { OpensApp: false } action }
+                && action.Name == name && action.Argument == argument);
+            if (pressed && v.Calls.OfType<WidgetCall.Description>().FirstOrDefault() is { } description) return description.Value;
+        }
+        return null;
+    }
+
     private static float Area(WidgetSize s) => s.Width * s.Height;
 
     private enum Parent { Root, Column, Row, Stack }

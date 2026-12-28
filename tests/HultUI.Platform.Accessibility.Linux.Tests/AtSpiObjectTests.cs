@@ -154,7 +154,7 @@ public class AtSpiObjectTests
         foreach (var acc in tree.All)
         {
             Assert.Same(before[acc.Path], acc);
-            Assert.Same(acc.IsRoot ? next : Find(next, acc.ElementId), acc.Node);
+            Assert.Same(acc.IsRoot ? null : acc.IsWindow ? next : Find(next, acc.ElementId), acc.Node);
         }
         Assert.Equal("renamed", tree.Find(AtSpiAccessible.PathFor(labels[7].Id))!.Name);
     }
@@ -198,22 +198,22 @@ public class AtSpiObjectTests
         AccessibilityNode? applied = null;
         Apply(bridge, ref applied, Tree(root));
         var tree = (IAtSpiTree)bridge;
-        var rows = tree.Root!.ChildPaths;
+        var rows = tree.Find(AtSpiConstants.WindowPath)!.ChildPaths;
         var group = tree.Find(AtSpiAccessible.PathFor(labels[3].Id))!.ParentPath;
         var groupChildren = tree.Find(group)!.ChildPaths;
 
         labels[3].Content = "renamed";
         Apply(bridge, ref applied, Tree(root));
-        Assert.Same(rows, tree.Root!.ChildPaths);
+        Assert.Same(rows, tree.Find(AtSpiConstants.WindowPath)!.ChildPaths);
         Assert.Same(groupChildren, tree.Find(group)!.ChildPaths);
 
         // A row more (its number and its group): the root's list is made again, in order; the rest
         // are kept.
         root.AddChild(Row(20, labels));
         Apply(bridge, ref applied, Tree(root));
-        Assert.NotSame(rows, tree.Root!.ChildPaths);
-        Assert.Equal(rows.Count + 2, tree.Root!.ChildPaths.Count);
-        Assert.Equal(rows, tree.Root!.ChildPaths.Take(rows.Count));
+        Assert.NotSame(rows, tree.Find(AtSpiConstants.WindowPath)!.ChildPaths);
+        Assert.Equal(rows.Count + 2, tree.Find(AtSpiConstants.WindowPath)!.ChildPaths.Count);
+        Assert.Equal(rows, tree.Find(AtSpiConstants.WindowPath)!.ChildPaths.Take(rows.Count));
         Assert.Same(groupChildren, tree.Find(group)!.ChildPaths);
     }
 
@@ -255,7 +255,7 @@ public class AtSpiObjectTests
         AccessibilityNode? none = null;
         Apply(bridge, ref none, Tree(second));
 
-        Assert.Equal(1 + 3 * 3, tree.All.Count);
+        Assert.Equal(2 + 3 * 3, tree.All.Count);
         Assert.All(oldLabels, l => Assert.Null(tree.Find(AtSpiAccessible.PathFor(l.Id))));
         Assert.Null(held.Node);
     }
@@ -284,7 +284,7 @@ public class AtSpiObjectTests
         // The state the reader starts from is one it accepts.
         Apply(bridge, ref applied, forward);
         var tree = (IAtSpiTree)bridge;
-        string[] one = [.. tree.Root!.ChildPaths], other = [.. Enumerable.Reverse(one)];
+        string[] one = [.. tree.Find(AtSpiConstants.WindowPath)!.ChildPaths], other = [.. Enumerable.Reverse(one)];
         var toBackward = AccessibilityTreeDiffer.Diff(forward, backward);
         var toForward = AccessibilityTreeDiffer.Diff(backward, forward);
 
@@ -295,7 +295,7 @@ public class AtSpiObjectTests
             var copy = new string[200];
             while (!done.IsSet)
             {
-                var list = tree.Root!.ChildPaths;
+                var list = tree.Find(AtSpiConstants.WindowPath)!.ChildPaths;
                 if (list.Count != copy.Length) { torn++; continue; }
                 for (int i = 0; i < copy.Length; i++) copy[i] = list[i];
                 if (!copy.AsSpan().SequenceEqual(one) && !copy.AsSpan().SequenceEqual(other)) torn++;

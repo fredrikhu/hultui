@@ -111,7 +111,7 @@ public sealed class TableViewTests
     }
 
     [Fact]
-    public void TabReachesTheSortableHeaders_AndEnterSorts()
+    public void TabReachesTheHeaders_AndEnterSorts()
     {
         using var f = new Fixture();
         f.Session.Window.PressKey(KeyCode.Tab);
@@ -120,7 +120,9 @@ public sealed class TableViewTests
         f.Session.PumpFrames(2);
         Assert.Equal("name", f.Page.Table.SortColumn);
         f.Session.Window.PressKey(KeyCode.Tab);
-        Assert.True(f.Column("size").IsFocused);   // "kind" cannot sort, so it is no stop
+        Assert.True(f.Column("size").IsFocused);
+        f.Session.Window.PressKey(KeyCode.Tab);
+        Assert.True(f.Column("kind").IsFocused);   // it cannot sort; it can be resized, and has a menu
 
         f.Page.Table.HeadersTakeFocus = false;
         f.Page.Refresh();
@@ -187,11 +189,32 @@ public sealed class TableViewTests
         Assert.Contains("kind", f.Page.Table.State.Hidden);
     }
 
+    /// <summary>A press on a header said nothing where the table sorts its own rows; only an app's
+    /// answer to one was told.</summary>
+    [Fact]
+    public void ASortByAPress_IsAnnounced_AndOneByTheAppIsNot()
+    {
+        using var f = new Fixture();
+        var bridge = f.Session.Window.InstallAccessibilityBridge();
+        f.Session.PumpFrame();
+
+        f.Session.Window.Click(f.Column("size").Element);
+        f.Session.PumpFrames(2);
+        f.Session.Window.Click(f.Column("size").Element);
+        f.Session.PumpFrames(2);
+        Assert.Equal(["Sorted by Size, descending", "Sorted by Size, ascending"], bridge.Announcements.Select(a => a.Text));
+        Assert.Equal(f.Column("size").Element.Id, bridge.Announcements[^1].Source?.ElementId);
+
+        f.Page.Table.SetSort("name", SortDirection.Ascending);
+        f.Session.PumpFrames(2);
+        Assert.Equal(2, bridge.Announcements.Count);
+    }
+
     [Fact]
     public void EachRowIsNamedByItsColumns()
     {
         using var f = new Fixture();
-        var items = Walk(f.Session.Window.AccessibilityTree).Where(n => n.Role == AccessibilityRole.ListItem).ToList();
+        var items = Walk(f.Session.Window.AccessibilityTree).Where(n => n.Role == AccessibilityRole.Row).ToList();
         Assert.Contains(items, n => n.Name == "b.txt, Size 300 B, Kind File");
         Assert.Contains(items, n => n.Name == "src, Kind Folder");
     }

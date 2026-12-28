@@ -1129,6 +1129,7 @@ public partial class JunctionApp
         // told the caret's commit has it, at each key. It takes no key itself (no keyboard scroll), so
         // the keys are as they were, and draws no ring: the caret's tint is the cursor.
         list.IsFocusable = true;
+        list.ShowsFocusVisual = false;
         list.AccessibleName = "History";
         return list;
     }
@@ -1273,8 +1274,12 @@ public partial class JunctionApp
         // commit that mentions a ticket, so making you open it first to reach the ticket is
         // one step too many. Clicking a link opens the issue and leaves the row alone; the
         // link handler stops the click before the row's own selection sees it.
-        line1.AddChild(IssueLinked(Text.New(commit.Subject).FontSize(13f).TextColor(Nocturne.Text), commit.Subject)
-            .FlexGrow(1).FlexShrink(1).OverflowMode(TextOverflow.Ellipsis).MaxLines(1));
+        var subject = IssueLinked(Text.New(commit.Subject).FontSize(13f).TextColor(Nocturne.Text), commit.Subject)
+            .FlexGrow(1).FlexShrink(1).OverflowMode(TextOverflow.Ellipsis).MaxLines(1);
+        // For the pointer: the log is one Tab stop, not one a visible ticket. The keyboard has the same
+        // links in the commit's own view, which Enter opens.
+        subject.IsFocusable = false;
+        line1.AddChild(subject);
         body.AddChild(line1);
 
         // Line 2: sha · author · time · +adds −dels.

@@ -56,8 +56,13 @@ public partial class JunctionApp
         // Workspaces.
         scroll.AddChild(SectionLabel(Icons.Stack, "Workspaces", null,
             SectionPlus(Icons.Plus, "New workspace", OpenNewWorkspace)));
-        foreach (var ws in _settings.Workspaces)
-            scroll.AddChild(WorkspaceRow(ws));
+        if (_settings.Workspaces.Count > 0)
+        {
+            var workspaces = SidebarGroup(WorkspacesGroupName);
+            foreach (var ws in _settings.Workspaces)
+                workspaces.AddChild(WorkspaceRow(ws));
+            scroll.AddChild(workspaces);
+        }
 
         // Repositories. A repository's linked worktrees are nested under it rather than
         // listed beside it — see JunctionApp.SidebarWorktrees.
@@ -65,13 +70,20 @@ public partial class JunctionApp
             SectionPlus(Icons.Plus, "Add or clone repository", OpenRepoAddPopover)));
         // Draggable, so the list can be put in the order the digit shortcuts should
         // follow rather than the order the repositories happened to be added in.
-        for (int i = 0; i < groups.Count; i++)
+        if (groups.Count > 0)
         {
-            scroll.AddChild(DraggableRepoRow(groups[i].Path, i));
-            foreach (var wt in groups[i].Worktrees)
-                scroll.AddChild(WorktreeChildRow(wt, groups[i].Path));
-            if (groups[i].Worktrees.Count > 0)
-                scroll.AddChild(AddWorktreeRow(groups[i].Path));
+            var repos = SidebarGroup(RepositoriesGroupName(ActiveWorkspace?.Name));
+            for (int i = 0; i < groups.Count; i++)
+            {
+                repos.AddChild(DraggableRepoRow(groups[i].Path, i));
+                if (groups[i].Worktrees.Count == 0) continue;
+                var worktrees = SidebarGroup(WorktreesGroupName(System.IO.Path.GetFileName(groups[i].Path.TrimEnd('/', '\\'))));
+                foreach (var wt in groups[i].Worktrees)
+                    worktrees.AddChild(WorktreeChildRow(wt, groups[i].Path));
+                worktrees.AddChild(AddWorktreeRow(groups[i].Path));
+                repos.AddChild(worktrees);
+            }
+            scroll.AddChild(repos);
         }
         if (groups.Count > 0)
             scroll.AddChild(RepoDropTail(groups.Count));
@@ -85,6 +97,38 @@ public partial class JunctionApp
         EndSidebarRows();
         return aside;
     }
+
+    /// <summary>A group of the sidebar's rows, to a reader only: the workspaces, the active workspace's
+    /// repositories, a repository's worktrees. Each row is counted within its group: a reader hears
+    /// "Repositories in Main grouping" as the focus enters, and "2 of 3" among them, where every row
+    /// was one of a flat list of all of them ("1 of 155", plan 17 round 22). A column with no gap, no
+    /// box and no focus of its own, so it shows nothing and the keys walk through it.</summary>
+    private static Element SidebarGroup(string name)
+    {
+        var group = Flex.Column(gap: 0);
+        group.Role = AccessibilityRole.Group;
+        group.AccessibleName = name;
+        return group;
+    }
+
+    private const string WorkspacesGroupName = "Workspaces";
+
+    // Made once for each name: the sidebar is built on every chrome build.
+    private static string RepositoriesGroupName(string? workspace) =>
+        workspace is null ? "Repositories" : SidebarGroupName(RepositoriesGroupNames, workspace, "Repositories in ");
+
+    private static string WorktreesGroupName(string repository) =>
+        SidebarGroupName(WorktreesGroupNames, repository, "Worktrees of ");
+
+    private static string SidebarGroupName(Dictionary<string, string> names, string of, string prefix)
+    {
+        if (!names.TryGetValue(of, out var name))
+            names[of] = name = prefix + of;
+        return name;
+    }
+
+    private static readonly Dictionary<string, string> RepositoriesGroupNames = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, string> WorktreesGroupNames = new(StringComparer.Ordinal);
 
     private Element SectionLabel(string glyph, string text, string? count, Element? action = null)
     {

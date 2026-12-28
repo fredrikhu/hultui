@@ -73,7 +73,7 @@ public sealed class WebViewController : IDisposable
         {
             _view = new NoView();
             _state.Value = WebViewState.Failed;
-            _error.Value = availability.Reason ?? $"{engine.Name} is not available.";
+            _error.Value = availability.Reason ?? WebViewStrings.Current.EngineNotAvailable(engine.Name);
         }
 
         _view.Event += OnEngineEvent;

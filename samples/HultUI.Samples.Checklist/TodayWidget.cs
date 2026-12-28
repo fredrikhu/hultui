@@ -1,4 +1,5 @@
 using HultUI;
+using HultUI.Core.Platform;
 using HultUI.Core.Widgets;
 
 namespace ChecklistSample;
@@ -75,9 +76,14 @@ public sealed class TodayWidget : WidgetContent
     /// makes, through <see cref="ChecklistActions"/>. HultUI updates the widget afterwards.</summary>
     public override Task OnAction(WidgetPress press)
     {
-        new ChecklistActions(ChecklistStore.Default, Notifications.Default).Handle(press, "the widget, app closed");
+        Handle(press, Notifications.Default);
         return Task.CompletedTask;
     }
+
+    /// <summary>What <see cref="OnAction"/> does, with a notifier and a clock: for tests. It leaves the
+    /// widget alone, since HultUI updates it once <see cref="OnAction"/> ends.</summary>
+    public static void Handle(WidgetPress press, INotifier notifier, Func<DateTimeOffset>? now = null) =>
+        new ChecklistActions(ChecklistStore.Default, notifier, now, updateWidget: false).Handle(press, "the widget, app closed");
 
     /// <summary>Timed items by time, then the rest in list order.</summary>
     private static IEnumerable<ChecklistItem> ByTime(IEnumerable<ChecklistItem> items) =>

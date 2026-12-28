@@ -20,6 +20,11 @@ on:
   push:
     tags: ['mpv-natives-v*']
   workflow_dispatch:
+    inputs:
+      release_without_green_main:
+        description: On a tag, release even though main's full test run is not green on this commit
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,7 +43,17 @@ env:
 # The write token is given to the steps that publish, not to the job: the build
 # steps compile a dozen upstream projects, and none of them needs it.
 jobs:
+  # On a tag: main's full test run must be green on this commit (release-gate.yml).
+  green-main:
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/release-gate.yml
+    with:
+      override: ${{ inputs.release_without_green_main == true }}
+
   windows:
+    needs: green-main
     runs-on: windows-2025
     timeout-minutes: 150
     permissions:
@@ -89,6 +104,7 @@ jobs:
           bash ../../scripts/release-transport.sh upload "$RELEASE_TAG" out/win-x64/LICENCE-REPORT.txt LICENCE-REPORT-win-x64.txt
 
   linux:
+    needs: green-main
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -128,6 +144,7 @@ jobs:
   # (native/mpv/README.md, Android). No backend tests: the library runs only on Android; the build
   # itself checks what it needs, what it exports and its licence.
   android:
+    needs: green-main
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:

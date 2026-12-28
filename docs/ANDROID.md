@@ -41,11 +41,24 @@ public sealed class MainActivity : HultUIActivity
   as on the desktop.
 - **`ConfigurationChanges`, `LaunchMode` and `DefaultTheme` are required.** SDL quits the
   process when Android creates the activity a second time. `ConfigurationChanges`: SDL handles
-  rotation and the rest itself, so Android does not re-create the activity for them.
+  rotation and the rest itself, so Android does not re-create the activity for them. The build
+  completes the list in the manifest (below).
   `LaunchMode` (single task): without it, a launch by another intent than the one that started
   the task stacks a second activity, and the app restarts instead of resuming. Examples are
   the TV's launcher after adb's `am start -n`, a voice launch, and a store's Open button. Seen
   on the Shield.
+- **The build completes `ConfigurationChanges`.** .NET for Android's manifest generator does not know
+  the names of three changes and leaves them out without a warning: `assetsPaths` (the system's
+  colours: a new wallpaper, theme colour or contrast level), `fontWeightAdjustment` (Settings'
+  bold text) and `grammaticalGender` (an app that asks Android for one). Each closed an open app.
+  `HultUI.Platform.Android.targets`, which the package brings along, adds them to every activity
+  that has the rest of the list, through .NET for Android's `AfterGenerateAndroidManifest`.
+  - **On Android 10 and 11** a new accent colour or icon shape still closes the app: there Android
+    makes every activity anew for one, whatever the manifest says (`relaunchAllActivities` in its
+    `ActivityThread`).
+  - **Warning `HULTUI101`** says that no activity has the list: set `ConfigurationChanges` as above.
+  - **An app built against HultUI's source** imports the file, as `Aperture.Android` does: a project
+    reference does not bring it along.
 - **Extras on `am start` reach only a fresh start.** A running app comes back as it was, so
   debug switches passed with `-e` need `am start -S` (stop it first).
 - **Name clashes.** A `net*-android` project's implicit usings bring `Android.App` and
@@ -229,14 +242,17 @@ HultUI's own messages go to logcat under `DOTNET` (what a desktop app writes to 
 
 CI's `android` job (`ci.yml`) builds the spike and Aperture this way, as Debug, and runs
 `scripts/android-smoke.ps1` on an API 35 emulator. The script checks first frames on GL ES, a
-tap, the Fluent sample, a video and Aperture's made-up library, and that a launch by another
-intent resumes the app. It runs the same way at the desk against an emulator or a device:
+tap, the Fluent sample, a video and Aperture's made-up library, that a launch by another
+intent resumes the app, and that a new theme colour and contrast level leave it running. It runs the same way at the desk against an emulator or a device:
 `pwsh scripts/android-smoke.ps1 -Clip <an H.264 file> [-Serial <device>]`. GitHub's hosted
 emulator now and then shows a system "Pixel Launcher isn't responding" dialog over the app, which
 takes the app's taps and its place on the screen. This script and the release one (below) tap the
 dialog's Wait before the checks that read or tap the screen, and print a line when they do.
 
 ## Releases
+
+The tagged commit needs a green full test run on `main` (`docs/CI.md`, Releases, which also says how
+to override that).
 
 Aperture ships as a signed APK on GitHub releases. Pushing an `aperture-android-vX.Y.Z` tag runs
 `aperture-android.yml`, in two jobs:
@@ -346,7 +362,15 @@ What differs from the desktop:
 - **Backgrounding** pauses a playing video (see the lifecycle above).
 
 `VideoPlayer` lays its bar out in two rows below 560 DIP wide, a phone held upright: the time and
-the scrubber over the buttons, and no volume slider, since the phone has volume buttons.
+the scrubber over the buttons, and no volume slider, since the phone has volume buttons. Below 350, a
+phone at a large font size, it is three: the speed, the tracks and the full screen have the last one.
+`VideoPlayer.ControlsHeight` says how high it is, for what an app lays over the picture.
+
+On its side at a font size of 2.0 a phone leaves the film 206 units of height or less, and the bar takes 92.
+With less than 230 over the bar, the strip that moves the sound or the subtitles in time is three rows and not
+five, and two with less than 86. The status and navigation bars take some of the height as well, so go by the
+player's own height and not by the window's. An app's own title over the picture may still have no room beside it: `VideoPlayer.IsTimingOpen` says when to
+put it away. Aperture does so where the window cannot hold both, and its "up next" card is two lines high there.
 
 ## Not yet
 

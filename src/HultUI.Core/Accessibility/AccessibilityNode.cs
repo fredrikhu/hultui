@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
 
@@ -11,11 +12,13 @@ public sealed class AccessibilityNode
     public string? Description => _extras?.Description;
 
     /// <summary>The node's box on screen, in layout units: every scroll container above it
-    /// subtracted (<see cref="ScrollOffset"/>).</summary>
+    /// subtracted (<see cref="ScrollOffset"/>), and cut to what the boxes above it in the same scroll
+    /// view's content that hide their overflow leave of it: what is drawn of it. Of no size when they
+    /// hide all of it (it is <see cref="IsOffscreen"/> then).</summary>
     /// <remarks>Worked out from the node's place in its scroll views' content
     /// (<see cref="UnscrolledRect"/>) less the offsets of the scroll views above it, read up its
     /// <see cref="Parent"/>s: a scroll changes one node's offset, and every box under it reads
-    /// the move from there.</remarks>
+    /// the move from there. A scroll view's viewport does not cut the boxes under it, which scroll.</remarks>
     public Rect BoundingRect
     {
         get
@@ -27,8 +30,8 @@ public sealed class AccessibilityNode
     }
 
     /// <summary>
-    /// The node's box where it sits in the content of the scroll views above it, in layout units:
-    /// <see cref="BoundingRect"/> with their offsets added back. What the builder makes and the
+    /// The node's box where it sits in the content of the scroll views above it, in layout units,
+    /// cut as <see cref="BoundingRect"/> is: that with their offsets added back. What the builder makes and the
     /// differ compares: a scroll moves a node on screen and leaves this as it was. UI thread, the
     /// one that moves it (<see cref="MoveTo"/>).
     /// </summary>
@@ -157,6 +160,30 @@ public sealed class AccessibilityNode
     /// </summary>
     public int CurrentItem => _extras?.Scroll?.CurrentItem ?? -1;
 
+    /// <summary>
+    /// The boxes of a node that is not one rectangle, in layout units from the corner of its own
+    /// (<see cref="AccessibleContentNode.Parts"/>): a link that wraps. Null for any other, and for one whose
+    /// box is cut by what hides overflow above it. Set as the node is made.
+    /// </summary>
+    internal Rect[]? Parts => _extras?.Scroll?.Parts;
+
+    internal void SetParts(Rect[]? parts)
+    {
+        if (parts is not null) Scroll.Parts = parts;
+    }
+
+    /// <summary>Whether <paramref name="point"/>, in layout units, is on the node: in its box, and in one of
+    /// its <see cref="Parts"/> when it has them. Any thread.</summary>
+    internal bool Covers(Point point)
+    {
+        if (!BoundingRect.Contains(point)) return false;
+        if (Parts is not { } parts) return true;
+        var inside = new Point(point.X - BoundingRect.X, point.Y - BoundingRect.Y);
+        foreach (var part in parts)
+            if (part.Contains(inside)) return true;
+        return false;
+    }
+
     /// <summary>Whether the node is a container that has a <see cref="CurrentItem"/>, -1 or not.</summary>
     internal bool TracksCurrentItem => (_flags & CurrentItemsBit) != 0;
 
@@ -225,6 +252,48 @@ public sealed class AccessibilityNode
     }
 
     /// <summary>
+    /// For a list of composite rows (<see cref="TracksCurrentRow"/>): which item each of its children is
+    /// the row of, and its place in its set, as the build or the layout refresh that made its children
+    /// found them; null for anything else. A reader's place in the set of a row is its item's among all
+    /// the list's, or among its section's in a list of sections (<see cref="IAccessibleItemSections"/>),
+    /// not its place among the rows on screen (<see cref="TryRowPlace"/>).
+    /// </summary>
+    internal AccessibleRowPlaces? RowPlaces => _extras?.Scroll?.RowPlaces;
+
+    /// <summary>Whether the node <paramref name="row"/> is the row of one of this list of composite rows'
+    /// items, and if so its place in its set, 1-based, and how many the set has: (0, 0) for a section's
+    /// header, which is in no set. False for a node that is no row's (a part of a row with no node of its
+    /// own), or a list with none. A scan of the rows on screen. Any thread.</summary>
+    internal bool TryRowPlace(ElementId row, out (int At, int Of) place)
+    {
+        place = default;
+        if (_extras?.Scroll is not { } scroll || Volatile.Read(ref scroll.RowPlaces) is not { } places) return false;
+        foreach (var r in places.Rows)
+        {
+            if (r.Row != row) continue;
+            if (r.At < 0) return false;
+            place = (r.At, r.Of);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Gives a list of composite rows its rows' places, while the tree is built.</summary>
+    internal void SetRowPlaces(AccessibleRowPlaces? places)
+    {
+        if (places is null && _extras?.Scroll is null) return;
+        Scroll.RowPlaces = places;
+    }
+
+    /// <summary>Gives a list of composite rows in a tree that is out its rows' places now (UI thread):
+    /// one reference write, as <see cref="ReplaceCurrentRow"/> writes its current row.</summary>
+    internal void ReplaceRowPlaces(AccessibleRowPlaces? places)
+    {
+        if (_extras?.Scroll is not { } scroll) return;
+        Volatile.Write(ref scroll.RowPlaces, places);
+    }
+
+    /// <summary>
     /// For a list whose items are served on demand (<see cref="IsVirtualItemContainer"/>): how many
     /// items it has and which of them are selected, as this tree was built or as last told, read
     /// whole on any thread. Its items have no nodes, so what a reader is told of them (how many
@@ -270,10 +339,73 @@ public sealed class AccessibilityNode
     /// </summary>
     internal bool TryGetServedItemBox(int index, out Rect box, out bool offscreen)
     {
+        // Once: the UI thread may put new fields in place meanwhile.
+        if (_extras?.Scroll is { } s) return TryGetItemBox(s, index, s.ItemCount, out box, out offscreen);
         box = default;
         offscreen = true;
-        // Once: the UI thread may put new fields in place meanwhile.
-        if (_extras?.Scroll is not { IsScrollView: true, Items: { } source } s || (uint)index >= (uint)s.ItemCount)
+        return false;
+    }
+
+    /// <summary>How many rows a table has: its item nodes, or the items it serves on demand.</summary>
+    internal int RowCount => IsVirtualItemContainer ? Served.Count : _children.Length;
+
+    /// <summary>The node of a row of this table; null for one the table serves on demand, or does not have. Its
+    /// children are read once: the UI thread may take rows away while a reader asks.</summary>
+    internal AccessibilityNode? RowAt(int row)
+    {
+        if (IsVirtualItemContainer) return null;
+        var rows = _children;
+        return (uint)row < (uint)rows.Length ? rows[row] : null;
+    }
+
+    /// <summary>The node of the cell of <paramref name="column"/> under this row's, which only the row that
+    /// holds the focus has; null for none.</summary>
+    internal AccessibilityNode? CellNodeAt(int column)
+    {
+        foreach (var child in _children)
+        {
+            if (child.Column == column) return child;
+            if (child.CellNodeAt(column) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Where a cell of this table is, when a reader asks: its box on screen in layout units, in its row as
+    /// <see cref="TryGetServedItemBox"/> places one, whether the row has a node or not, and whether it is out
+    /// of view: with its row, scrolled out sideways or under the frozen columns. On any thread. False for a
+    /// cell the table does not have.
+    /// </summary>
+    internal bool TryGetCellBox(int row, int column, out Rect box, out bool offscreen)
+    {
+        box = default;
+        offscreen = true;
+        if (Columns is not { } columns || (uint)column >= (uint)columns.Count
+            || _extras?.Scroll is not { } s || !TryGetItemBox(s, row, RowCount, out var line, out offscreen))
+            return false;
+        (box, bool across) = columns.Place(column, line, OnScreen(s.Viewport), s.Offset.X);
+        offscreen |= across;
+        return true;
+    }
+
+    /// <summary>The column of this table's cell at <paramref name="x"/> on screen, in <paramref name="row"/>;
+    /// -1 for none.</summary>
+    internal int ColumnAt(int row, float x) =>
+        Columns is { } columns && _extras?.Scroll is { } s && TryGetItemBox(s, row, RowCount, out var line, out _)
+            ? columns.ColumnAt(x, line, OnScreen(s.Viewport), s.Offset.X) : -1;
+
+    /// <summary>A box in the content of the scroll views above, on screen.</summary>
+    private Rect OnScreen(Rect inContent)
+    {
+        var above = ScrollAbove();
+        return inContent.Translate(-above.X, -above.Y);
+    }
+
+    private bool TryGetItemBox(ScrollFields s, int index, int count, out Rect box, out bool offscreen)
+    {
+        box = default;
+        offscreen = true;
+        if (s is not { IsScrollView: true, Items: { } source } || (uint)index >= (uint)count)
             return false;
         float top, height, covered;
         Rect? placed;
@@ -364,7 +496,12 @@ public sealed class AccessibilityNode
     /// (<see cref="Text"/> makes one).</summary>
     internal AccessibleText? BuiltText => _extras?.Text;
 
-    public bool IsFocusable => (_flags & FocusableBit) != 0;
+    /// <summary>Whether it can take the keyboard focus, or has it: a scroll view that Tab stops at to scroll
+    /// it is no other time a thing to focus (<see cref="ScrollViewElement"/>).</summary>
+    public bool IsFocusable => (_flags & (FocusableBit | FocusedBit)) != 0;
+
+    /// <summary>Whether its element was focusable when the node was made.</summary>
+    internal bool WasMadeFocusable => (_flags & FocusableBit) != 0;
 
     /// <summary>
     /// Whether the node's element has the keyboard focus. One of the two properties that change
@@ -414,6 +551,107 @@ public sealed class AccessibilityNode
 
     /// <summary>Stable automation identifier (UIA AutomationId), for test selectors.</summary>
     public string? AutomationId => _extras?.AutomationId;
+
+    /// <summary>
+    /// The heading's level, 1 to 9 (<see cref="Element.HeadingLevel"/>); 2 for a heading with none given,
+    /// as a browser tells one (ARIA's default for <c>role="heading"</c>); 0 for a node that is no heading.
+    /// </summary>
+    public int HeadingLevel =>
+        _extras?.Semantics is { HeadingLevel: > 0 } semantics ? semantics.HeadingLevel
+        : Role == AccessibilityRole.Heading ? DefaultHeadingLevel : 0;
+
+    private const int DefaultHeadingLevel = 2;
+
+    /// <summary>
+    /// The language of the node's words, as the element or the nearest one above it was given
+    /// (<see cref="Element.Language"/>); null when none was. A bridge then tells the app's
+    /// (<see cref="Localization.Strings.Language"/>), but not of what a field holds: the user wrote that.
+    /// </summary>
+    public string? Language
+    {
+        get
+        {
+            // The items of a list and an element's described content have none of their own: their owner's.
+            for (var node = this; node is not null; node = node.Parent)
+                if (node._extras?.Semantics?.Language is { } language) return language;
+            return null;
+        }
+    }
+
+    /// <summary>Whether the field has to be filled in (<see cref="Element.AccessibleRequired"/>): UIA's
+    /// IsRequiredForForm, AT-SPI's <c>required</c> state.</summary>
+    public bool IsRequired => _extras?.Semantics is { Required: true };
+
+    /// <summary>Whether the user can read the field's value but not change it (its <c>ReadOnly</c>, such as
+    /// <see cref="TextInputElement.ReadOnly"/>): UIA's Value and RangeValue IsReadOnly, AT-SPI's
+    /// <c>read-only</c> state.</summary>
+    public bool IsReadOnly => _extras?.Semantics is { ReadOnly: true };
+
+    /// <summary>What is wrong with what the field holds (<see cref="Element.AccessibleError"/>); null when
+    /// nothing is. A node with one is invalid: UIA's IsDataValidForForm is false, and AT-SPI has the
+    /// <c>invalid-entry</c> state.</summary>
+    public string? Error => _extras?.Semantics?.Error;
+
+    /// <summary>What a reader says after the name, for a platform with one text for it (UIA's HelpText,
+    /// AT-SPI's description): what is wrong, which is why a reader is back at the field, and then the
+    /// <see cref="Description"/>. The last alone when nothing is wrong.</summary>
+    internal string? ErrorAndDescription
+    {
+        get
+        {
+            if (Error is not { } error) return Description;
+            if (string.IsNullOrEmpty(Description) || Description == error) return error;
+            return char.IsPunctuation(error[^1]) ? $"{error} {Description}" : $"{error}. {Description}";
+        }
+    }
+
+    /// <summary>The node of the text that labels this one, whose words are its <see cref="Name"/>
+    /// (<see cref="TextElement.LabelFor{T}"/>): UIA's LabeledBy, AT-SPI's <c>labelled-by</c>. Null for none.
+    /// The tree may have no node with that id: a label can be hidden from it.</summary>
+    public ElementId? LabelledBy =>
+        _extras?.Semantics is { IsLabel: false, Related: var label } && label != default ? label : null;
+
+    /// <summary>The node of the field this text labels, the other way of <see cref="LabelledBy"/>:
+    /// AT-SPI's <c>label-for</c>.</summary>
+    public ElementId? LabelFor =>
+        _extras?.Semantics is { IsLabel: true, Related: var labelled } && labelled != default ? labelled : null;
+
+    /// <summary>A table's columns: its rows' cells are made from them when a reader asks. Null for a node that
+    /// is no table (also for a list with columns that was given another role).</summary>
+    internal AccessibleColumns? Columns => Role == AccessibilityRole.Table ? _extras?.Semantics?.Columns : null;
+
+    /// <summary>A cell's column, by its place among those shown; -1 for a node that is no cell of a table's
+    /// row.</summary>
+    internal int Column => _extras?.Semantics is { Column: > 0 } semantics && Role == AccessibilityRole.Cell
+        ? semantics.Column - 1 : -1;
+
+    /// <summary>What the element says of itself beyond its role, its name and its states, the element's
+    /// own object, which never changes; null for most. Set as the tree is built.</summary>
+    internal AccessibleSemantics? Semantics
+    {
+        get => _extras?.Semantics;
+        set
+        {
+            if (_extras is null && value is null) return;
+            Extras.Semantics = value;
+        }
+    }
+
+    /// <summary>
+    /// The key that moves to the element or opens it, as UI Automation's AccessKey gives it: a menu bar's
+    /// title has its mnemonic ("Alt+f"), the bar "Alt", as a Win32 menu bar's have. Only the framework's
+    /// own controls set one (<see cref="Element.AccessibleAccessKey"/>); null for anything else. Set as the
+    /// tree is built.
+    /// </summary>
+    internal string? AccessKey
+    {
+        get => _extras?.AccessKey;
+        set
+        {
+            if (_extras is null && value is null) return;
+            Extras.AccessKey = value;
+        }
+    }
 
     /// <summary>Expanded state for an expandable node, or null if not expandable.</summary>
     public bool? Expanded => GetTriState(ExpandedShift);
@@ -466,11 +704,11 @@ public sealed class AccessibilityNode
     /// </summary>
     public NativeAccessibleContent NativeContent
     {
-        get => _extras?.NativeContent ?? default;
+        get => _extras?.NativeContent?.Value ?? default;
         internal set
         {
-            if (_extras is null && value.Equals(default(NativeAccessibleContent))) return;
-            Extras.NativeContent = value;
+            if (value.IsEmpty && _extras?.NativeContent is null) return;
+            Extras.NativeContent = new(value);
         }
     }
 
@@ -564,8 +802,11 @@ public sealed class AccessibilityNode
         public string? Description;
         public string? Value;
         public string? AutomationId;
+        public string? AccessKey;
         public ScrollFields? Scroll;
-        public NativeAccessibleContent NativeContent;
+        public AccessibleSemantics? Semantics;
+        // In a box: two handles in every one of these for a window's one web view.
+        public StrongBox<NativeAccessibleContent>? NativeContent;
         public AccessibleText? Text;
         public IAccessibleTextSource? TextSource;
         public AccessibleTextVersion? TextVersion;
@@ -593,8 +834,13 @@ public sealed class AccessibilityNode
         // of the element above it, that element (FocusHolder).
         public int CurrentItem = -1;
         public ElementId FocusHolder;
-        // A list of composite rows: its current row among the node's children (CurrentRow), -1 for none.
+        // A list of composite rows: its current row among the node's children (CurrentRow), -1 for none;
+        // and which item each row is (RowPlaces).
         public int CurrentRow = -1;
+        public AccessibleRowPlaces? RowPlaces;
+        // A link that wraps: its boxes, from the corner of the node's (Parts). As rare as a list, and
+        // no node is both.
+        public Rect[]? Parts;
 
         public ScrollFields Copy() => (ScrollFields)MemberwiseClone();
     }
@@ -840,3 +1086,23 @@ internal readonly struct ServedItems(int count, int[]? selected)
 /// the views above it applied, not its own (<see cref="AccessibilityNode.ScrollOffset"/>).</param>
 /// <param name="Content">How big the content that scrolls in it is.</param>
 public readonly record struct AccessibleScrollExtent(Rect Viewport, Size Content);
+
+/// <summary>
+/// The rows of a list of composite rows as a reader counts them (<see cref="AccessibilityNode.RowPlaces"/>):
+/// one for each child node. Never written once made.
+/// </summary>
+internal sealed class AccessibleRowPlaces(AccessibleRowPlace[] rows)
+{
+    public AccessibleRowPlace[] Rows { get; } = rows;
+}
+
+/// <summary>A child node of a list of composite rows as a reader counts it: its element, and the place in its
+/// set of the item it is the row of, from 1, with the set's size; <paramref name="At"/> 0 (and
+/// <paramref name="Of"/> 0) for a section's header, which is in no set (<see cref="IAccessibleItemSections"/>),
+/// and -1 for a node that is no row's (a part of a row with no node of its own, such as a header's label).
+/// 16 bytes, one for each child node.</summary>
+internal readonly record struct AccessibleRowPlace(ElementId Row, int At, int Of)
+{
+    /// <summary>A node that is no row's.</summary>
+    public static AccessibleRowPlace NoRow(ElementId row) => new(row, -1, 0);
+}

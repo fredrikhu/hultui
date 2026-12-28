@@ -41,6 +41,7 @@ public sealed partial class ApertureApp
     {
         if (_downloads is null || !CanOfferDownloads || _library is not { } library || _sheet is not null) return;
         if (_mayDownload is not { Any: true } permission || items.Count == 0) return;
+        MeasureDialogRoom();
         var sheet = new DownloadSheet(this, items, title, subtitle, full && items.Count == 1, permission, library);
         _sheet = sheet;
         var shown = Dialog.Show<bool>(_window, controller =>
@@ -91,7 +92,6 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.ComboBox)
             .AccessibleName($"Download quality: {label}")
             .AutomationId("settings-download-quality")
-            .Pressable()
             .ContextMenu(() => (IReadOnlyList<ContextMenuItem>)
             [
                 .. new[] { DownloadQuality.Original }.Concat(DownloadQualities.Copies).Select(q => new ContextMenuItem
@@ -102,7 +102,7 @@ public sealed partial class ApertureApp
                 }),
             ])
             .Children(Ui.Line(label, 11.5f, Halide.TextDim));
-        chip.OnClick(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
+        chip.Pressable(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
         return chip.HoverBg(Halide.Raised);
     }
 
@@ -238,16 +238,11 @@ public sealed partial class ApertureApp
 
         public override Element Build()
         {
-            var card = Flex.Column(gap: Halide.S3)
-                .Padding(new Thickness(Halide.S5))
-                .CornerRadius(Halide.Radius3)
-                .Background(Halide.Float)
-                .BorderColor(Halide.BorderStrong).BorderWidth(1f)
-                .Width(Dimension.Percent(92)).MaxWidth(Dimension.Px(460));
+            var sheet = DialogCard(_app._dialogRoom.Value, out var card);
             card.AddChild(Text.New($"Download {_title}").FontSize(16f).FontWeight(FontWeight.SemiBold)
                 .TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));
             if (_subtitle is { Length: > 0 } subtitle)
-                card.AddChild(Ui.Line(subtitle, 12f, Halide.TextMuted));
+                card.AddChild(Ui.Line(subtitle, 12f, Halide.TextMuted).MaxLines(Halide.Narrow ? 2 : 1));
 
             var kinds = Flex.Column(gap: Halide.S1).AccessibleRole(AccessibilityRole.Group).AccessibleName("Quality");
             foreach (var quality in Offered) kinds.AddChild(KindRow(quality));
@@ -260,14 +255,13 @@ public sealed partial class ApertureApp
 
             card.AddChild(StatusLine());
 
-            var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
-            actions.AddChild(Box.New().FlexGrow(1));
+            var actions = FootVerbs();
             actions.AddChild(Ui.Button(ButtonVariant.Secondary, "Cancel", Cancel, "download-sheet-cancel"));
             var download = Ui.Button(ButtonVariant.Primary, "Download", Confirm, "download-sheet-confirm", Icons.Download);
             download.Enabled(Offered.Count > 0 && !TooBig);
             actions.AddChild(download);
-            card.AddChild(actions);
-            return card;
+            sheet.AddChild(actions);
+            return sheet;
         }
 
         /// <summary>One kind with its size: "720p · about 2.1 GB".</summary>
@@ -280,29 +274,9 @@ public sealed partial class ApertureApp
                 : quality == DownloadQuality.Original && _choices is null ? "…" : null;
             string what = quality == DownloadQuality.Original ? "The file as it is" : "A smaller copy";
 
-            var dot = Box.New().Width(16f).Height(16f).CornerRadius(8f).FlexShrink(0)
-                .BorderColor(chosen ? Halide.Accent : Halide.TextMuted).BorderWidth(1.5f)
-                .JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center);
-            if (chosen) dot.AddChild(Box.New().Width(8f).Height(8f).CornerRadius(4f).Background(Halide.Accent));
-
-            var row = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center)
-                .Padding(new Thickness(Halide.S2, Halide.S3, Halide.S2, Halide.S3))
-                .CornerRadius(Halide.Radius1)
-                .Cursor(CursorType.Pointer)
-                .AccessibleRole(AccessibilityRole.RadioButton)
-                .AccessibleName(size is { } s && s != "…" ? $"{label}, {what}, {s}" : $"{label}, {what}")
-                .AccessibleSelected(chosen)
-                .AutomationId("download-quality-" + quality.ToString().ToLowerInvariant())
-                .Pressable();
-            if (chosen) row.Background(Halide.Raised);
-            row.AddChild(dot);
-            var words = Flex.Column(gap: 2).FlexGrow(1).FlexShrink(1).MinWidth(Dimension.Px(0));
-            words.AddChild(Ui.Line(label, 13f, Halide.Text));
-            words.AddChild(Ui.Line(what, 11.5f, Halide.TextMuted));
-            row.AddChild(words);
-            if (size is not null) row.AddChild(Ui.Line(size, 12f, Halide.TextDim).FlexShrink(0));
-            row.OnClick(_ => Choose(quality));
-            return row.HoverBg(Halide.Raised);
+            return ChoiceRow(label, what, size, chosen, () => Choose(quality),
+                "download-quality-" + quality.ToString().ToLowerInvariant(),
+                size is { } s && s != "…" ? $"{label}, {what}, {s}" : $"{label}, {what}");
         }
 
         /// <summary>A copy's one audio track, and a picture subtitle to draw into it: chips, each with

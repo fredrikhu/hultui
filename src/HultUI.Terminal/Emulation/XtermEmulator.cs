@@ -12,7 +12,9 @@ namespace HultUI.Terminal.Emulation;
 
 /// <summary>
 /// The emulator seam over XTerm.NET, HultUI's patched build (external/XTerm.NET). Reflows the
-/// cursor's own line (patch 0004), which a terminal behind ConPTY needs.
+/// cursor's own line (patch 0004), which a terminal behind ConPTY needs, marks the cell a wide
+/// character leaves empty at a row's end (patch 0007), resizes as the console host does when the
+/// connection keeps no scrollback (patch 0010), and ends a wrapped line at a line feed (patch 0011).
 /// </summary>
 internal sealed class XtermEmulator : ITerminalEmulator
 {
@@ -95,16 +97,74 @@ internal sealed class XtermEmulator : ITerminalEmulator
 
     private void Raise(TerminalEvent e) => Event?.Invoke(e);
 
-    public void Feed(ReadOnlySpan<byte> output)
+    public void Feed(ReadOnlySpan<byte> output, bool keepsNoScrollback = false)
     {
+        _term.Options.ResizeAsConPty = keepsNoScrollback;
         _term.Write(output);
         _generation++;
     }
 
-    public void Resize(int columns, int rows)
+    public void Resize(int columns, int rows, Span<TerminalPosition> keep = default, bool keepsNoScrollback = false)
     {
-        _term.Resize(Math.Max(1, columns), Math.Max(1, rows));
+        _term.Options.ResizeAsConPty = keepsNoScrollback;
+        columns = Math.Max(1, columns);
+        // The alternate screen does not wrap its lines again.
+        bool rewraps = columns != _term.Cols && !_term.IsAlternateBufferActive;
+        var anchors = keep.IsEmpty ? null : new (BufferLine? Line, int Offset)[keep.Length];
+        for (int i = 0; i < keep.Length; i++) anchors![i] = AnchorOf(keep[i], rewraps);
+        _term.Resize(columns, Math.Max(1, rows));
+        for (int i = 0; i < keep.Length; i++) keep[i] = PositionOf(anchors![i], rewraps);
         _generation++;
+    }
+
+    // A place through a resize: a wrapped line's first row stays the same object, and the place is a number of
+    // cells into the line. The engine's cursor marks its own cell instead (TerminalBuffer.CaptureCursorAnchor),
+    // which can be past the text; there can be several places here, and a cell takes one mark.
+    private (BufferLine? Line, int Offset) AnchorOf(TerminalPosition at, bool rewraps)
+    {
+        var lines = _term.Buffer.Lines;
+        long row = at.Line - Dropped;
+        if (row < 0 || row >= lines.Length) return default;
+        if (!rewraps) return (lines[(int)row], at.Column);
+        var group = GroupAt((int)row, out int first);
+        int own = (int)row - first;
+        // The end of a row that wraps is where its text ends, before the cell a wide character left.
+        int offset = own < group.Count - 1
+            ? Math.Min(at.Column, BufferReflow.GetWrappedLineTrimmedLength(group, own, _term.Cols))
+            : at.Column;
+        for (int i = 0; i < own; i++) offset += BufferReflow.GetWrappedLineTrimmedLength(group, i, _term.Cols);
+        return (group[0], offset);
+    }
+
+    private TerminalPosition PositionOf((BufferLine? Line, int Offset) anchor, bool rewraps)
+    {
+        var lines = _term.Buffer.Lines;
+        int row = anchor.Line is null ? -1 : lines.Length - 1;
+        while (row >= 0 && !ReferenceEquals(lines[row], anchor.Line)) row--;
+        if (row < 0) return new TerminalPosition(Dropped, 0);   // out of the scrollback: the oldest line there is
+        int offset = anchor.Offset;
+        if (rewraps)
+        {
+            var group = GroupAt(row, out _);
+            for (int i = 0; i < group.Count - 1; i++, row++)
+            {
+                int length = BufferReflow.GetWrappedLineTrimmedLength(group, i, _term.Cols);
+                if (offset < length) break;
+                offset -= length;
+            }
+        }
+        return new TerminalPosition(Dropped + row, Math.Min(offset, _term.Cols));
+    }
+
+    /// <summary>The rows of the logical line that holds row <paramref name="row"/> of the buffer.</summary>
+    private List<BufferLine> GroupAt(int row, out int first)
+    {
+        var lines = _term.Buffer.Lines;
+        first = row;
+        while (first > 0 && lines[first] is { IsWrapped: true }) first--;
+        var group = new List<BufferLine> { lines[first]! };
+        for (int i = first + 1; i < lines.Length && lines[i] is { IsWrapped: true } next; i++) group.Add(next);
+        return group;
     }
 
     public void SetScrollback(int lines)
@@ -145,6 +205,15 @@ internal sealed class XtermEmulator : ITerminalEmulator
     {
         _term.ScrollToBottom();
         _generation++;
+    }
+
+    public long ViewportTop => Dropped + _term.Buffer.YDisp;
+
+    public long ScrollTo(long line)
+    {
+        var buffer = _term.Buffer;
+        ScrollViewport((int)Math.Clamp(line - Dropped, 0, buffer.YBase) - buffer.YDisp);
+        return ViewportTop;
     }
 
     public void Paste(string text) => _term.Paste(text);
@@ -218,6 +287,7 @@ internal sealed class XtermEmulator : ITerminalEmulator
                 Resolve(cell, colors, defaultFg, defaultBg, ref o);
                 if (hasLinks && line.TryGetLinkAt(c, out _)) o.Flags |= CellFlags.Link;
             }
+            if (TextColumns(buffer.YDisp + r) < n) row[n - 1].Flags |= CellFlags.WrapGap;
             for (int c = n; c < cols; c++)
             {
                 row[c] = default;
@@ -257,6 +327,8 @@ internal sealed class XtermEmulator : ITerminalEmulator
         if (_term.Win32InputMode) modes |= TerminalModes.Win32Input;
         if (_term.ApplicationCursorKeys) modes |= TerminalModes.ApplicationCursorKeys;
         if (_term.MouseTrackingMode != MouseTrackingMode.None) modes |= TerminalModes.MouseTracking;
+        if (_term.KittyKeyboardActive && (_term.KittyKeyboardState.Flags & KittyKeyboardFlags.ReportAllKeysAsEscapeCodes) != 0)
+            modes |= TerminalModes.AllKeys;
         s.Modes = modes;
         s.Generation = _generation;
         s.PicturesAnimating = AnyAnimating(s.Pictures);
@@ -354,6 +426,16 @@ internal sealed class XtermEmulator : ITerminalEmulator
         return index >= 0 && index < lines.Length ? lines[(int)index] : null;
     }
 
+    /// <summary>How many of the cells of row <paramref name="row"/> of the buffer are text: all of them but the one
+    /// a wide character left empty at the row's end.</summary>
+    private int TextColumns(int row)
+    {
+        var lines = _term.Buffer.Lines;
+        if (lines[row] is not { } line) return 0;
+        var next = row + 1 < lines.Length ? lines[row + 1] : null;
+        return BufferReflow.EndsInWrapGap(line, next, line.Length) ? line.Length - 1 : line.Length;
+    }
+
     public string GetText(TerminalPosition start, TerminalPosition end)
     {
         if (end <= start) return "";
@@ -365,8 +447,9 @@ internal sealed class XtermEmulator : ITerminalEmulator
         {
             var line = lines[(int)(l - dropped)];
             if (line is null) continue;
-            int from = l == start.Line ? Math.Clamp(start.Column, 0, line.Length) : 0;
-            int to = l == end.Line ? Math.Clamp(end.Column, 0, line.Length) : line.Length;
+            int columns = TextColumns((int)(l - dropped));
+            int from = l == start.Line ? Math.Clamp(start.Column, 0, columns) : 0;
+            int to = l == end.Line ? Math.Clamp(end.Column, 0, columns) : columns;
             bool continues = l < last && lines[(int)(l - dropped + 1)]?.IsWrapped == true;
             if (to > from) sb.Append(line.TranslateToString(trimRight: !continues, from, to));
             if (l < last && !continues) sb.Append('\n');
@@ -420,7 +503,7 @@ internal sealed class XtermEmulator : ITerminalEmulator
             if (starts.Count == 0) first = dropped + i;
             starts.Add(text.Length);
             if (line is null) continue;
-            for (int c = 0, n = Math.Min(cols, line.Length); c < n; c++)
+            for (int c = 0, n = Math.Min(cols, TextColumns(i)); c < n; c++)
             {
                 var cell = line[c];
                 if (cell.Width == 0) continue;
@@ -448,6 +531,46 @@ internal sealed class XtermEmulator : ITerminalEmulator
             text.Clear();
             starts.Clear();
         }
+    }
+
+    public TextLine ReadLine(long line)
+    {
+        var buffer = _term.Buffer;
+        var lines = buffer.Lines;
+        // The rows below the cursor and the last text are the screen's empty part.
+        int last = lines.Length - 1, cursor = Math.Min(buffer.YBase + buffer.Y, last);
+        while (last > cursor && lines[last] is not { IsWrapped: true } && !(lines[last]?.GetTrimmedLength() > 0)) last--;
+
+        var group = GroupAt((int)Math.Clamp(line - Dropped, 0, last), out int first);
+        var text = new StringBuilder();
+        var cells = new List<TerminalPosition>();
+        var end = new TerminalPosition(Dropped + first, 0);
+        for (int r = 0; r < group.Count; r++)
+        {
+            var row = group[r];
+            for (int c = 0, n = Math.Min(_term.Cols, TextColumns(first + r)); c < n; c++)
+            {
+                var cell = row[c];
+                if (cell.Width == 0) continue;
+                if (cell.Attributes.IsInvisible()) text.Append(' ');
+                else if (cell.ClusterId != 0) text.Append(cell.Content);
+                else AppendCodePoint(text, cell.CodePoint);
+                var at = new TerminalPosition(Dropped + first + r, c);
+                while (cells.Count < text.Length) cells.Add(at);
+                if (text[^1] != ' ') end = at with { Column = Math.Min(c + cell.Width, n) };
+            }
+        }
+        while (text.Length > 0 && text[^1] == ' ') text.Length--;
+        cells.RemoveRange(text.Length, cells.Count - text.Length);
+        cells.Add(end);
+        return new TextLine(Dropped + first, group.Count, text.ToString(), [.. cells]);
+    }
+
+    private static void AppendCodePoint(StringBuilder text, int cp)
+    {
+        if (cp == 0) text.Append(' ');
+        else if (cp is < 0xD800 or (> 0xDFFF and < 0x10000)) text.Append((char)cp);
+        else text.Append((Rune.IsValid(cp) ? new Rune(cp) : Rune.ReplacementChar).ToString());
     }
 
     // Windows Terminal's default delimiters, plus box drawing: what a double click should stop at.

@@ -3,6 +3,7 @@ using Android.Appwidget;
 using Android.Content;
 using Android.Graphics;
 using Android.OS;
+using Android.Views.Accessibility;
 using Android.Widget;
 using HultUI.Core.Widgets;
 using Log = Android.Util.Log;
@@ -72,9 +73,13 @@ internal sealed class AndroidWidgets(Context context) : IWidgetPlatform
     internal const string ContentExtra = "org.hultui.widget.content";
     private const string Scheme = "hultui-widget";
     private const string LogTag = "HultUI";
+    /// <summary>How long after a press on a drawn check box its new state is said, at the next update:
+    /// the receiver's 8 seconds, and a little more for the app's own update.</summary>
+    private const long SayWithinMs = 10_000;
 
     private static readonly Lock s_gate = new();
     private static readonly Dictionary<Type, ComponentName?> s_providers = [];
+    private static PressToSay? s_toSay;
 
     private readonly Context _context = context.ApplicationContext ?? context;
 
@@ -117,10 +122,15 @@ internal sealed class AndroidWidgets(Context context) : IWidgetPlatform
             var sizes = WidgetMapper.CheckSizes(made.Sizes, content.Name);
             int level = (int)Build.VERSION.SdkInt;
             var trees = new Dictionary<WidgetSize, RemoteViews>();
+            var mapped = new List<MappedView>();
             RemoteViews Tree(WidgetSize size)
             {
                 if (!trees.TryGetValue(size, out var tree))
-                    trees[size] = tree = views.Build(WidgetMapper.Map(made.Build(size), level, content.Name));
+                {
+                    var view = WidgetMapper.Map(made.Build(size), level, content.Name);
+                    mapped.Add(view);
+                    trees[size] = tree = views.Build(view);
+                }
                 return tree;
             }
             if (OperatingSystem.IsAndroidVersionAtLeast(WidgetMapper.CheckBoxLevel))
@@ -144,6 +154,7 @@ internal sealed class AndroidWidgets(Context context) : IWidgetPlatform
                 }
             }
             Log.Info(LogTag, $"Widgets: updated {ids.Length} {content.Name} in {clock.ElapsedMilliseconds} ms");
+            SayPressedCheck(context, content, mapped);
         }
         catch (Java.Lang.IllegalArgumentException e) when (e.Message?.Contains("bitmap", StringComparison.OrdinalIgnoreCase) == true)
         {
@@ -163,7 +174,9 @@ internal sealed class AndroidWidgets(Context context) : IWidgetPlatform
     internal static void Pressed(Context context, BroadcastReceiver receiver, Type content, Func<WidgetContent> make, Intent intent)
     {
         if (intent.Data is not { } data || data.LastPathSegment is not { Length: > 0 } name) return;
-        bool? isChecked = intent.HasExtra(RemoteViews.ExtraChecked)
+        // From 12 a real check box: the launcher adds its new state. Before, a drawn one's intent carries it.
+        bool real = intent.HasExtra(RemoteViews.ExtraChecked);
+        bool? isChecked = real
             ? intent.GetBooleanExtra(RemoteViews.ExtraChecked, false)
             : data.GetQueryParameter("c") switch
             {
@@ -172,6 +185,12 @@ internal sealed class AndroidWidgets(Context context) : IWidgetPlatform
                 _ => null,
             };
         var press = new WidgetPress(content, name, data.GetQueryParameter("a"), isChecked);
+        // A drawn check box: the update replaces its row, and the screen reader, whose focus was on it,
+        // says nothing. The next update of this content says the row's new text.
+        if (isChecked is not null && !real)
+        {
+            lock (s_gate) s_toSay = new PressToSay(content, name, press.Argument, SystemClock.ElapsedRealtime() + SayWithinMs);
+        }
         if (global::HultUI.Application.Current is { IsDisposed: false } && Widgets.IsPressedHandled)
         {
             Log.Info(LogTag, $"Widgets: {content.Name} \"{name}\" pressed");
@@ -183,6 +202,40 @@ internal sealed class AndroidWidgets(Context context) : IWidgetPlatform
         ReceiverWork.Run(receiver, () => make().OnAction(press), $"Widgets: {content.Name}.OnAction for \"{name}\"",
             then: () => UpdateNow(context, provider, content, make));
     }
+
+    /// <summary>
+    /// After an update of <paramref name="content"/>: if a drawn check box of it was pressed in the last
+    /// <see cref="SayWithinMs"/>, the screen reader says that box's description in <paramref name="trees"/>,
+    /// which tells its new state ("Walk, ticked"). Nothing where no screen reader is on, or the box is gone.
+    /// From 12 the launcher flips a real check box, which the screen reader hears itself.
+    /// </summary>
+    private static void SayPressedCheck(Context context, Type content, IReadOnlyList<MappedView> trees)
+    {
+        PressToSay? pressed;
+        lock (s_gate)
+        {
+            if (s_toSay is not { } waiting || waiting.Content != content) return;
+            pressed = waiting;
+            s_toSay = null;
+        }
+        if (SystemClock.ElapsedRealtime() > pressed.Until) return;
+        string? text = null;
+        foreach (var tree in trees)
+            if ((text = WidgetMapper.DrawnCheckDescription(tree, pressed.Name, pressed.Argument)) is not null) break;
+        if (text is null || context.GetSystemService(Context.AccessibilityService) is not AccessibilityManager { IsEnabled: true } accessibility) return;
+        // An announcement is sent from any app, in front or not: Android dispatches every one.
+        var said = OperatingSystem.IsAndroidVersionAtLeast(30)
+            ? new AccessibilityEvent { EventType = EventTypes.Announcement }
+            : AccessibilityEvent.Obtain(EventTypes.Announcement)!;
+        said.PackageName = context.PackageName;
+        said.ClassName = "android.widget.TextView";
+        said.Text!.Add(new Java.Lang.String(text));
+        accessibility.SendAccessibilityEvent(said);
+        Log.Info(LogTag, $"Widgets: said \"{text}\" after a press on {content.Name}'s \"{pressed.Name}\"");
+    }
+
+    /// <summary>A press on a drawn check box whose new state is still to be said.</summary>
+    private sealed record PressToSay(Type Content, string Name, string? Argument, long Until);
 
     /// <summary>A tap that opened the app, read where a notification's tap is (HultUIActivity's
     /// <c>OnCreate</c> on a first delivery, and <c>OnNewIntent</c>).</summary>

@@ -3,12 +3,13 @@ using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
+using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
 
-public class TextElement : Element
+public partial class TextElement : Element
 {
     // MeasureContent below reads the width only.
     public TextElement() => MeasuresAtWidthOnly = true;
@@ -25,6 +26,11 @@ public class TextElement : Element
             // Keep any active selection within the new text.
             _anchor = Math.Clamp(_anchor, 0, _content.Length);
             _caret = Math.Clamp(_caret, 0, _content.Length);
+            if (_links is { } links)
+            {
+                links.TextChanged();
+                _drawnSpansStale = true;
+            }
             MarkLayoutDirty();
             MarkPaintDirty();
             // Text content is this element's accessible name (and, when it labels
@@ -32,6 +38,35 @@ public class TextElement : Element
             // a11y-visible property change.
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Name);
         }
+    }
+
+    /// <summary>
+    /// Makes this text the label of the element <paramref name="field"/> points at. The field's accessible
+    /// name is then the text, read when a screen reader asks, so the two cannot differ, and a reader is told
+    /// that the one labels the other: UIA's LabeledBy, AT-SPI's <c>labelled-by</c> and <c>label-for</c>.
+    /// <example><code>
+    /// private readonly Ref&lt;TextInputElement&gt; _email = new();
+    /// …
+    /// Text.New("Email address").LabelFor(_email),
+    /// TextInput.New().WithRef(_email)
+    /// </code></example>
+    /// </summary>
+    /// <remarks>
+    /// <para>A name the app gives the field itself (<see cref="Element.AccessibleName"/>) comes before the
+    /// label's, and the label's before a placeholder, a check box's own text and any other name the framework
+    /// works out. The label's own <see cref="Element.AccessibleName"/>, when it has one, is said for its
+    /// text.</para>
+    /// <para>The two may be built in either order and by different components, as long as both use the same
+    /// ref. A label counts while it is in the window. A field has one label: the last text built for it.</para>
+    /// <para>A press on the label focuses the field, and a click on it clicks a check box, a radio button or a
+    /// switch. <see cref="Builders.Field"/> makes the label, the field and the texts under it in one.</para>
+    /// </remarks>
+    public TextElement LabelFor<T>(Ref<T> field) where T : Element => LabelFor((IRef)field);
+
+    internal TextElement LabelFor(IRef field)
+    {
+        LabelForRef = field;
+        return this;
     }
 
     private TextOverflow _overflow = TextOverflow.Clip;
@@ -97,6 +132,7 @@ public class TextElement : Element
             // list gaining, losing or moving one has to re-layout, not just repaint.
             bool metric = AnyMetricAffecting(_spans) || AnyMetricAffecting(value);
             _spans = value;
+            _drawnSpansStale = true;
             if (metric) MarkLayoutDirty();
             MarkPaintDirty();
         }
@@ -166,7 +202,7 @@ public class TextElement : Element
         {
             if (_selectable == value) return;
             _selectable = value;
-            IsFocusable = value;
+            IsFocusable = value || _links is not null;
             Inherited.Cursor = value ? CursorType.Text : CursorType.Default;
             if (value)
                 WireSelection();
@@ -177,38 +213,6 @@ public class TextElement : Element
             }
             MarkPaintDirty();
         }
-    }
-
-    // ──── Clickable ranges (opt-in) ────
-
-    private IReadOnlyList<TextLink>? _links;
-    private bool _clickWired;
-
-    /// <summary>
-    /// Ranges of <see cref="Content"/> that act as links. Clicking inside one calls
-    /// <see cref="LinkActivated"/> with its target. Independent of
-    /// <see cref="Selectable"/> — a plain label can carry links, and a selectable one can
-    /// still be dragged across them. Style them with <see cref="Spans"/>.
-    /// </summary>
-    public IReadOnlyList<TextLink>? Links
-    {
-        get => _links;
-        set
-        {
-            _links = value;
-            if (value is { Count: > 0 }) WireClick();
-        }
-    }
-
-    /// <summary>Runs with the <see cref="TextLink.Target"/> of the link that was clicked.</summary>
-    public Action<string>? LinkActivated { get; set; }
-
-    // One click handler serves both opt-ins, whichever turns up first.
-    private void WireClick()
-    {
-        if (_clickWired) return;
-        _clickWired = true;
-        OnOwn(ClickHandler);
     }
 
     // The handlers every selectable or linked label is wired with, shared by all of them: each reads
@@ -223,16 +227,6 @@ public class TextElement : Element
     private static readonly Action<ClickEvent> ClickHandler = static e => ((TextElement)e.CurrentTarget).OnClick(e);
     private static readonly Action<KeyDownEvent> KeyDownHandler = static e => ((TextElement)e.CurrentTarget).OnKeyDown(e);
     private static readonly Action<BlurEvent> BlurHandler = static e => ((TextElement)e.CurrentTarget).OnBlur();
-
-    /// <summary>The link under a screen point, if any.</summary>
-    private TextLink? LinkAt(Point screenPos)
-    {
-        if (_links is not { Count: > 0 } || _paragraph is null) return null;
-        int offset = PositionFromPoint(screenPos);
-        foreach (var link in _links)
-            if (link.Contains(offset)) return link;
-        return null;
-    }
 
     /// <summary>Highlight colour for the selected range.</summary>
     private Color _selectionColor = new(66, 135, 245, 80);
@@ -303,7 +297,7 @@ public class TextElement : Element
     protected internal override void ApplyTheme(Theme theme)
     {
         base.ApplyTheme(theme);
-        SelectionColor = new Color(theme.Primary.R, theme.Primary.G, theme.Primary.B, 80);
+        SelectionColor = theme.Selection;
     }
 
     private void WireSelection()
@@ -314,12 +308,12 @@ public class TextElement : Element
         // The six in one array that holds them exactly (the click one may be there already).
         // A cancelled press ends its drag through the window (Window.DispatchRelease), not a
         // seventh handler: 24 B on every selectable label.
-        ReserveHandlers(_clickWired ? 5 : 6);
+        ReserveHandlers(4 + (_clickWired ? 0 : 1) + (_keysWired ? 0 : 1));
         OnOwn(PointerDownHandler);
         OnOwn(PointerMoveHandler);
         OnOwn(PointerUpHandler);
         WireClick();
-        OnOwn(KeyDownHandler);
+        WireKeys();
         OnOwn(BlurHandler);
 
         UseOwnContextMenu();
@@ -366,17 +360,18 @@ public class TextElement : Element
         bool hasSelection = InGroup ? SelectionGroup!.HasSelection : HasSelection;
         return
         [
-            new ContextMenuItem { Label = "Copy", ShortcutHint = "Ctrl+C", IsDisabled = !hasSelection,
-                Action = () => { if (GroupAwareSelectedText() is { Length: > 0 } t) Clipboard?.SetText(t); } },
-            new ContextMenuItem { Label = "Select All", ShortcutHint = "Ctrl+A",
-                IsDisabled = InGroup ? SelectionGroup!.Count == 0 : _content.Length == 0,
-                Action = () => { SelectAll(); MarkPaintDirty(); } },
+            ContextMenuItem.Edit(EditCommand.Copy, () => { if (GroupAwareSelectedText() is { Length: > 0 } t) Clipboard?.SetText(t); },
+                disabled: !hasSelection),
+            ContextMenuItem.Edit(EditCommand.SelectAll, () => { SelectAll(); MarkPaintDirty(); },
+                disabled: InGroup ? SelectionGroup!.Count == 0 : _content.Length == 0),
         ];
     }
 
     private void OnPointerDown(PointerDownEvent evt)
     {
         if (!_selectable || evt.Button != 0) return;
+        // The keyboard is in the text now, not on a link; a click on one puts it back there.
+        _links?.Leave();
         int pos = PositionFromPoint(evt.Position);
         // The word (or the line) is taken here, on the press that completes the double or
         // triple click, rather than on the release: the button is still down, so the motion
@@ -426,9 +421,8 @@ public class TextElement : Element
     {
         // A plain click on a link follows it; a second click is the word-select gesture, so
         // only the first one counts. Links work whether or not the label is selectable.
-        if (evt.ClickCount == 1 && LinkActivated is { } activate && LinkAt(evt.Position) is { } link)
+        if (evt.ClickCount == 1 && _links is { } links && links.Follow(links.At(evt.Position)))
         {
-            activate(link.Target);
             evt.StopPropagation = true;
             return;
         }
@@ -436,8 +430,12 @@ public class TextElement : Element
         // here — see OnPointerDown.
     }
 
+    /// <summary>A label is as wide as its column, not as its letters.</summary>
+    internal override bool FillsBox => false;
+
     private void OnKeyDown(KeyDownEvent evt)
     {
+        _links?.OnKeyDown(evt);
         if (!_selectable) return;
         bool ctrl = evt.Modifiers.HasFlag(KeyModifiers.Ctrl);
         if (evt.Modifiers.HasFlag(KeyModifiers.Shift) && ExtendSelectionByKey(evt.Key, ctrl))
@@ -454,11 +452,16 @@ public class TextElement : Element
                 // A grouped label's copy spans the whole group; the window handles it (it
                 // tracks the group holding the live selection, which outlives any one
                 // label), so don't also copy just this line.
-                if (!InGroup && HasSelection) Clipboard?.SetText(SelectedText);
+                if (!InGroup && HasSelection)
+                {
+                    Clipboard?.SetText(SelectedText);
+                    evt.UsedUnmarked = true;
+                }
                 break;
             case KeyCode.A when ctrl:
                 SelectAll();
                 MarkPaintDirty();
+                evt.UsedUnmarked = true;
                 break;
         }
     }
@@ -582,6 +585,9 @@ public class TextElement : Element
             // app-supplied handler: a closure from the previous build captures stale state.
             Links = text.Links;
             LinkActivated = text.LinkActivated;
+            // The two setters above make a label focusable or not as they turn on and off; what the
+            // app said after them on the new one stands.
+            TakeFocusable(text);
         }
     }
 
@@ -590,13 +596,24 @@ public class TextElement : Element
     // the element never occupies — and couples every Ellipsis label to changes in the
     // Clip path, which is how a clipping fix once resized cards that never clip.
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx) =>
-        // Spans ride along so metric-affecting ones (bold, italic, size) size the
-        // element the way they will draw; the overload ignores paint-only lists.
-        ctx.MeasureText(Content, ResolvedInherited, availableWidth, MaxLines, Overflow, _spans);
+        MeasureContent(availableWidth, availableHeight, ctx, out _);
 
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx,
-        out float sameFromWidth) =>
-        ctx.MeasureText(Content, ResolvedInherited, availableWidth, MaxLines, Overflow, _spans, out sameFromWidth);
+        out float sameFromWidth)
+    {
+        // Spans ride along so metric-affecting ones (bold, italic, size) size the
+        // element the way they will draw; the overload ignores paint-only lists.
+        var size = ctx.MeasureText(Content, ResolvedInherited, availableWidth, MaxLines, Overflow, DrawnSpans, out sameFromWidth);
+        // A button's label is never broken inside a word. Offered a pixel less than its word, it was
+        // measured as "Ico" over "n", narrow enough to fit, so nothing overflowed and the floor that
+        // keeps a shrinking item as wide as its widest word (MeasureMinContentWidth) was never asked
+        // for. Other text does break there: a path or an address in running text has to
+        // (docs/plans/13-min-content.md). Asked only of a label that is not on one line with room.
+        if (Parent is ButtonElement && float.IsNaN(sameFromWidth)
+            && MeasureMinContentWidth(ctx) is var word && word > availableWidth)
+            return ctx.MeasureText(Content, ResolvedInherited, word, MaxLines, Overflow, DrawnSpans);
+        return size;
+    }
 
     // The widest word, not the widest character: measuring text at zero available
     // width wraps it one character per line, which under-reports the width below
@@ -607,7 +624,7 @@ public class TextElement : Element
     internal override float MeasureMinContentWidth(IMeasureContext ctx) =>
         MaxLines == 1 || string.IsNullOrEmpty(Content)
             ? 0f
-            : ctx.MinContentTextWidth(Content, ResolvedInherited, _spans);
+            : ctx.MinContentTextWidth(Content, ResolvedInherited, DrawnSpans);
 
     // The text unwrapped: its widest line, as it would lay out with all the room it wanted.
     internal override float MeasureMaxContentWidth(IMeasureContext ctx) =>
@@ -618,7 +635,7 @@ public class TextElement : Element
         string.IsNullOrEmpty(Content)
             ? null
             : ContentTop + ctx.MeasureFirstBaseline(Content, ResolvedInherited, ContentSizeOf(borderBox).Width,
-                MaxLines, Overflow, _spans);
+                MaxLines, Overflow, DrawnSpans);
 
     public override void Render(IRenderContext ctx)
     {
@@ -626,7 +643,7 @@ public class TextElement : Element
         // it: a selection, or a link. Links count as much as selection does — without the
         // cache a click cannot be mapped to a character offset, so a link on an otherwise
         // plain label would simply never fire.
-        bool hitTestable = _selectable || _links is { Count: > 0 };
+        bool hitTestable = _selectable || _links is not null;
 
         var contentBox = Layout.AbsoluteContentBox;
         var style = ResolvedInherited;
@@ -647,7 +664,7 @@ public class TextElement : Element
             // was ~320 B a label, 10 KB a frame over a screen of diff or file viewer lines
             // (plan 17, round 2).
             if (_paragraph is not { } paragraph || !StillLaidOutAs(paragraph, style, contentBox.Width))
-                _paragraph = paragraph = ctx.LayoutParagraph(Content, style, contentBox.Width, _spans, MaxLines, Overflow);
+                _paragraph = paragraph = ctx.LayoutParagraph(Content, style, contentBox.Width, DrawnSpans, MaxLines, Overflow);
             if (_selectable && HasSelection)
                 DrawSelection(ctx, paragraph, style);
             // Drawn from it too, rather than looked up again by DrawText: at the box's width a
@@ -668,11 +685,12 @@ public class TextElement : Element
 
     /// <summary>Whether <paramref name="paragraph"/> is what laying this label out now would give:
     /// everything it was laid out from is as it was. Spans compare by reference — the setter keeps
-    /// the list it has when handed an equal one, so only a real change replaces it.</summary>
+    /// the list it has when handed an equal one, so only a real change replaces it, and the underlines
+    /// of links are added to it once (<see cref="DrawnSpans"/>).</summary>
     private bool StillLaidOutAs(TextParagraph paragraph, ResolvedInheritedStyle style, float width) =>
         paragraph.MaxWidth == width
         && paragraph.Style == style
-        && ReferenceEquals(paragraph.Spans, _spans)
+        && ReferenceEquals(paragraph.Spans, DrawnSpans)
         && paragraph.MaxLines == MaxLines
         && paragraph.Overflow == Overflow
         && paragraph.Text == _content;
@@ -686,7 +704,7 @@ public class TextElement : Element
         if (string.IsNullOrEmpty(Content)) return box;
         if (TooNarrowForItsEllipsis(ctx, Layout.AbsoluteContentBox.Width, ResolvedInherited)) return box;
         if (_selectable && HasSelection) return null;
-        return ctx.TextPaintBounds(Content, Layout.AbsoluteContentBox, ResolvedInherited, Overflow, MaxLines, _spans)
+        return ctx.TextPaintBounds(Content, Layout.AbsoluteContentBox, ResolvedInherited, Overflow, MaxLines, DrawnSpans)
             is Rect ink ? box.Union(ink) : null;
     }
 
@@ -694,7 +712,7 @@ public class TextElement : Element
     /// keeps the lines it drew for a click to read (<see cref="Render"/>). Not a subclass: its
     /// <see cref="Render"/> may do more.</summary>
     internal override bool RenderOnlyPaints =>
-        GetType() == typeof(TextElement) && !_selectable && _links is not { Count: > 0 };
+        GetType() == typeof(TextElement) && !_selectable && _links is null;
 
     /// <summary>
     /// Whether this is a label of one line ending in an ellipsis, truncated in a box narrower

@@ -603,4 +603,6 @@ while building it:
   full-screen app was in front. The COM path the check uses is the one the shell uses.
 - **A real Linux desktop.** The tests use a server of their own. How GNOME or KDE shows the
   notification, and whether the window comes forward, needs a Wayland session.
-- **Android below API 33 with notifications off**, Doze, and standby's other buckets.
+- **Doze**, and standby on a device that holds alarms back. On the Galaxy Tab S4 (One UI 2,
+  Android 10), notifications off read `Denied`, and the "rare" bucket held back neither of two
+  exact alarms 2 minutes apart (plan 22 §4, items 9 and 11).

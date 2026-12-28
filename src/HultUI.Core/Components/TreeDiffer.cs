@@ -16,7 +16,7 @@ internal static class TreeDiffer
     // was modified"). We track depth and defer any rebuild requested mid-reconcile
     // until the outermost pass unwinds.
     [ThreadStatic] private static int _depth;
-    [ThreadStatic] private static List<ComponentHost>? _deferred;
+    [ThreadStatic] private static List<Element>? _deferred;
 
     /// <summary>True while a reconcile is in progress on this thread.</summary>
     public static bool IsReconciling => _depth > 0;
@@ -26,7 +26,7 @@ internal static class TreeDiffer
     /// Deduplicated — a host queued twice rebuilds once. Called by
     /// <see cref="ComponentHost.ForceRebuild"/> when <see cref="IsReconciling"/>.
     /// </summary>
-    public static void DeferRebuild(ComponentHost host)
+    public static void DeferRebuild(Element host)
     {
         _deferred ??= [];
         if (!_deferred.Contains(host))

@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
+using HultUI.Testing;
 using Xunit;
 
 namespace HultUI.Core.Tests.RichText;
@@ -170,7 +171,7 @@ public class RichExportTests
             + "}", rtf);
     }
 
-    [Fact]
+    [Fact, UseCulture("sv-SE")]   // whose minus is U+2212
     public void Rtf_EscapesItsSpecials_AndWritesEverythingPastAsciiAsUnicode()
     {
         var rtf = RichRtf.Write([P("a{b}\\c é 😀\tz")]);

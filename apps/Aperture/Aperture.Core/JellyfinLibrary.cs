@@ -1,6 +1,7 @@
 ﻿using Jellyfin.Sdk;
 using Jellyfin.Sdk.Generated.Models;
 using Microsoft.Kiota.Http.HttpClientLibrary;
+using RefreshMode = Jellyfin.Sdk.Generated.Items.Item.Refresh.MetadataRefreshMode;
 
 namespace Aperture.Core;
 
@@ -337,6 +338,221 @@ public sealed class JellyfinLibrary : IMediaLibrary
             return ApertureResult<MediaItem>.Fail(JellyfinConnection.Classify(ex, Server.Host));
         }
     }
+
+    // ── Metadata ─────────────────────────────────────────────────────────
+
+    public Task<ApertureResult<ItemMetadata>> GetMetadataAsync(string itemId, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return Task.FromResult(ApertureResult<ItemMetadata>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id"));
+        return Read(async () =>
+        {
+            // The endpoint for one item sends every field there is.
+            var dto = await _client.Items[id].GetAsync(q => q.QueryParameters.UserId = User.Id, ct).ConfigureAwait(false);
+            return dto is null
+                ? ApertureResult<ItemMetadata>.Fail(ApertureFailureKind.NotFound, "No such item")
+                : ApertureResult<ItemMetadata>.Success(MapMetadata(dto));
+        }, ct);
+    }
+
+    /// <summary>The server lets administrators refresh and nobody else. An API-key session has no user to
+    /// ask about, and is told no, as with downloads.</summary>
+    public Task<ApertureResult<bool>> CanRefreshMetadataAsync(CancellationToken ct = default) => Read(async () =>
+    {
+        var me = await _client.Users.Me.GetAsync(cancellationToken: ct).ConfigureAwait(false);
+        return ApertureResult<bool>.Success(me?.Policy?.IsAdministrator == true);
+    }, ct);
+
+    /// <summary>The same parameters as Jellyfin's own dialog sends for each of its modes: a scan is the
+    /// server's <c>Default</c>, the other two its <c>FullRefresh</c>.</summary>
+    public Task<ApertureResult<bool>> RefreshMetadataAsync(string itemId, MetadataRefresh refresh, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id"));
+        bool full = refresh.Kind != MetadataRefreshKind.Scan;
+        return Post(() => _client.Items[id].Refresh.PostAsync(q =>
+        {
+            var p = q.QueryParameters;
+            p.MetadataRefreshMode = full ? RefreshMode.FullRefresh : RefreshMode.Default;
+            p.ImageRefreshMode = full ? RefreshMode.FullRefresh : RefreshMode.Default;
+            p.ReplaceAllMetadata = refresh.Kind == MetadataRefreshKind.ReplaceAll;
+            p.ReplaceAllImages = full && refresh.ReplaceImages;
+            p.RegenerateTrickplay = full && refresh.ReplaceTrickplay;
+        }, ct), ct);
+    }
+
+    /// <summary>The item's <c>Etag</c>, which the server makes of when it last saved the item and nothing
+    /// else, asked for alone: the look a refresh's watch takes every few seconds.</summary>
+    public Task<ApertureResult<string?>> GetMetadataStampAsync(string itemId, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return Task.FromResult(ApertureResult<string?>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id"));
+        return Read(async () =>
+        {
+            var result = await _client.Items.GetAsync(q =>
+            {
+                var p = q.QueryParameters;
+                p.UserId = User.Id;
+                p.Ids = [id];
+                p.Fields = [ItemFields.Etag];
+                p.EnableImages = false;
+                p.EnableUserData = false;
+                p.EnableTotalRecordCount = false;
+            }, ct).ConfigureAwait(false);
+            return result?.Items is { Count: > 0 } items
+                ? ApertureResult<string?>.Success(items[0].Etag)
+                : ApertureResult<string?>.Fail(ApertureFailureKind.NotFound, "No such item");
+        }, ct);
+    }
+
+    public Task<ApertureResult<IReadOnlyList<MediaSegment>>> GetSegmentsAsync(string itemId, CancellationToken ct = default)
+    {
+        if (ParseId(itemId) is not { } id)
+            return Task.FromResult(ApertureResult<IReadOnlyList<MediaSegment>>.Fail(ApertureFailureKind.NotFound, $"'{itemId}' is not an item id"));
+        return Read(async () =>
+        {
+            var result = await _client.MediaSegments[id].GetAsync(cancellationToken: ct).ConfigureAwait(false);
+            return ApertureResult<IReadOnlyList<MediaSegment>>.Success(MapSegments(result?.Items));
+        }, ct);
+    }
+
+    /// <summary>The server's segments. One it cannot name ("Unknown") is no use: there is nothing to call the
+    /// button that skips it.</summary>
+    internal static IReadOnlyList<MediaSegment> MapSegments(IEnumerable<MediaSegmentDto>? segments)
+    {
+        var known = new List<MediaSegment>();
+        foreach (var dto in segments ?? [])
+        {
+            SegmentKind? kind = dto.Type switch
+            {
+                MediaSegmentDto_Type.Intro => SegmentKind.Intro,
+                MediaSegmentDto_Type.Recap => SegmentKind.Recap,
+                MediaSegmentDto_Type.Commercial => SegmentKind.Commercial,
+                MediaSegmentDto_Type.Preview => SegmentKind.Preview,
+                MediaSegmentDto_Type.Outro => SegmentKind.Credits,
+                _ => null,
+            };
+            if (kind is { } what && dto.StartTicks is { } start && dto.EndTicks is { } end)
+                known.Add(new MediaSegment(what, new TimeSpan(start), new TimeSpan(end)));
+        }
+        return MediaSegments.Tidy(known);
+    }
+
+    /// <summary>A call whose failure is an answer. A request that ran out of time is one too: only the
+    /// caller's own cancelling is thrown.</summary>
+    private async Task<ApertureResult<T>> Read<T>(Func<Task<ApertureResult<T>>> call, CancellationToken ct)
+    {
+        try
+        {
+            return await call().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            return ApertureResult<T>.Fail(JellyfinConnection.Classify(ex, Server.Host));
+        }
+    }
+
+    internal static ItemMetadata MapMetadata(BaseItemDto dto) => new()
+    {
+        Item = Map(dto),
+        OriginalTitle = Words(dto.OriginalTitle),
+        SortTitle = Words(dto.ForcedSortName),
+        Tagline = Words(dto.Taglines?.FirstOrDefault()),
+        Released = dto.PremiereDate,
+        Ended = dto.EndDate,
+        AirDays = (dto.AirDays ?? []).Where(d => d is not null).Select(d => d!.Value.ToString()).ToList(),
+        AirTime = Words(dto.AirTime),
+        CriticRating = dto.CriticRating,
+        Studios = (dto.Studios ?? []).Select(s => s.Name).OfType<string>().Where(n => n.Length > 0).ToList(),
+        Tags = dto.Tags ?? [],
+        Countries = dto.ProductionLocations ?? [],
+        OriginalLanguage = Words(dto.OriginalLanguage),
+        Ids = (dto.ProviderIds?.AdditionalData ?? new Dictionary<string, object>())
+            .Select(p => (p.Key, Value: Tag(dto.ProviderIds!.AdditionalData, p.Key)))
+            .Where(p => p.Value is not null)
+            .Select(p => new ProviderId(p.Key, p.Value!))
+            .OrderBy(p => p.Provider, StringComparer.OrdinalIgnoreCase).ToList(),
+        // Web addresses only: a link is handed to the desktop to open, and what a plugin on the server
+        // wrote there could name anything it opens, a program included.
+        Links = (dto.ExternalUrls ?? [])
+            .Select(u => (u.Name, Url: Uri.TryCreate(u.Url, UriKind.Absolute, out var url) ? url : null))
+            .Where(u => u.Name is { Length: > 0 } && u.Url is { Scheme: "http" or "https" })
+            .Select(u => new MetadataLink(u.Name!, u.Url!)).ToList(),
+        Locked = dto.LockData == true,
+        LockedFields = (dto.LockedFields ?? []).Where(f => f is not null).Select(f => f!.Value.ToString()).ToList(),
+        Path = Words(dto.Path),
+        Files = (dto.MediaSources ?? []).Select(MapFile).ToList(),
+    };
+
+    private static MediaFile MapFile(MediaSourceInfo source) => new()
+    {
+        Name = Words(source.Name),
+        Container = Words(source.Container),
+        Path = Words(source.Path),
+        Size = source.Size is > 0 ? source.Size : null,
+        BitRate = source.Bitrate is > 0 ? source.Bitrate : null,
+        RunTime = source.RunTimeTicks is { } ticks and > 0 ? new TimeSpan(ticks) : null,
+        Tracks = (source.MediaStreams ?? []).Select(MapTrack).OfType<MediaFileTrack>().ToList(),
+    };
+
+    /// <summary>A stream as a track; null for the ones that are none (the cover picture in a file, fonts,
+    /// data).</summary>
+    private static MediaFileTrack? MapTrack(MediaStream stream)
+    {
+        MediaTrackKind? kind = stream.Type switch
+        {
+            MediaStream_Type.Video => MediaTrackKind.Video,
+            MediaStream_Type.Audio => MediaTrackKind.Audio,
+            MediaStream_Type.Subtitle => MediaTrackKind.Subtitle,
+            _ => null,
+        };
+        if (kind is null) return null;
+        // Averaged over the file where the stream does not say: a variable rate has only that.
+        var rate = stream.ReferenceFrameRate ?? stream.AverageFrameRate ?? stream.RealFrameRate;
+        return new MediaFileTrack(kind.Value)
+        {
+            Title = Words(stream.Title),
+            Language = Words(stream.LocalizedLanguage) ?? Words(stream.Language),
+            Codec = Words(stream.Codec),
+            Profile = Words(stream.Profile),
+            BitRate = stream.BitRate is > 0 ? stream.BitRate : null,
+            BitDepth = stream.BitDepth is > 0 ? stream.BitDepth : null,
+            Default = stream.IsDefault == true,
+            Forced = stream.IsForced == true,
+            HearingImpaired = stream.IsHearingImpaired == true,
+            External = stream.IsExternal == true,
+            // A picture subtitle has the size it was drawn at, which says nothing about the picture.
+            Width = kind == MediaTrackKind.Video ? stream.Width : null,
+            Height = kind == MediaTrackKind.Video ? stream.Height : null,
+            AspectRatio = Words(stream.AspectRatio),
+            FrameRate = kind == MediaTrackKind.Video && rate is > 0 ? rate : null,
+            Interlaced = stream.IsInterlaced == true,
+            DynamicRange = kind == MediaTrackKind.Video ? RangeName(stream.VideoRangeType) : null,
+            ColorSpace = Words(stream.ColorSpace),
+            PixelFormat = Words(stream.PixelFormat),
+            ChannelLayout = Words(stream.ChannelLayout),
+            Channels = stream.Channels is > 0 ? stream.Channels : null,
+            SampleRate = stream.SampleRate is > 0 ? stream.SampleRate : null,
+        };
+    }
+
+    /// <summary>The picture's dynamic range in words; null when the server does not know. An "EL" is Dolby
+    /// Vision's enhancement layer, which changes nothing about what a screen shows of it.</summary>
+    internal static string? RangeName(MediaStream_VideoRangeType? range) => range switch
+    {
+        MediaStream_VideoRangeType.SDR => "SDR",
+        MediaStream_VideoRangeType.HDR10 => "HDR10",
+        MediaStream_VideoRangeType.HDR10Plus => "HDR10+",
+        MediaStream_VideoRangeType.HLG => "HLG",
+        MediaStream_VideoRangeType.DOVI or MediaStream_VideoRangeType.DOVIWithEL => "Dolby Vision",
+        MediaStream_VideoRangeType.DOVIWithHDR10 => "Dolby Vision with HDR10",
+        MediaStream_VideoRangeType.DOVIWithHDR10Plus or MediaStream_VideoRangeType.DOVIWithELHDR10Plus => "Dolby Vision with HDR10+",
+        MediaStream_VideoRangeType.DOVIWithHLG => "Dolby Vision with HLG",
+        MediaStream_VideoRangeType.DOVIWithSDR => "Dolby Vision with SDR",
+        _ => null,
+    };
+
+    private static string? Words(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     /// <summary>
     /// Image URLs carry the token as a query parameter rather than a header: they are

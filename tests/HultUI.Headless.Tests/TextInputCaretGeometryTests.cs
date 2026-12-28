@@ -456,6 +456,10 @@ public sealed class TextInputCaretGeometryTests : IDisposable
         }
     }
 
+    /// <summary>On UIA a password field offers its bullets as text, as a WPF PasswordBox offers its mask
+    /// characters, with their caret's box (round 21; plan 17 round 22 step 24 gave them back after step 10
+    /// took the pattern away, as a Win32 password edit offers none). What the bridge holds of its text is
+    /// only the bullets.</summary>
     [WindowsFact]
     [SupportedOSPlatform("windows")]
     public void UIA_APasswordField_OffersItsBulletsAsText_WithItsCaretsBox()

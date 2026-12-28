@@ -119,7 +119,7 @@ internal sealed unsafe partial class WebView2View : IWebEngineView, IReleasesGpu
         _environment = environment;
 
         var env3 = Com.TryQueryInterface(environment, ICoreWebView2Environment3.IID);
-        if (env3 == 0) { Fail(WebFailure.InitializationFailed, "The installed WebView2 Runtime is too old for visual hosting."); return; }
+        if (env3 == 0) { Fail(WebFailure.InitializationFailed, WebViewStrings.Current.WebView2TooOld); return; }
         try
         {
             _creating = ComHandler.ForResult(ICoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler.IID, OnControllerCreated);
@@ -468,13 +468,13 @@ internal sealed unsafe partial class WebView2View : IWebEngineView, IReleasesGpu
         switch (Com.Get<int>(args, ICoreWebView2ProcessFailedEventArgs.get_ProcessFailedKind, "get_ProcessFailedKind"))
         {
             case 0:   // BROWSER_PROCESS_EXITED: every view of this environment is gone
-                Fail(WebFailure.EngineExited, "The WebView2 browser process exited.");
+                Fail(WebFailure.EngineExited, WebViewStrings.Current.BrowserExited);
                 break;
             case 1:   // RENDER_PROCESS_EXITED
-                Raise(new WebEngineEvent.ProcessFailed("The page's process exited.", CanReload: true));
+                Raise(new WebEngineEvent.ProcessFailed(WebViewStrings.Current.PageExited, CanReload: true));
                 break;
             case 2:   // RENDER_PROCESS_UNRESPONSIVE
-                Raise(new WebEngineEvent.ProcessFailed("The page stopped responding.", CanReload: true));
+                Raise(new WebEngineEvent.ProcessFailed(WebViewStrings.Current.PageNotResponding, CanReload: true));
                 break;
             // Frame, utility, GPU and helper processes: WebView2 restarts those itself.
         }

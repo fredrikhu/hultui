@@ -1,3 +1,4 @@
+using HultUI.Core.Rendering;
 using HultUI.Text;
 using SkiaSharp;
 using SkiaSharp.HarfBuzz;
@@ -20,8 +21,9 @@ namespace HultUI.Rendering.Skia;
 /// read, a UTF-8 copy of the text and five arrays of results: 936 B to shape "Office", against
 /// 176 B now, the run and its glyph array. The positions are SKShaper's arithmetic, to the bit;
 /// <c>ShaperEquivalenceTests</c> holds the two together over every script the system's fonts
-/// cover. The cluster numbers HarfBuzz gives back count UTF-16 units now instead of UTF-8
-/// bytes; nothing reads them.</para>
+/// cover, but for a tab: fonts have no glyph for one, so SKShaper drew the box of a missing
+/// character, and it is laid as <see cref="TextMeasure.TabSpaces"/> spaces here. The cluster
+/// numbers HarfBuzz gives back count UTF-16 units now instead of UTF-8 bytes.</para>
 ///
 /// <para>The kept buffer and font size serve one call at a time. Text services are for one
 /// thread, but <see cref="HultUI.Core.Rendering.TextMeasure"/>'s context is process-wide, so
@@ -145,6 +147,18 @@ public sealed class SkiaTextShaper : ITextShaper, IShapesWithCuts, IDisposable
             pens = new float[count];
         }
 
+        // A tab is one blank glyph, the space's, as wide as several: found by its cluster, and by its
+        // glyph, since a mark after it shares its cluster.
+        bool tabs = text.Contains('\t') && hbFont.TryGetNominalGlyph(' ', out _);
+        uint tabGlyph = 0, space = 0;
+        int tabAdvance = 0;
+        if (tabs)
+        {
+            hbFont.TryGetNominalGlyph('\t', out tabGlyph);
+            hbFont.TryGetNominalGlyph(' ', out space);
+            tabAdvance = TextMeasure.TabSpaces * hbFont.GetHorizontalGlyphAdvance(space);
+        }
+
         // SKShaper's arithmetic, in its order: a glyph sits at the pen plus its offset (HarfBuzz's
         // y grows up, Skia's down), then the pen moves on by its advance. A glyph's advance is the
         // distance to the next glyph's position, and the last one's to the run's width.
@@ -159,14 +173,15 @@ public sealed class SkiaTextShaper : ITextShaper, IShapesWithCuts, IDisposable
                     | ((infos[i].GlyphFlags & HarfBuzzSharp.GlyphFlags.UnsafeToBreak) != 0 ? RunCuts.Unsafe : 0);
                 pens![i] = penX;
             }
+            bool tab = tabs && infos[i].Codepoint == tabGlyph && text[(int)infos[i].Cluster] == '\t';
             float nextX = penX + positions[i].XOffset * scaleX;
             float nextY = penY - positions[i].YOffset * scaleY;
             if (i > 0)
                 glyphs[i - 1] = new GlyphPosition(glyphId, x, y, nextX - x);
-            glyphId = infos[i].Codepoint;
+            glyphId = tab ? space : infos[i].Codepoint;
             x = nextX;
             y = nextY;
-            penX += positions[i].XAdvance * scaleX;
+            penX += (tab ? tabAdvance : positions[i].XAdvance) * scaleX;
             penY += positions[i].YAdvance * scaleY;
         }
         if (count > 0)

@@ -49,7 +49,7 @@ public sealed partial class ApertureApp
         var page = Flex.Column(gap: 0);
         page.AddChild(BuildHero(item));
 
-        var body = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.S5));
+        var body = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.PageSide));
 
         if (item.Overview is { Length: > 0 } overview)
             body.AddChild(Text.New(overview).FontSize(13.5f).TextColor(Halide.TextDim).MaxWidth(Dimension.Px(820)));
@@ -86,15 +86,13 @@ public sealed partial class ApertureApp
     /// </summary>
     private Element BuildHero(MediaItem item)
     {
-        var hero = Box.New().Height(HeroHeight).FlexShrink(0)
-            .AlignItems(AlignItems.Stretch)
-            .Background(Halide.Raised);
+        var hero = HeroBox(Halide.CloseSide, out var picture, out var content);
 
         // The picture's element is there with no picture too, and draws nothing: while the picture is
         // on the way it takes it when it lands, in place, and one that failed leaves it as it is.
         var art = HeroInPlace(ImageUrlFor(item, ImageKind.Backdrop, null)?.ToString(),
             ArtAspect(item, ImageKind.Backdrop), (width, height) => ImageUrlFor(item, ImageKind.Backdrop, width, height));
-        hero.AddChild(Waiting(PictureLook(Image.New(), art.Picture), art.Wait));
+        picture.AddChild(Waiting(PictureLook(Image.New(), art.Picture), art.Wait));
 
         // Two scrims: one up from the bottom edge for the title block, one in from the
         // left for the verbs. Both are the app ground's own colour, so the hero dissolves
@@ -108,7 +106,7 @@ public sealed partial class ApertureApp
         vertical.Position.Type = PositionType.Absolute;
         vertical.Position.Left = Dimension.Px(0);
         vertical.Position.Top = Dimension.Px(0);
-        hero.AddChild(vertical);
+        picture.AddChild(vertical);
 
         var horizontal = Box.New().Size(Dimension.Percent(70), Dimension.Percent(100));
         horizontal.BackgroundGradient = Halide.BackdropScrim(vertical: false);
@@ -116,15 +114,7 @@ public sealed partial class ApertureApp
         horizontal.Position.Type = PositionType.Absolute;
         horizontal.Position.Left = Dimension.Px(0);
         horizontal.Position.Top = Dimension.Px(0);
-        hero.AddChild(horizontal);
-
-        var content = Flex.Row(gap: Halide.S5)
-            .Padding(new Thickness(Halide.Phone ? Halide.S4 : Halide.S5))
-            .AlignItems(AlignItems.FlexEnd)
-            .Size(Dimension.Percent(100), Dimension.Percent(100));
-        content.Position.Type = PositionType.Absolute;
-        content.Position.Left = Dimension.Px(0);
-        content.Position.Bottom = Dimension.Px(0);
+        picture.AddChild(horizontal);
 
         // The poster, unless this is an episode — an episode's primary image is a still
         // from the episode, which the backdrop behind it already is. Nor on a phone: beside a
@@ -181,7 +171,7 @@ public sealed partial class ApertureApp
         return block;
     }
 
-    /// <summary>Play (or Resume, with where from), then the two toggles. Nothing else: a
+    /// <summary>Play (or Resume, with where from), then the two toggles, and "…" for the rest: a
     /// detail page that opens with six buttons hides the one that matters.</summary>
     private Element ActionRow(MediaItem item)
     {
@@ -205,8 +195,8 @@ public sealed partial class ApertureApp
                 row.AddChild(Ui.Button(ButtonVariant.Secondary, "From the start",
                     () => Play(item, TimeSpan.Zero), "detail-play-start", Icons.Play));
 
-            // Download, or what the download is doing (ApertureApp.Downloads.cs).
-            if (DownloadButton(item) is { } download) row.AddChild(download);
+            // Download, or what the download is doing: a part, which progress builds alone (ApertureApp.Downloads.cs).
+            if (PlaceDownloadButton(item) is { } download) row.AddChild(download);
         }
         else if (item.Kind is MediaKind.Series or MediaKind.Season)
         {
@@ -252,6 +242,8 @@ public sealed partial class ApertureApp
             item.IsFavorite ? "In favourites" : "Add to favourites",
             item.IsFavorite, () => ToggleFavorite(item), "detail-favorite"));
         if (MissingSeasonsButton(item) is { } missing) row.AddChild(missing);
+        // Its metadata, shown and refreshed (ApertureApp.Metadata.cs).
+        if (MoreButton(item) is { } more) row.AddChild(more);
         MarkArrivalFocus(row, verbs, verbsKnown);
         return row;
     }
@@ -281,10 +273,9 @@ public sealed partial class ApertureApp
             .Cursor(CursorType.Pointer)
             .Tooltip(label)
             .AccessibleRole(AccessibilityRole.Button).AccessibleName(label)
-            .AutomationId(automationId)
-            .Pressable();
+            .AutomationId(automationId);
         b.AddChild(Ui.Icon(glyph, 15f, on ? Halide.Accent : Halide.TextDim));
-        b.OnClick(_ => onClick());
+        b.Pressable(onClick);
         return b;
     }
 
@@ -296,7 +287,7 @@ public sealed partial class ApertureApp
         if (seasons.Count > 0)
             // With nothing to play, the first season takes the keyboard (MarkArrivalCard).
             return CardRow($"{seasons.Count} season{(seasons.Count == 1 ? "" : "s")}", seasons,
-                item => MarkArrivalCard(SeasonCard(item, series.Id)), 130f, "row-seasons-" + series.Id);
+                item => MarkArrivalCard(SeasonCard(item, series.Id)), SeasonCardWidth, "row-seasons-" + series.Id);
 
         // A series whose episodes hang straight off it — a mini-series, or a library
         // whose folders were never split into seasons. Showing "no seasons" over a series
@@ -324,29 +315,31 @@ public sealed partial class ApertureApp
 
     private Element EpisodeRow(MediaItem episode)
     {
-        var row = Flex.Row(gap: Halide.S4).AlignItems(AlignItems.Center)
+        // In a slim window the words go under the still, and the runtime under them.
+        var row = (Halide.Slim ? Flex.Column(gap: Halide.S2) : Flex.Row(gap: Halide.S4).AlignItems(AlignItems.Center))
             .Padding(new Thickness(Halide.S2))
             .CornerRadius(Halide.Radius2)
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(CardName(episode, AccessibleNameFor(episode)))
-            .AutomationId("episode-" + episode.Id)
-            .Pressable();
+            .AutomationId("episode-" + episode.Id);
 
-        row.AddChild(Artwork(episode, ImageKind.Primary, 160f, 90f, Halide.Radius1));
+        float still = MathF.Floor(MathF.Min(160f, Halide.ContentWidth - Halide.S2 * 2));
+        row.AddChild(Artwork(episode, ImageKind.Primary, still, MathF.Round(still * 9f / 16f), Halide.Radius1));
 
         var text = Flex.Column(gap: 3).FlexGrow(1).FlexShrink(1);
         var heading = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
         if (episode.IndexNumber is { } number)
             heading.AddChild(Ui.Mono(number.ToString("00"), 12f, Halide.TextFaint));
-        heading.AddChild(Ui.Line(episode.Name, 13.5f, Halide.Text));
+        heading.AddChild(Ui.Line(episode.Name, 13.5f, Halide.Text).MaxLines(Halide.Slim ? 2 : 1));
         text.AddChild(heading);
         if (episode.Overview is { Length: > 0 } overview)
             text.AddChild(Text.New(overview).FontSize(12f).TextColor(Halide.TextMuted)
-                .MaxLines(2).TextOverflow(TextOverflow.Ellipsis));
+                .MaxLines(Halide.Slim ? 4 : 2).TextOverflow(TextOverflow.Ellipsis));
         row.AddChild(text);
 
-        var right = Flex.Column(gap: 4).AlignItems(AlignItems.FlexEnd).FlexShrink(0);
+        var right = Halide.Slim ? Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center)
+            : Flex.Column(gap: 4).AlignItems(AlignItems.FlexEnd).FlexShrink(0);
         if (episode.RunTime is { } run) right.AddChild(Ui.Mono(Ui.Runtime(run), 11.5f, Halide.TextFaint).AccessibleName(Ui.SpokenRuntime(run)));
         if (episode.Played) right.AddChild(Ui.Icon(Icons.Watched, 14f, Halide.StatusOk));
         else if (episode.ResumePosition is { } at && episode.RunTime is { } total)
@@ -355,7 +348,7 @@ public sealed partial class ApertureApp
 
         // Starting from an episode queues the rest of them: clicking the fourth of twelve
         // means "from here", not "this one only".
-        row.OnClick(_ =>
+        row.Pressable(() =>
         {
             var season = Children.Where(c => c.IsPlayable).ToList();
             int at = season.FindIndex(c => c.Id == episode.Id);
@@ -391,8 +384,9 @@ public sealed partial class ApertureApp
             {
                 var names = string.Join(", ", group.Select(p => p.Name).Take(3));
                 var chunk = Flex.Row(gap: 6).AlignItems(AlignItems.Center).FlexShrink(0);
-                chunk.AddChild(Ui.Line(KindLabel(group.Key, group.Count()), 11.5f, Halide.TextFaint));
-                chunk.AddChild(Ui.Line(names, 12f, Halide.TextDim));
+                chunk.AddChild(Ui.Line(KindLabel(group.Key, group.Count()), 11.5f, Halide.TextFaint).FlexShrink(0));
+                chunk.AddChild(Ui.Line(names, 12f, Halide.TextDim).MaxLines(Halide.Narrow ? 4 : 1));
+                if (Halide.Narrow) chunk.FlexShrink(1).MaxWidth(Dimension.Px(Halide.ContentWidth));
                 line.AddChild(chunk);
             }
             column.AddChild(line);
@@ -420,8 +414,7 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(person.Role is { Length: > 0 } role ? $"{person.Name} as {role}" : person.Name)
             .AutomationId("person-" + person.Id)
-            .Tooltip(person.Role is { Length: > 0 } r ? $"{person.Name} — {r}" : person.Name)
-            .Pressable();
+            .Tooltip(person.Role is { Length: > 0 } r ? $"{person.Name} — {r}" : person.Name);
 
         // Round, so a face reads as a person and not as another poster on the shelf.
         var portrait = Box.New()
@@ -448,7 +441,7 @@ public sealed partial class ApertureApp
             caption.AddChild(Ui.Line(role2, 11f, Halide.TextMuted).TextAlign(TextAlign.Center));
         card.AddChild(caption);
 
-        card.OnClick(_ => Navigate(new Route(ApertureView.Person, person.Id, person.Name)));
+        card.Pressable(() => Navigate(new Route(ApertureView.Person, person.Id, person.Name)));
         return card;
     }
 

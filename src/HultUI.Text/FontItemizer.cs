@@ -96,6 +96,12 @@ internal static class FontItemizer
             {
                 resolvedFont = primaryFont;
             }
+            else if (codepoint == '\t' && primaryFont.HasGlyph(' '))
+            {
+                // Hardly any face has a glyph for a tab, and none needs one: the shaper lays it as
+                // spaces (ITextShaper), so it goes where a space would.
+                resolvedFont = primaryFont;
+            }
             else
             {
                 resolvedFont = fonts.MatchCharacter(codepoint, weight, slant, hanContext) ?? primaryFont;

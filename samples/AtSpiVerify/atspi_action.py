@@ -31,7 +31,8 @@ def main():
     if app is None:
         print("No populated HultUI app found"); return
 
-    kids = [app.get_child_at_index(i) for i in range(app.get_child_count())]
+    window = app.get_child_at_index(0)
+    kids = [window.get_child_at_index(i) for i in range(window.get_child_count())]
     for i, c in enumerate(kids):
         print(f"  child[{i}] role={c.get_role_name()!r} name={c.get_name()!r}")
     button = next((c for c in kids if c.get_role_name() in ("push button", "button")), None)

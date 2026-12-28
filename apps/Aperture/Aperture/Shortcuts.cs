@@ -32,6 +32,7 @@ internal static class Shortcuts
         map.Add("player.fullscreen", player, "Full screen", K(KeyCode.F));
         map.Add("player.chapters", player, "Chapters", K(KeyCode.C));
         map.Add("player.queue", player, "Up next", K(KeyCode.Q));
+        map.Add("player.skip", player, "Skip the intro, recap or credits", K(KeyCode.S));
         map.Add("player.nextChapter", player, "Next chapter", K(KeyCode.PageDown));
         map.Add("player.previousChapter", player, "Previous chapter", K(KeyCode.PageUp));
 

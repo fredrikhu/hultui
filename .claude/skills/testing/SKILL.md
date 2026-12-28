@@ -13,6 +13,7 @@ The framework has three test layers plus ad-hoc verification. Pick the lowest la
 |---|---|---|
 | `tests/HultUI.Core.Tests` | unit | elements, layout, events, reactivity, styling, dialogs, a11y tree — no session, `StubMeasureContext` for text |
 | `tests/HultUI.Headless.Tests` | headless integration | HeadlessSession itself + framework behaviors needing real layout/render (e.g. `ScrollIntoViewTests`, `GeometryQueryTests`) |
+| `tests/HultUI.Samples.PerfSuite.Tests` | performance gate | every perf-suite scenario's allocated bytes, shaper calls, component builds, elements and frames against `counts.json`; no times. A change that moves them on purpose: `HULTUI_UPDATE_COUNTS=1` (`docs/CI.md`, The performance gate). Release only |
 | `tests/HultUI.Samples.TodoList.Tests` | component | sample app logic via direct tree-walk + `EventDispatcher.Dispatch` (no session) |
 | `tests/Junction.Tests` | app | `apps/Junction`: pure logic (diff/conflict/patch/graph parsing), `GitRepository` against real temp repos, plus the whole app hosted headless |
 | `tests/VesperCommander.Tests` | app | `apps/VesperCommander`: engines (find/sync/rename/diff/archive) plus headless hosting |
@@ -73,9 +74,14 @@ page; `HWND_TOPMOST` hit tests) and WebView2Tests' two DevTools tests (the brows
 DevTools window; F12 needs keyboard focus). They use `[UiForegroundFact]` and skip, saying why,
 unless both variables are set. Never set it on a machine someone is using.
 
+**`HULTUI_UITESTS_DISPLAY_SCALE=1` is the third gate**, for `DisplayScaleChangeUiTests`: they
+change the scale of the first display (`DisplayScale`, put back on dispose), and every window on
+it changes with it. Only in a virtual machine.
+
 - `dotnet build`/`dotnet test` take **one** project per invocation (MSB1008) — run them separately or use the solution.
 - MSB3027 "file locked" usually means a previously launched sample app still holds its exe — find and `Stop-Process` it.
-- Reference CI: `.github/workflows/ci.yml` (`test` on hosted windows-2025 runs the whole slnx and lets the UiTests skip themselves; `test-linux` on hosted ubuntu-24.04 with the slnf). GitHub-hosted runners only, never self-hosted: `docs/CI.md`.
+- Reference CI: `.github/workflows/ci.yml`, explained in `docs/CI.md` (What runs where). **A pull request does not run an app's tests unless it changes that app**: it builds everything and runs the framework's tests, and `main` runs all of them after the merge. So before a framework change that apps may feel, run those apps' tests here (`dotnet test tests/Junction.Tests -c Release`), or give the pull request the label `full-tests`. `python scripts/ci/select_tests.py plan --base origin/main` prints what a branch will run. GitHub-hosted runners only, never self-hosted.
+- **An app's test that finds a framework bug needs a small framework test beside the fix**, one that fails without it and has no app in it (`HultUI.Core.Tests` or `HultUI.Headless.Tests`). Otherwise the next pull request can bring the bug back unseen.
 
 ### On Linux, from this Windows machine (WSL)
 
@@ -147,6 +153,7 @@ session.PumpFrame(TimeSpan.FromMilliseconds(600));  // virtual time: tooltips, a
 - **`AsyncLoader` is deterministic under a session**: its producers run at the top of the next `PumpFrame` and the value applies in that same frame — one pump per load stage (a tree → selection → content chain is three pumps), no `PumpUntil`, no load-sensitivity. Producers do *not* run inline during `Load` (tried; broke code that needs the value on a later frame). One frame's producers run concurrently on the pool (off the test thread, as in an app) and their values apply in request order.
 - `PumpUntil`/`PumpUntilCompleted` are the *only* real-time escape — use exactly at boundaries the session does not control (raw `Task.Run`, git subprocesses posting back via `InvokeOnMainThread`). **`PumpFrame()` does not wait**, so a `for` loop of them advances almost no wall-clock and that kind of background work never finishes — a debug probe built that way reported a "permanently stuck loader" that was simply never given time. Wait with `PumpUntil`, or pump with a real sleep.
 - Render regressions: `HeadlessOptions.DeterministicRecording()` → assert on `window.RenderLog` text baselines (readable, git-diffable). `FixedMetricsMeasureContext` makes them cross-OS.
+- `Assert.Empty(window.AuditAccessibility())` for names, contrast, target size and keyboard access in the state on screen (`docs/HEADLESS.md` → Accessibility Audit). A new built-in control or state goes in `AccessibilityGalleryTests`, which fails until it is there.
 - `window.CapturePixels()` for pixels, but **never** pixel-exact text asserts across OSes (system fonts differ) — unless the session is `HeadlessOptions.Golden()`: then `GoldenImage.Match(window, "name")` compares against `Golden/name.png` beside the test, byte-identical on Windows and Linux. `HULTUI_UPDATE_GOLDENS=1` writes baselines; look at each PNG before committing. See `docs/HEADLESS.md` → Golden Images.
 
 ## Hosting a full sample app headlessly
@@ -200,6 +207,7 @@ Each row shows the last frame's value plus a rolling 5s peak. Reading them:
 9. **An element's box is not what the text drew.** A stretched `TextElement` always fills its cell, so `Layout.AbsoluteBorderBox.Width` tells you nothing about how much text was laid out — a test asserting "the line reaches the cell edge" against it passes even when the line stops a third of the way in. The laid-out extent is in `TextElement._lines` (`TextLineBox[]`, populated when the label is `Selectable`), or assert at the `TextPipeline` level with a stub font of fixed character width (`TextPipelineTests`).
 11. **"Allocates nothing" tests measure with `Allocations.Least` / `PerCall`** (`tests/Shared/Allocations.cs`, linked into each project that has one), never one bare `GC.GetAllocatedBytesForCurrentThread` round. One round fails now and then on a one-off, mostly on the first run after a build: a buffer growing to its high-water mark, or a GC suspension retiring the thread's ~8 KB allocation piece, whose unused rest the counter then reports as allocated with no object behind it (seen in the parallel Skia suite, up to 7.7 KB). A project that links the helper also sets `<TieredPGO>false</TieredPGO>`: with PGO, tier-1 code puts a boxed enumerator or closure on the stack and the extra rounds stop seeing a real per-frame allocation. Negative control: a `foreach` over `Children` in `ScrollViewElement.UpdateScrollExtent` must fail the Headless frame tests at 40 B a frame.
 10. **A view that replaces (not layers over) the tree can be keyboard-dead.** `Ref<T>.Current` is never cleared on unmount and `Element.Focus()` accepts a detached element, so `myRef.Current?.Focus()` after a rebuild that dropped the element focuses a corpse — keys then dispatch to a one-element parent chain and never reach the root handler. Test any full-screen mode by pressing the key that *leaves* it, and then a plain key to prove the restored tree got the keyboard back (`DiffViewTests`). This is invisible to a test that only asserts the view opened.
+12. **No tight limit on real time.** CI runs every framework test project side by side on 4 cores, so any thread can stand still for a second. "Done within 500 ms", or a `Thread.Sleep(50)` before looking, fails there now and then, and one flaky test holds up every merge. See *Tests that hold on a busy machine*.
 
 ## Polling hides bugs that only an idle app has
 
@@ -214,6 +222,27 @@ So when the thing under test is **whether an update propagates**, assert the mec
 - keep `PumpUntil` for genuinely waiting on async completion, which is what it is for.
 
 Same shape as gotcha 2: incidental rebuilds also come from a `GitWatcher` firing, a toast timer, or hover — none of which the idle app is doing while the user stares at a spinner.
+
+## Tests that hold on a busy machine
+
+What to use instead of a limit on the clock, best first:
+
+- **Virtual time**: `session.Time` moves only when the test moves it. But `PumpUntil` passes one frame of it per turn, for as long as a background thread keeps it waiting: a test of a timer waits with `PumpFrame(TimeSpan.Zero)` (`Term.EmitInNoTime`).
+- **An event**: hold the slow side until the fast side has answered, and assert that it did (`HighlighterConcurrencyTests`, `AnUnreadInput_DoesNotBlockTheCaller`). In place of a sleep before "nothing was sent", send a mark down the same queue and wait for it (`Term.Settle`): the sleep also passes when the wrong thing is only late.
+- **The code's own limit, made longer**: an internal field the test sets (`LinuxDesktopPreferences.FirstAnswer`), so that a lost wake takes 20 s and a busy machine never does.
+- **The least, or the middle one, of several rounds**, where the claim is about time itself (`RunFrame_DoesNotWait`). A bug slows them all, a busy machine only some.
+
+A limit that only ends a hang is fine: 10 s or more. To see such a failure here, run the test on one core shared with six busy processes, which end by themselves:
+
+```powershell
+$core = [IntPtr](1 -shl 20)          # one core; children inherit it, so use a shell of its own
+(Get-Process -Id $PID).ProcessorAffinity = $core
+$busy = 1..6 | % { Start-Process pwsh -PassThru -WindowStyle Hidden '-NoProfile', '-Command', '$w=[Diagnostics.Stopwatch]::StartNew(); while($w.Elapsed.TotalSeconds -lt 300){}' }
+1..5 | % { dotnet vstest tests/<project>/bin/Release/net11.0/<project>.dll '/TestCaseFilter:FullyQualifiedName~<test>' }
+$busy | % { if (-not $_.HasExited) { $_.Kill() } }   # by handle: others' busy processes are not yours
+```
+
+Build first, without the load. A whole suite run this way once finds the tests nobody suspected: `Term.Settle` was found so.
 
 ## Assert against what is actually rendered
 

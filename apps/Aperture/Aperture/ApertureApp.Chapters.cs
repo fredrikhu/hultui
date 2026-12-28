@@ -174,18 +174,10 @@ public sealed partial class ApertureApp
         var chapters = PlayingChapters;
         int current = ChapterHere();
 
-        var panel = Flex.Column(gap: 0)
-            .Width(320)
-            .Background(Halide.Surface)
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 0, 1))
+        var panel = PlayerPanel(320)
             .AccessibleRole(AccessibilityRole.List)
             .AccessibleName("Chapters")
             .AutomationId("chapters");
-        panel.Position.Type = PositionType.Absolute;
-        panel.Position.Right = Dimension.Px(0);
-        panel.Position.Top = Dimension.Px(0);
-        panel.Box.Height = Dimension.Percent(100);
-        panel.ZIndex(12);
 
         var head = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center).FlexShrink(0)
             .Height(56).Padding(new Thickness(0, Halide.S4, 0, Halide.S4))
@@ -211,8 +203,7 @@ public sealed partial class ApertureApp
                 .Cursor(CursorType.Pointer)
                 .AccessibleRole(AccessibilityRole.Button)
                 .AccessibleName(here ? $"{chapter.Name}, playing now" : chapter.Name)
-                .AutomationId($"chapter-{index}")
-                .Pressable();
+                .AutomationId($"chapter-{index}");
             if (here) row.Background(Halide.Tint(Halide.Accent));
 
             // The picture the server extracted for the mark, when it has one. A chapter
@@ -223,7 +214,7 @@ public sealed partial class ApertureApp
             text.AddChild(Ui.Line(chapter.Name, 12.5f, here ? Halide.Text : Halide.TextDim));
             text.AddChild(Ui.Mono(Ui.Clock(chapter.Start), 11f, here ? Halide.Accent300 : Halide.TextFaint));
             row.AddChild(text);
-            row.OnClick(_ => SeekToChapter(index));
+            row.Pressable(() => SeekToChapter(index));
             if (!here) row.HoverBg(Halide.Raised);
             list.AddChild(row);
         }

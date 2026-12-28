@@ -18,7 +18,7 @@ namespace Junction.Tests;
 [Collection("JunctionDiff")]
 public class HighlightResumeTests
 {
-    private const int FileLines = 9_000;   // a walk of about 1.5 s here, of which 0.3 s before the key
+    private const int FileLines = 9_000;   // of which about 1,000 are walked before the key (HeldWalkClock)
     private const int ChangedLine = FileLines - 10;
 
     [Fact]
@@ -26,9 +26,9 @@ public class HighlightResumeTests
     {
         Hosted((session, app, repo) =>
         {
-            int read = Open(session, app, "src/Huge.cs");
+            Open(session, app, "src/Huge.cs", hold: true);
             string key = (string)Field(app, "_highlightShown")!;
-            LeavePartWay(session, app, key, read);
+            LeavePartWay(session, app, key);
             int reads = app.HighlightFileReads, lines = app.HighlightLinesTokenized;
 
             session.Window.PressKey(KeyCode.Up);   // back to Huge.cs
@@ -51,9 +51,9 @@ public class HighlightResumeTests
     {
         Hosted((session, app, repo) =>
         {
-            int read = Open(session, app, "src/Huge.cs");
+            Open(session, app, "src/Huge.cs", hold: true);
             string key = (string)Field(app, "_highlightShown")!;
-            LeavePartWay(session, app, key, read);
+            LeavePartWay(session, app, key);
             int reads = app.HighlightFileReads;
 
             Invoke(app, "RetokenizeCode");
@@ -78,9 +78,9 @@ public class HighlightResumeTests
         Hosted((session, app, repo) =>
         {
             app.HighlightIdleCollect = TimeSpan.FromMilliseconds(200);
-            int read = Open(session, app, "src/Huge.cs");
+            Open(session, app, "src/Huge.cs", hold: true);
             string key = (string)Field(app, "_highlightShown")!;
-            LeavePartWay(session, app, key, read);
+            LeavePartWay(session, app, key);
             session.PumpUntil(() => app.HighlightIdleCollections > 0, TimeSpan.FromSeconds(10));
             int collections = app.HighlightIdleCollections;
             Rest(session, 600);
@@ -214,32 +214,25 @@ public class HighlightResumeTests
         while (DateTime.UtcNow < until) { session.PumpFrame(); Thread.Sleep(5); }
     }
 
-    /// <summary>The reader stays on the file a moment, then a key takes them to the next one,
-    /// which cancels its walk; until a walk is kept with its texts (a busy machine may still be
-    /// reading at the key, and then only the texts are kept), and the next file's colours have
-    /// landed.</summary>
-    private static void LeavePartWay(HeadlessSession session, JunctionApp app, string key, int read)
+    /// <summary>The reader stays on the file until its walk is part-way (<see cref="Open"/> had it
+    /// held there), then a key takes them to the next one, which cancels the walk; until the walk is
+    /// kept with its texts and the next file's colours have landed.</summary>
+    private static void LeavePartWay(HeadlessSession session, JunctionApp app, string key)
     {
-        for (int tries = 0; ; tries++)
-        {
-            Assert.True(SpinWait.SpinUntil(() => app.HighlightsRead > read, TimeSpan.FromSeconds(30)),
-                "the tokenize never got past its rest");
-            Thread.Sleep(300);   // no frame runs, so nothing cancels it
+        var clock = (HeldWalkClock)app.HighlightClock!;
+        clock.WaitHeld();
 
-            // To Small.cs, uncoloured: a key to a file whose colours are known leaves the walk going.
-            Highlights(app).Clear();
-            session.Window.PressKey(KeyCode.Down);
-            session.PumpUntil(() => app.HighlightsPending == 0 && ShownIsCached(app) && Field(app, "_highlightRunning") is null,
-                TimeSpan.FromSeconds(30));
-            Assert.False(Highlights(app).Contains(key), "the whole file was coloured before the key");
-            Assert.True(KeptTexts(app).Contains(key), "the texts of the file left part-way are not kept");
-            if (WalkKept(app, key)) return;
-
-            Assert.True(tries < 5, "no walk was kept in six visits");
-            read = app.HighlightsRead;
-            session.Window.PressKey(KeyCode.Up);
-            session.PumpFrame();
-        }
+        // To Small.cs, uncoloured: a key to a file whose colours are known leaves the walk going.
+        Highlights(app).Clear();
+        session.Window.PressKey(KeyCode.Down);
+        session.PumpUntil(() => Field(app, "_highlightCancel") is CancellationTokenSource { IsCancellationRequested: true },
+            TimeSpan.FromSeconds(30));
+        clock.Release();
+        session.PumpUntil(() => app.HighlightsPending == 0 && ShownIsCached(app) && Field(app, "_highlightRunning") is null,
+            TimeSpan.FromSeconds(30));
+        Assert.False(Highlights(app).Contains(key), "the whole file was coloured before the key");
+        Assert.True(KeptTexts(app).Contains(key), "the texts of the file left part-way are not kept");
+        Assert.True(WalkKept(app, key), "no walk was kept with the texts");
     }
 
     /// <summary>Whether SyntaxHighlighter keeps a walk with the file's kept texts: it does once the
@@ -294,21 +287,20 @@ public class HighlightResumeTests
     private static void Invoke(JunctionApp app, string method, params object?[] args) =>
         typeof(JunctionApp).GetMethod(method, All)!.Invoke(app, args);
 
-    /// <summary>The Commit tab, open on <paramref name="path"/>, its colours on their way; what
-    /// <see cref="JunctionApp.HighlightsRead"/> was before they were asked for.</summary>
-    private static int Open(HeadlessSession session, JunctionApp app, string path)
+    /// <summary>The Commit tab, open on <paramref name="path"/>, its colours on their way, or with
+    /// <paramref name="hold"/> held part-way until <see cref="LeavePartWay"/>.</summary>
+    private static void Open(HeadlessSession session, JunctionApp app, string path, bool hold = false)
     {
         session.Window.PressKey(KeyCode.Digit3);
         session.PumpUntil(() => Detail(app) > 0, TimeSpan.FromSeconds(30));
         // What PickInitialFile asked for (A.cs) is not this test's: let it go.
         session.PumpUntil(() => app.HighlightsPending == 0, TimeSpan.FromSeconds(30));
         Highlights(app).Clear();
-        int read = app.HighlightsRead;
+        if (hold) ((HeldWalkClock)app.HighlightClock!).Hold();
         typeof(JunctionApp).GetField("_selectedFilePath", All)!.SetValue(app, path);
         typeof(JunctionApp).GetField("_commitCursorPath", All)!.SetValue(app, path);
         Invoke(app, "RerenderView");
         session.PumpFrame();
-        return read;
     }
 
     private static int Detail(JunctionApp app)
@@ -348,7 +340,7 @@ public class HighlightResumeTests
                 ActiveRepoPath = repo.Path,
                 Workspaces = [new WorkspaceData { Id = "w1", Name = "Tests", RepoPaths = [repo.Path] }],
                 ActiveWorkspaceId = "w1",
-            });
+            }) { HighlightClock = new HeldWalkClock() };
             session.Application.SetRoot(app.Mount());
             session.PumpFrame();
             body(session, app, repo);

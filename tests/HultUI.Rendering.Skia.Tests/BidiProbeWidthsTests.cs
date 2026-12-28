@@ -202,6 +202,8 @@ public class BidiProbeWidthsTests
                 probe = round % 2 == 0 ? Math.Clamp(predicted, lo + 1, hi) : (lo + hi + 1) / 2;
         }
         int breakAt = ends[lo];
+        while (breakAt < text.Length && char.IsWhiteSpace(text[breakAt])) breakAt++;
+        if (breakAt > ends[lo]) return breakAt;
         while (breakAt > start && !char.IsWhiteSpace(text[breakAt - 1]))
             breakAt--;
         return breakAt > start ? breakAt : ends[lo];

@@ -28,7 +28,7 @@ public interface IPlatformWindow : IDisposable
     float LayoutHeight { get; }
 
     /// <summary>Scale factor from layout units to physical pixels: the scale the OS asks
-    /// for, times <see cref="UserScale"/>.</summary>
+    /// for, times <see cref="UserScale"/> and <see cref="TextScale"/>.</summary>
     float DisplayScale { get; }
 
     /// <summary>
@@ -39,6 +39,16 @@ public interface IPlatformWindow : IDisposable
     /// window is still usable in.
     /// </summary>
     float UserScale { get; set; }
+
+    /// <summary>
+    /// The desktop's text size as the application hands it over: 1 is the usual, 1.5 half as large
+    /// again. It draws the whole UI larger, as <see cref="UserScale"/> does and beside it, so that
+    /// the app's own zoom keeps the value it was given. The two together stay within the range the
+    /// zoom has alone. Until the window shows, a change also changes its size, so that it opens with
+    /// as much in it as the app asked for, or as its screen has room for; after that it keeps its
+    /// size. A platform whose OS scale has the text size in it already (X11) stays at 1.
+    /// </summary>
+    float TextScale { get => 1f; set { } }
 
     /// <summary>
     /// The refresh rate of the display the window is on, in Hz, or 0 when the platform
@@ -66,6 +76,27 @@ public interface IPlatformWindow : IDisposable
     /// has no area to draw into. False where the platform cannot tell, which keeps drawing.
     /// </summary>
     bool IsMinimized => false;
+
+    /// <summary>
+    /// True from <see cref="Hide"/> until the <see cref="Show"/> after it, and while the window's
+    /// owner is hidden. The frame loop does not draw a hidden window (a forced frame aside). False for
+    /// a new window that waits for its first frame: that frame is what shows it.
+    /// </summary>
+    bool IsHidden => false;
+
+    /// <summary>Takes the window off the screen and the task bar until <see cref="Show"/>, with the
+    /// windows it owns; before the first frame, that frame does not come. A platform whose windows
+    /// cannot be hidden does nothing, and <see cref="IsHidden"/> stays false.</summary>
+    void Hide() { }
+
+    /// <summary>Undoes <see cref="Hide"/>: the window is drawn again, and <see cref="EnsureShown"/>
+    /// after that frame shows it as it was, in front and with the keyboard unless
+    /// <see cref="ShowWithoutActivation"/>. A minimized one is restored.</summary>
+    void Show() { }
+
+    /// <summary>How far along a long piece of work is, from 0 to 1, for the window's task bar button;
+    /// null for none. A platform without one ignores it.</summary>
+    void SetProgress(double? value) { }
 
     /// <summary>
     /// The native window title — what the OS shows in the task bar, the Alt+Tab

@@ -293,10 +293,13 @@ public sealed partial class ApertureApp
         return line;
     }
 
+    /// <summary>A season's card on its series' page, a little wider than a phone's poster.</summary>
+    private static float SeasonCardWidth => Halide.Poster(130f);
+
     /// <summary>A season's card on its series' page, marked "New" while it is on a notice.</summary>
     private Element SeasonCard(MediaItem season, string seriesId)
     {
-        const float width = 130f;
+        float width = SeasonCardWidth;
         if (NoticeForSeries(seriesId) is not { } notice || season.IndexNumber is not { } number
             || !notice.Seasons.Contains(number))
             return PosterCard(season, width);
@@ -398,7 +401,7 @@ public sealed partial class ApertureApp
             .AccessibleName($"{series}: {line.Replace(" · ", ", ")}, new, {added}")
             .AutomationId("new-season-" + notice.SeriesId)
             .Tooltip($"{series} — {SeasonsPhrase(notice.Seasons)} is new");
-        MarkCursor(card, cursorIndex, item);
+        MarkCursor(card, cursorIndex, () => Open(item), item);
 
         var art = Artwork(item, width, height, Halide.Radius2, picture);
         art.AddChild(NewSeasonMark(notice.Seasons.Count == 1 ? "New season" : "New seasons"));
@@ -412,7 +415,6 @@ public sealed partial class ApertureApp
             caption.AddChild(Ui.Line(added, 11.5f, Halide.TextFaint));
             card.AddChild(caption);
         }
-        card.OnClick(_ => Open(item));
         return card;
     }
 

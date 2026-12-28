@@ -1,4 +1,5 @@
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using Xunit;
 
 namespace HultUI.Core.Tests.Events;
@@ -167,5 +168,55 @@ public sealed class KeyChordTests
         Assert.Equal(new KeyChord(key), KeyChord.Parse(written));
         Assert.Equal(new KeyChord(key), KeyChord.Parse(key.ToString()));   // as KeyCode spells it
         Assert.Equal(new KeyChord(KeyCode.Pause), KeyChord.Parse("Pause"));
+    }
+
+    private const KeyModifiers EveryModifier = KeyModifiers.Super | KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Shift;
+
+    /// <summary>In English a chord is shown as it is saved, whatever the key.</summary>
+    [Fact]
+    public void InEnglish_ItIsShownAsItIsSaved()
+    {
+        foreach (var key in Enum.GetValues<KeyCode>().Where(k => k != KeyCode.Unknown))
+            foreach (var modifiers in new[] { KeyModifiers.None, KeyModifiers.Shift, EveryModifier })
+                Assert.Equal(new KeyChord(key, modifiers).ToString(), new KeyChord(key, modifiers).ToDisplayString());
+        Assert.Equal("Ctrl++", KeyChord.Of('+', KeyModifiers.Ctrl).ToDisplayString());
+    }
+
+    private sealed class German : HultUIStrings
+    {
+        public override string KeyCtrl => "Strg";
+        public override string KeyShift => "Umschalt";
+        public override string KeyEnter => "Eingabe";
+        public override string KeyDelete => "Entf";
+        public override string KeyPageUp => "Bild auf";
+    }
+
+    /// <summary>In another language it is shown with that keyboard's names, and saved as before: a
+    /// settings file reads the same whatever the language was when it was written.</summary>
+    [Theory]
+    [InlineData("Ctrl+Shift+P", "Strg+Umschalt+P")]
+    [InlineData("Ctrl+Delete", "Strg+Entf")]
+    [InlineData("Alt+PgUp", "Alt+Bild auf")]
+    [InlineData("Num Enter", "Num Eingabe")]
+    [InlineData("Shift+Num 5", "Umschalt+Num 5")]
+    [InlineData("Ctrl+↑", "Strg+↑")]
+    [InlineData("F5", "F5")]
+    [InlineData("m", "m")]
+    [InlineData("?", "?")]
+    public void InAnotherLanguage_ItIsShownInIt_AndSavedAsBefore(string saved, string shown)
+    {
+        var chord = KeyChord.Parse(saved)!.Value;
+        var map = new ShortcutMap();
+        map.Add("one", "Commands", "One", new KeyChord(KeyCode.F9)).CanRebind();
+        map.Rebind("one", chord);
+        try
+        {
+            Strings.Use(new German());
+            Assert.Equal(shown, chord.ToDisplayString());
+            Assert.Equal(shown, map.Keys("one"));
+            Assert.Equal(saved, chord.ToString());
+            Assert.Equal(saved, map.SaveOverrides()["one"]);
+        }
+        finally { Strings.Use(new HultUIStrings()); }
     }
 }

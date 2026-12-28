@@ -108,7 +108,15 @@ Go-Widget | Out-Null
 Check ([bool](Wait-Node '^HultUI spike$')) "the widget is on the home screen ($(@(Widget-Ids).Count) placed: $((Widget-Ids) -join ', '))"
 $parts = Nodes
 Check ([bool]($parts | Where-Object { $_.text -eq '+1' -and $_.'content-desc' -eq 'Add one' })) "its button reads +1, described as Add one"
-Check ([bool]($parts | Where-Object { $_.'content-desc' -eq 'A poster' })) "its poster is there, described"
+# Only the large tree (190 dp tall) has the poster. Android 10 pins a widget at its minimum, 2 × 1,
+# which One UI 2 reports as 198 × 148 dp: that shows the medium tree until the widget is resized.
+Wait-Log 'sizes of' 10 | Out-Null
+$sizes = (Log 'sizes of' | Select-Object -Last 1) -replace '.*sizes of \d+: ', ''
+if ($parts | Where-Object { $_.'content-desc' -eq 'A poster' }) { Check $true "its poster is there, described" }
+elseif ($sdk -lt 31 -and "$sizes" -match 'max \d+×(\d+)' -and [int]$Matches[1] -lt 190) {
+    "SKIP  its poster: the widget is $sizes, too short for the large tree; resize it to 2 × 2 to check it"
+}
+else { Check $false "its poster is there, described ($sizes)" }
 $checkClass = if ($sdk -ge 31) { 'android.widget.CheckBox' } else { 'android.widget.TextView' }
 Check ([bool]($parts | Where-Object { $_.text -eq 'Done' -and $_.class -eq $checkClass })) "its tick is a $checkClass"
 

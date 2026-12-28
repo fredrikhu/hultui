@@ -315,8 +315,8 @@ public static class RichHtml
                 if (m.Has(InlineStyle.Strike)) Open("s");
                 if (m.Has(InlineStyle.Code)) Open("code");
                 var css = new List<string>();
-                if (m.Color is { } c) css.Add("color:" + RichClipboard.Hex(c));
-                if (m.Highlight is { } h) css.Add("background-color:" + RichClipboard.Hex(h));
+                if (m.Color is { } c) css.Add("color:" + c.ToHex());
+                if (m.Highlight is { } h) css.Add("background-color:" + h.ToHex());
                 if (m.Size is { } size) css.Add("font-size:" + Num(size) + "px");
                 if (m.Family is { } family) css.Add("font-family:" + Family(family));
                 if (css.Count > 0) Open("span", $"style=\"{Encode(string.Join(";", css))}\"");

@@ -35,26 +35,24 @@ public sealed partial class ApertureApp
 
         var column = Flex.Column(gap: 0).FlexGrow(1).AutomationId("requests-view");
 
-        var bar = Flex.Row(gap: Halide.S3).FlexShrink(0)
-            .Height(56).AlignItems(AlignItems.Center)
-            .Padding(new Thickness(0, Halide.S5, 0, Halide.S5))
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0));
-        bar.AddChild(Text.New("Requests").FontSize(18f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text));
-        if (RequestListTotal > 0) bar.AddChild(Ui.Mono(RequestListTotal.ToString(), 11.5f, Halide.TextFaint));
-        bar.AddChild(Box.New().Width(Halide.S3));
+        var bar = PageBar();
+        AddBarTitle(bar, "Requests",
+            RequestListTotal > 0 ? Ui.Mono(RequestListTotal.ToString(), 11.5f, Halide.TextFaint) : null);
+        if (!Halide.Phone) bar.AddChild(Box.New().Width(Halide.S3));
+        var chips = Halide.Phone ? ChipStripRow() : bar;
         foreach (var (filter, label) in RequestFilters)
         {
             var f = filter;
-            bar.AddChild(FilterChip(label, RequestListFilter == f, () => SetRequestListFilter(f),
+            chips.AddChild(FilterChip(label, RequestListFilter == f, () => SetRequestListFilter(f),
                 "requests-filter-" + f.ToString().ToLowerInvariant()));
         }
-        bar.AddChild(Box.New().FlexGrow(1));
+        chips.AddChild(Halide.Phone ? Box.New().Width(Halide.S2) : Box.New().FlexGrow(1));
         if (server?.User.CanManageRequests == true)
         {
-            bar.AddChild(FilterChip("Everyone's", !RequestListMine, () => SetRequestListMine(false), "requests-everyone"));
-            bar.AddChild(FilterChip("Mine", RequestListMine, () => SetRequestListMine(true), "requests-mine"));
+            chips.AddChild(FilterChip("Everyone's", !RequestListMine, () => SetRequestListMine(false), "requests-everyone"));
+            chips.AddChild(FilterChip("Mine", RequestListMine, () => SetRequestListMine(true), "requests-mine"));
         }
-        column.AddChild(bar);
+        column.AddChild(Halide.Phone ? BarOverChips(bar, chips, Halide.PageSide) : bar);
 
         var items = RequestList;
         if (items.Count == 0)
@@ -70,7 +68,7 @@ public sealed partial class ApertureApp
         }
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var list = Flex.Column(gap: Halide.S1).Padding(new Thickness(Halide.S3, Halide.S5, Halide.S5, Halide.S5));
+        var list = Flex.Column(gap: Halide.S1).Padding(new Thickness(Halide.S3, Halide.PageSide, Halide.PageSide, Halide.PageSide));
         var entries = items.Select(RequestAsItem).ToList();
         SetCursorList($"requests:{RequestListFilter}:{RequestListMine}", entries, 1);
         for (int i = 0; i < items.Count; i++) list.AddChild(RequestRow(items[i], i));
@@ -97,7 +95,7 @@ public sealed partial class ApertureApp
     private Element RequestRow(MediaRequest request, int index)
     {
         var item = RequestAsItem(request);
-        var row = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center)
+        var row = ListRowBox(Halide.Phone, out var about, out var ends)
             .Padding(new Thickness(Halide.S2))
             .CornerRadius(Halide.Radius2)
             .Cursor(CursorType.Pointer)
@@ -122,18 +120,19 @@ public sealed partial class ApertureApp
             thumb.AddChild(picture.Size(Dimension.Percent(100), Dimension.Percent(100)));
         }
         else thumb.AddChild(Ui.Icon(request.Kind == DiscoverKind.Movie ? Icons.Movies : Icons.Shows, 16f, Halide.TextFaint));
-        row.AddChild(thumb);
+        about.AddChild(thumb);
 
         var text = Flex.Column(gap: 3).FlexGrow(1).FlexShrink(1);
         var title = request.Title ?? $"TMDB {request.TmdbId}";
         if (request.Year is { } year) title += $" ({year})";
-        text.AddChild(Ui.Line(title, 13f, Halide.Text));
+        text.AddChild(Ui.Line(title, 13f, Halide.Text).MaxLines(Halide.Narrow ? 3 : 1));
         var what = request.Kind == DiscoverKind.Movie ? "Film" : SeasonsPhrase(request.Seasons) is { Length: > 0 } s ? s : "Series";
         if (request.Is4k) what += " · 4K";
-        text.AddChild(Ui.Line($"{what} · {request.RequestedBy} · {Ui.Ago(request.CreatedAt)}", 11.5f, Halide.TextMuted));
-        row.AddChild(text);
+        text.AddChild(Ui.Line($"{what} · {request.RequestedBy} · {Ui.Ago(request.CreatedAt)}", 11.5f, Halide.TextMuted)
+            .MaxLines(Halide.Narrow ? 3 : 1));
+        about.AddChild(text);
 
-        row.AddChild(RequestStatusChip(request));
+        ends.AddChild(RequestStatusChip(request));
 
         var verbs = Flex.Row(gap: Halide.S1).AlignItems(AlignItems.Center).FlexShrink(0);
         if (_requestServer?.User.CanManageRequests == true && request.Status == RequestStatus.Pending)
@@ -148,7 +147,7 @@ public sealed partial class ApertureApp
                 () => WithdrawRequest(request), 15f, Halide.TextMuted, $"request-{request.Id}-withdraw"));
         // A click bubbles: without this, Approve would also open the title underneath it.
         verbs.OnClick(e => e.StopPropagation = true);
-        row.AddChild(verbs);
+        if (verbs.Children.Count > 0) ends.AddChild(verbs);
 
         row.OnClick(_ => OpenDiscover(item));
         return row;

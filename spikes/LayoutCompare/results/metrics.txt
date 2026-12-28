@@ -1,0 +1,174 @@
+a: A. namespaces in assembly containers (37 nodes, 13 containers, 186 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                 341   1904×1525        1.25         2 %        2221           0         591           0
+  msagl-sugiyama-tuned           286   2496×1567        1.59         2 %        2397           0         661           0
+  msagl-incremental              404    289×2066        0.14        12 %        2709           0         450           0
+  own-sketch                     136    765×1780        0.43         5 %        3125           0         627           0
+  hybrid-msagl                   172   2051×1609        1.27         2 %        2272           0         649           0
+  elk-layered                    172   1836×4048        0.45         1 %        1243           0        2013           0
+  elk-layered-spline             157   2004×3978        0.50         1 %        1422          19        1735           0
+  elk-layered-aspect             203   1963×3628        0.54         1 %        1174           0        1709           0
+  elk-layered-wrap               163   2596×3338        0.78         1 %        1237           0        2147           0
+  dagre                          370   3205×2548        1.26         1 %        1526          42        1655           0
+  graphviz-dot                    43   2930×1247        2.35         2 %        1829           1        1313           0
+  graphviz-fdp                    79   1928×1827        1.06         2 %        2297           0         397           0
+  graphviz-osage                  16     663×607        1.09        17 %        2166         281         210           0
+
+a5: A. namespaces in assembly containers, edges of 5+ references (37 nodes, 13 containers, 154 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                 219   1824×1439        1.27         3 %        1657           0         545           0
+  msagl-sugiyama-tuned           162   2255×1435        1.57         2 %        1587           0         584           0
+  msagl-incremental              116    417×1966        0.21         8 %        2060           0         449           0
+  own-sketch                      61    706×1562        0.45         6 %        3231           0         552           0
+  hybrid-msagl                    83   2251×1524        1.48         2 %        1568           0         596           0
+  elk-layered                    126   1915×3196        0.60         1 %        1006           0        1711           0
+  elk-layered-spline             128   1889×3136        0.60         1 %        1115          21        1475           0
+  elk-layered-aspect             143   1771×3176        0.56         1 %         880           0        1609           0
+  elk-layered-wrap               131   2575×2956        0.87         1 %        1005           0        2307           0
+  dagre                          244   2832×2110        1.34         1 %         938          13        1289           0
+  graphviz-dot                    25    2598×915        2.84         3 %         912           1         766           0
+  graphviz-fdp                    60   1334×1589        0.84         3 %        1491           0         361           0
+  graphviz-osage                  14     663×607        1.09        17 %        1466         241         213           0
+
+a-tr: A. namespaces in assembly containers, transitive reduction (3 cycles, largest 13 nodes) (37 nodes, 13 containers, 113 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                  99    857×1525        0.56         5 %         396           0         278           0
+  msagl-sugiyama-tuned            83   2120×1567        1.35         2 %         491           0         338           0
+  msagl-incremental              111    324×2066        0.16        10 %         541           0         261           0
+  own-sketch                      37    765×1780        0.43         5 %         617           0         333           0
+  hybrid-msagl                    54   1949×1609        1.21         2 %         400           0         396           0
+  elk-layered                     79   1089×2579        0.42         2 %         245           0         712           0
+  elk-layered-spline              79   1205×2639        0.46         2 %         269           7         682           0
+  elk-layered-aspect              64   1089×2579        0.42         2 %         245           0         711           0
+  elk-layered-wrap                60   1965×1826        1.08         2 %         250           0        1205           0
+  dagre                          129   1537×2548        0.60         2 %         265           0         681           0
+  graphviz-dot                    14   1422×1271        1.12         4 %         235           0         335           0
+  graphviz-fdp                    27    1071×948        1.13         7 %         405           0         179           0
+  graphviz-osage                  13     663×607        1.09        17 %         578         123         156           0
+
+a-k2: A. namespaces in assembly containers, each node's 2 heaviest outgoing edges (37 nodes, 13 containers, 61 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                  30    1456×822        1.77         6 %         270           0         337           0
+  msagl-sugiyama-tuned            25   2036×1160        1.75         3 %         237           0         474           0
+  msagl-incremental               63    737×1782        0.41         5 %         284           0         458           0
+  own-sketch                      20    624×1120        0.56        10 %         441           0         424           0
+  hybrid-msagl                    17   1839×1080        1.70         3 %         282           0         463           0
+  elk-layered                     49   1360×1156        1.18         4 %         114           0         742           0
+  elk-layered-spline              61   1499×1176        1.27         4 %         122           8         650           0
+  elk-layered-aspect              56   1360×1156        1.18         4 %         114           0         742           0
+  elk-layered-wrap                51    1973×893        2.21         4 %         114           0        1209           0
+  dagre                           43    2219×796        2.79         4 %         147           7         654           0
+  graphviz-dot                     7    2183×446        4.90         7 %          81           1         447           0
+  graphviz-fdp                    23    1075×957        1.12         7 %         220           0         219           0
+  graphviz-osage                  11     663×607        1.09        17 %         241          90         206           0
+
+b: B. drilled into HultUI.Core.Layout (60 nodes, 2 containers, 278 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                 129   3004×1393        2.16         4 %        5876           0         884           0
+  msagl-sugiyama-tuned           106   3182×2443        1.30         2 %        6043           0        1114           0
+  msagl-incremental              169    448×2158        0.21        16 %        6777           0         486           0
+  own-sketch                      84    847×1824        0.46        10 %        5755           0         659           0
+  hybrid-msagl                    82   2785×2286        1.22         2 %        4516           0        1183           0
+  elk-layered                    203   4827×4135        1.17         1 %        3442           0        3214           0
+  elk-layered-spline             195   5218×4544        1.15         1 %        4340          25        3095           0
+  elk-layered-aspect             233   4827×4135        1.17         1 %        3442           0        3214           0
+  elk-layered-wrap               203   4827×4135        1.17         1 %        3442           0        3214           0
+  dagre                          716   5098×3908        1.30         1 %        3550          30        2190           0
+  graphviz-dot                    55    3711×945        3.93         4 %        3438           0         944           0
+  graphviz-fdp                   113   1437×1316        1.09         8 %        5440           0         357           0
+  graphviz-osage                  25     921×691        1.33        24 %        5102         604         292           0
+
+c: C. Junction expanded to types, HultUI collapsed (159 nodes, 5 containers, 422 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                 246   3519×2678        1.31         4 %        4042           0         962           0
+  msagl-sugiyama-tuned           182   3519×3589        0.98         3 %        4029           0        1192           0
+  msagl-incremental              163    585×5928        0.10        12 %        5321           0         999           0
+  own-sketch                     114   1348×2696        0.50        11 %       10493           0         765           0
+  hybrid-msagl                   118   6216×4308        1.44         2 %        4116           0        1815           0
+  elk-layered                    219   9848×3887        2.53         1 %        1467           0        2327           0
+  elk-layered-spline             220   9848×4134        2.38         1 %        1674          45        2179           0
+  elk-layered-aspect             221   9848×3887        2.53         1 %        1467           0        2326           0
+  elk-layered-wrap               205   9848×3887        2.53         1 %        1467           0        2327           0
+  dagre                          603  11960×2140        5.59         2 %        2819         136        1900           0
+  graphviz-dot                    59    9677×698       13.87         6 %        2300           0        1375           0
+  graphviz-fdp                   579   2541×1619        1.57        10 %        6077           0         495           0
+  graphviz-osage                  86   1679×1423        1.18        17 %        5649        1445         459           0
+
+cs: C. Junction expanded to types, HultUI collapsed, structural edges only (inherits, implements, fields, creates) (159 nodes, 5 containers, 303 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                 108   4419×2165        2.04         4 %        1283           0         734           0
+  msagl-sugiyama-tuned           124   5835×3110        1.88         2 %        1635           0        1172           0
+  msagl-incremental              180    890×4416        0.20        11 %        1436           0         498           0
+  own-sketch                      93   1675×2520        0.66        10 %        6260           0         744           0
+  hybrid-msagl                    88   7660×5321        1.44         1 %         910           0        1888           0
+  elk-layered                    124   9738×3150        3.09         1 %         612           0        2462           0
+  elk-layered-spline             127   9738×3458        2.82         1 %         866          38        2314           0
+  elk-layered-aspect             138   9738×3180        3.06         1 %         614           0        2446           0
+  elk-layered-wrap               124   9738×3150        3.09         1 %         612           0        2462           0
+  dagre                          326  12281×1462        8.40         2 %        1698         302        2155           0
+  graphviz-dot                    32    8737×520       16.81         9 %        1721          30         880           0
+  graphviz-fdp                   435   2389×2439        0.98         7 %        3975           0         534           0
+  graphviz-osage                  75   1679×1423        1.18        17 %        2877        1041         465           0
+
+c-tr: C. Junction expanded to types, HultUI collapsed, transitive reduction (0 cycles, largest 1 nodes) (159 nodes, 5 containers, 208 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                  73   4414×2518        1.75         4 %         166           0         398           0
+  msagl-sugiyama-tuned            73   4489×3368        1.33         3 %         160           0         484           0
+  msagl-incremental              150    854×4584        0.19        11 %         366           0         360           0
+  own-sketch                      75   1348×2696        0.50        11 %        1093           0         468           0
+  hybrid-msagl                    69   5553×3844        1.44         2 %         153           0         864           0
+  elk-layered                     74   7820×2239        3.49         2 %          32           0         926           0
+  elk-layered-spline              78   7869×2493        3.16         2 %          48          15         874           0
+  elk-layered-aspect              78   7820×2239        3.49         2 %          32           0         926           0
+  elk-layered-wrap                79   7820×2239        3.49         2 %          32           0         926           0
+  dagre                          224  10073×2140        4.71         2 %         225          68         972           0
+  graphviz-dot                    20    7305×820        8.91         7 %         203           0         508           0
+  graphviz-fdp                   336   2514×2522        1.00         7 %        1580           0         512           0
+  graphviz-osage                  70   1679×1423        1.18        17 %        1300         661         384           0
+
+c-k1: C. Junction expanded to types, HultUI collapsed, each node's 1 heaviest outgoing edge (159 nodes, 5 containers, 86 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                  28   2045×1542        1.33        13 %          20           0         228           0
+  msagl-sugiyama-tuned            25   2320×2530        0.92         7 %          19           0         324           0
+  msagl-incremental              131   1940×2104        0.92        10 %           0           0         103           0
+  own-sketch                      52   1834×1964        0.93        12 %         171           0         422           0
+  hybrid-msagl                    38   4699×3637        1.29         2 %           6           0         555           0
+  elk-layered                     47   10652×670       15.90         6 %           0           0         558           0
+  elk-layered-spline              36   10652×771       13.81         5 %           0           0         530           0
+  elk-layered-aspect              47   10652×670       15.90         6 %           0           0         524           0
+  elk-layered-wrap                47   10652×670       15.90         6 %           0           0         558           0
+  dagre                           54   11951×970       12.32         4 %           0          12        1195           0
+  graphviz-dot                    10   12003×331       36.24        10 %           0           0         242           0
+  graphviz-fdp                   223   1710×1589        1.08        15 %         302           0         449           0
+  graphviz-osage                  64   1679×1423        1.18        17 %         165         265         393           0
+
+cg: C. Junction expanded to types, HultUI collapsed (collapsed) (112 nodes, 4 containers, 282 edges)
+  engine                     warm ms     size px      aspect        fill   crossings     throughmean edge px      broken
+  msagl-sugiyama                 115   2482×1985        1.25         6 %        1483           0         493           0
+  msagl-sugiyama-tuned           116   2482×1985        1.25         6 %        1464           0         498           0
+  msagl-incremental              123    677×3812        0.18        12 %        1547           0         559           0
+  own-sketch                      77   1028×1862        0.55        16 %        4382           0         567           0
+  hybrid-msagl                    65   5139×3607        1.42         2 %        1885           0        1758           0
+  elk-layered                    156   7776×2633        2.95         1 %         551           0        1969           0
+  elk-layered-spline             158   8006×2933        2.73         1 %         588          16        1829           0
+  elk-layered-aspect             146   7776×2633        2.95         1 %         553           0        1961           0
+  elk-layered-wrap               147   7776×2633        2.95         1 %         551           0        1969           0
+  dagre                          427   8398×2100        4.00         2 %        1370          67        1560           0
+  graphviz-dot                    34    7173×674       10.65         6 %        1251           0        1160           0
+  graphviz-fdp                   243   1609×2269        0.71         8 %        5383           0         612           0
+  graphviz-osage                  51    1156×958        1.21        27 %        4552        1103         419           0
+
+Collapse Junction.GitLab (c -> cg), full re-layout, median shift removed: median / 90th px, nodes moved > 100 px
+  msagl-sugiyama            398   1316    64 of 111
+  msagl-sugiyama-tuned      397   1392    64 of 111
+  msagl-incremental         756   3056   107 of 111
+  own-sketch                  0    853    42 of 111
+  hybrid-msagl              472   1058    64 of 111
+  elk-layered              1133   2792   105 of 111
+  elk-layered-spline       1132   2567   105 of 111
+  elk-layered-aspect       1133   2792   105 of 111
+  elk-layered-wrap         1133   2792   105 of 111
+  dagre                      21   3589    39 of 111
+  graphviz-dot              271   1261    79 of 111
+  graphviz-fdp              495   1399    64 of 111
+  graphviz-osage             60    750    52 of 111

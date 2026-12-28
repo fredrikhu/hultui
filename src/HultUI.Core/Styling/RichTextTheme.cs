@@ -33,7 +33,7 @@ public sealed class RichTextTheme : IThemeExtension<RichTextTheme>
     public Thickness CodeBlockPadding { get; init; } = new(8, 10, 8, 10);
     public float CodeBlockCornerRadius { get; init; } = 4f;
 
-    /// <summary>Null takes the palette's primary colour.</summary>
+    /// <summary>Null takes the palette's link colour.</summary>
     public Color? LinkColor { get; init; }
 
     public float QuoteBarWidth { get; init; } = 3f;

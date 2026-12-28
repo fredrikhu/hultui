@@ -113,12 +113,17 @@ public partial class InputHandler
     // the cursor in between leaves two unrelated indicators standing alone, which is what they are.
     private (int Row, int Cell, int Cursor)? _regionalPending;
 
+    // The row a line feed moved to while it continued the row above, until text is printed. That text
+    // decides whether the row still does: see PrintAfterLineFeed.
+    private BufferLine? _lineFedTo;
+
     public InputHandler(Terminal terminal)
     {
         _terminal = terminal;
         _buffer = terminal.Buffer;
         _curAttr = AttributeData.Default;
         _buffer.EraseAttributesProvider = GetEraseAttributes;
+        _buffer.BehindConPty = () => _terminal.Options.ResizeAsConPty;
 
         // Initialize charset tables - all start as ASCII
         _charsets = new Dictionary<CharsetMode, Dictionary<char, string>?>
@@ -217,6 +222,9 @@ public partial class InputHandler
             if (data.IsEmpty)
                 return;
         }
+
+        if (_lineFedTo is not null)
+            PrintAfterLineFeed();
 
         while (!data.IsEmpty)
         {
@@ -318,6 +326,9 @@ public partial class InputHandler
             if (count == 0)
                 return;
         }
+
+        if (_lineFedTo is not null)
+            PrintAfterLineFeed();
 
         var pos = start;
         var remaining = count;
@@ -1350,6 +1361,8 @@ public partial class InputHandler
         if (cols > WrapLimit() - WrapHome() + 1)
             return;
 
+        PrintAfterLineFeed();
+
         // A block is text like any other, so it is placed after any block already covering the
         // cursor from an earlier row rather than into the middle of one -- and then it still has to
         // fit on the row it landed on. The two settle each other, so they are asked together rather
@@ -1396,9 +1409,7 @@ public partial class InputHandler
             if (line.HasSizedRuns)
                 line.EraseSizedRunsFrom(column);
 
-            // In reverse, which is the correct direction for a right shift on one array: copying
-            // forwards re-reads cells the same copy has already overwritten.
-            line.CopyCellsFrom(line, column, column + cols, _terminal.Cols - column - cols, true);
+            line.InsertCells(column, cols, _terminal.Cols - 1);
         }
 
         var cell = new BufferCell
@@ -1541,6 +1552,27 @@ public partial class InputHandler
     {
         if (_buffer.PendingWrap)
             _buffer.SetCursorRaw(Math.Max(_buffer.X - 1, 0), _buffer.Y);
+    }
+
+    /// <summary>
+    /// The same for EL, ED, DECSEL and DECSED, for a line size (DECDHL, DECSWL, DECDWL) and for autowrap being
+    /// switched off, and only behind ConPTY.
+    /// </summary>
+    /// <remarks>
+    /// <para>Windows' console host forgets the wrap that is due (<c>AdaptDispatch::EraseInLine</c>,
+    /// <c>EraseInDisplay</c> and the selective ones; ED 2 and ED 3 as they place the cursor), so it erases
+    /// the last character of the row and the next one goes there. The cursor has to be where the host has it.</para>
+    /// <para>Elsewhere the wrap stays due, as in xterm.js. Other terminals do not agree: xterm forgets it for EL 0,
+    /// ED 0 and ED 2, and VTE for all but EL 0. VTE keeps it there on purpose. <c>grep --color</c> sends EL 0 at
+    /// every colour change, and one at the end of a full row would take its last character
+    /// (https://bugzilla.gnome.org/show_bug.cgi?id=740789).</para>
+    /// <para>For a line size DEC STD 070 asks for it too, and the host does the same when autowrap goes off
+    /// (<c>AdaptDispatch::SetLineRendition</c>, <c>_ModeParamsHelper</c>). xterm and xterm.js do neither.</para>
+    /// </remarks>
+    private void SettleAsConPty()
+    {
+        if (_terminal.Options.ResizeAsConPty)
+            SettleForEditing();
     }
 
     /// <summary>
@@ -2271,6 +2303,7 @@ public partial class InputHandler
     {
         _buffer = buffer;
         _buffer.EraseAttributesProvider = GetEraseAttributes;
+        _buffer.BehindConPty = () => _terminal.Options.ResizeAsConPty;
     }
 
 }

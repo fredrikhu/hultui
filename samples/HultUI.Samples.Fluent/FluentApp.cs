@@ -19,7 +19,7 @@ namespace HultUI.Samples.Fluent;
 // namespace body, it wins.
 using Text = HultUI.Core.Builders.Text;
 
-public enum Page { Home, Personalization, Gallery, RichText, About }
+public enum Page { Home, Personalization, Gallery, Form, RichText, About }
 
 /// <summary>
 /// A Windows 11 Settings-shaped app: a custom title bar, a NavigationView down the left, and a
@@ -61,6 +61,8 @@ public sealed partial class FluentApp : Component
     [Reactive] public partial bool NotifyCalendar { get; set; }
     [Reactive] public partial bool NotifyStore { get; set; }
     [Reactive] public partial bool InfoBarShown { get; set; }
+    /// <summary>The table's chosen row, which a press and the arrow keys choose; null for none.</summary>
+    [Reactive] public partial Download? ChosenDownload { get; set; }
     [Reactive] public partial int ClickCount { get; set; }
 
     /// <summary>The gallery's "Clicked n times" line, which says the count to a reader.</summary>
@@ -73,6 +75,20 @@ public sealed partial class FluentApp : Component
         ClickCount++;
         ClickLabel.Current?.Announce($"Clicked {ClickCount} times");
     }
+
+    // Form: what its fields hold, and where they are.
+    [Reactive] public partial string FormEmail { get; set; }
+    [Reactive] public partial string FormNickname { get; set; }
+    /// <summary>The nickname is looked at when it is left, and the email address when the form is sent.</summary>
+    [Reactive] public partial string? FormNicknameError { get; set; }
+    [Reactive] public partial string? FormEmailError { get; set; }
+    [Reactive] public partial string FormPostcode { get; set; }
+    [Reactive] public partial string FormAge { get; set; }
+    [Reactive] public partial string FormFrench { get; set; }
+    [Reactive] public partial int FormCountry { get; set; }
+    [Reactive] public partial bool FormTerms { get; set; }
+    public readonly Ref<BoxElement> FormFields = new();
+    public readonly Ref<TextElement> FormLinks = new();
 
     // Rich text
     [Reactive] public partial HultUI.Core.RichText.RichDocument Notes { get; set; }
@@ -107,7 +123,20 @@ public sealed partial class FluentApp : Component
         return _pictures[source] = made;
     }
 
-    /// <summary>What the last export did, under the editor: where it went, or why it did not.</summary>
+    /// <summary>A picture pasted into the notes, kept as a file: an app with a server would upload it, and
+    /// answer with its address. It takes as long as that might, so that the editor's line in its place is
+    /// seen.</summary>
+    public async Task<HultUI.Core.RichText.RichImage?> StorePicture(HultUI.Core.RichText.RichImageData picture, CancellationToken cancelled)
+    {
+        await Task.Delay(700, cancelled);
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "HultUI Fluent pictures")).FullName;
+        var path = Path.Combine(folder, $"{Guid.NewGuid():N}{(picture.MimeType == "image/jpeg" ? ".jpg" : ".png")}");
+        await File.WriteAllBytesAsync(path, picture.Bytes, cancelled);
+        return new HultUI.Core.RichText.RichImage(path);
+    }
+
+    /// <summary>What the last export did, under the editor: where it went, or why it did not; and why a
+    /// pasted picture could not be kept.</summary>
     [Reactive] public partial string? NotesExported { get; set; }
 
     /// <summary>The notes written out where the person picks: a web page, or RTF for a word
@@ -238,6 +267,7 @@ public sealed partial class FluentApp : Component
                 ContextMenuItem.Separator(),
                 new ContextMenuItem { Label = "Personalization", IsChecked = Current == Page.Personalization, Action = () => Current = Page.Personalization },
                 new ContextMenuItem { Label = "Controls gallery", IsChecked = Current == Page.Gallery, Action = () => Current = Page.Gallery },
+                new ContextMenuItem { Label = "Form", IsChecked = Current == Page.Form, Action = () => Current = Page.Form },
                 new ContextMenuItem { Label = "Rich text", IsChecked = Current == Page.RichText, Action = () => Current = Page.RichText },
             ]),
             new("&Help", [new ContextMenuItem { Label = "About", Action = () => Current = Page.About }]),
@@ -255,6 +285,12 @@ public sealed partial class FluentApp : Component
 
         Current = Page.Home;
         Notes = Pages.NotesSample();
+        FormEmail = "";
+        FormNickname = "";
+        FormPostcode = "12";
+        FormFrench = "Bonne nuit, les petits.";
+        FormAge = "";
+        FormCountry = -1;
         Dark = true;
         AccentIndex = 0;
         Transparency = true;
@@ -340,10 +376,11 @@ public sealed partial class FluentApp : Component
             .Background(Color.Transparent)
             .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center)
             .OnHover(b => b.Background(hover))
-            .OnClick(_ => onClick())
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(name)
             .Children(glyph);
+        // The mouse's alone, as a native window's caption buttons are: Alt+F4 and Win+arrows do the same.
+        btn.On<ClickEvent>(_ => onClick());
 
         // Tells the Windows frame this is HTMAXBUTTON, which is what makes the Snap Layouts
         // flyout appear on hover. Nothing happens off Windows.
@@ -413,6 +450,7 @@ public sealed partial class FluentApp : Component
                     () => Current = Page.Personalization),
                 F.NavItem(p, Icons.Gallery, "Controls gallery", Current == Page.Gallery,
                     () => Current = Page.Gallery),
+                F.NavItem(p, Icons.Form, "Form", Current == Page.Form, () => Current = Page.Form),
                 F.NavItem(p, Icons.Editor, "Rich text", Current == Page.RichText,
                     () => Current = Page.RichText),
                 Box.New().FlexGrow(1),
@@ -429,6 +467,7 @@ public sealed partial class FluentApp : Component
         {
             Page.Personalization => Pages.Personalization(this, p),
             Page.Gallery => Pages.Gallery(this, p),
+            Page.Form => Pages.Form(this, p),
             Page.RichText => Pages.RichText(this, p),
             Page.About => Pages.About(this, p),
             _ => Pages.Home(this, p),

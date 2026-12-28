@@ -126,7 +126,7 @@ public sealed partial class LayoutEngine
 
             lines = CollectLines(itemsArray, itemCount, mainDistribute, mainGap, isWrap);
             foreach (var l in lines)
-                ResolveFlexGrowShrink(l, mainDistribute, mainGap, isRow, crossAvailable);
+                ResolveFlexGrowShrink(l, mainDistribute, mainGap, isRow, crossAvailable, flex.AlignItems);
             foreach (var l in lines)
                 RemeasureFlexedCrossSizes(l, isRow, mainDistribute, crossAvailable);
             if (anyBaseline) ResolveBaselines(container, lines, isRow, mainDistribute, crossAvailable);

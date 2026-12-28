@@ -70,9 +70,14 @@ public sealed class FrameTracer
     internal Scope BeginElement(string category, Element element)
     {
         if (!IsRecording) return default;
+        ElementBegan?.Invoke(element);
         return new Scope(this, category, ElementTypeName(element), element.Key ?? element.Name,
             Stopwatch.GetTimestamp());
     }
+
+    /// <summary>Told each element a pass begins while recording: which element the drawing calls that
+    /// follow are of (the headless accessibility audit).</summary>
+    internal Action<Element>? ElementBegan { get; set; }
 
     /// <summary>
     /// How many names <see cref="BeginElement"/> has looked up: one per element scope while

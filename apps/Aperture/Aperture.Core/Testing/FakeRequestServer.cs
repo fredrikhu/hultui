@@ -30,7 +30,7 @@ public sealed class FakeRequestServer : IRequestServer
     public RequestServerInfo Server { get; }
     public RequestUser User { get; set; }
 
-    public List<string> Calls { get; } = [];
+    public CallLog Calls { get; } = [];
     public ApertureFailure? FailWith { get; set; }
     public bool Disposed { get; private set; }
 

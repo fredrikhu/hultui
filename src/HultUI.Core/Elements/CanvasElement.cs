@@ -31,6 +31,9 @@ public class CanvasElement : BoxElement
     /// selection changed. Patching in a different source tells it without a call.</summary>
     public void NotifyTextSourceChanged() => NotifyAccessibilityPropertyChanged(AccessibilityProperties.Text);
 
+    /// <summary>Where the callback draws is known to the app alone, so all of the box counts.</summary>
+    internal override bool FillsBox => true;
+
     /// <summary>Unbounded: the callback draws wherever it likes, unclipped.</summary>
     public override Rect? PaintBounds(IRenderContext ctx) => null;
 

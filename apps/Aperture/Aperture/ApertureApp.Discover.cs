@@ -30,12 +30,13 @@ public sealed partial class ApertureApp
         _discoverShelves.Clear();
 
         var scroll = ScrollView.Vertical().FlexGrow(1).AutomationId("discover");
-        var page = Flex.Column(gap: Halide.S6).Padding(new Thickness(Halide.S5));
+        var page = Flex.Column(gap: Halide.S6).Padding(new Thickness(Halide.PageSide));
 
-        var header = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center).FlexShrink(0);
+        // On a phone the two buttons go under the title: beside it, Requests was off the screen.
+        var header = WrapsOnPhone(Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center).FlexShrink(0));
         header.AddChild(Text.New("Discover").FontSize(20f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));
         header.AddChild(Ui.Chip(RequestServerTitle));
-        header.AddChild(Box.New().FlexGrow(1));
+        if (!Halide.Phone) header.AddChild(Box.New().FlexGrow(1));
         header.AddChild(Ui.Button(ButtonVariant.Secondary, "Search", () => Navigate(new Route(ApertureView.Search)),
             "discover-search", Icons.Search));
         header.AddChild(Ui.Button(ButtonVariant.Secondary, "Requests", () => Navigate(new Route(ApertureView.Requests)),
@@ -238,7 +239,7 @@ public sealed partial class ApertureApp
         return status == PosterCache.Status.Ready && image is { IsLoaded: true } ? image : null;
     }
 
-    private const float GenreCardWidth = 240f;
+    private static float GenreCardWidth => Halide.Fit(240f);
 
     /// <summary>
     /// A genre to browse: one of its backdrops, darkened, with the name over it — the
@@ -261,14 +262,7 @@ public sealed partial class ApertureApp
             .AutomationId($"genre-{(genre.Kind == DiscoverKind.Movie ? "movie" : "tv")}-{genre.Id}");
         card.Box.OverflowX = Overflow.Hidden;
         card.Box.OverflowY = Overflow.Hidden;
-        card.IsFocusable = true;
-        if (cursorIndex >= 0)
-        {
-            TrackCursor(card, cursorIndex);
-            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
-        }
-        // A card no list walks is a button of its own: Enter and Space open it.
-        else card.Pressable();
+        MarkCursor(card, cursorIndex, () => OpenGenre(genre));
 
         if (picture is not null)
         {
@@ -288,7 +282,6 @@ public sealed partial class ApertureApp
         card.AddChild(Text.New(genre.Name).FontSize(17f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text)
             .MaxLines(2).TextOverflow(TextOverflow.Ellipsis));
 
-        card.OnClick(_ => OpenGenre(genre));
         card.HoverBg(Halide.Raised);
         return card;
     }
@@ -367,7 +360,7 @@ public sealed partial class ApertureApp
             "Nothing here now", $"{RequestServerTitle} has nothing to show for this row just now.");
     }
 
-    private const float CompanyCardWidth = 224f;
+    private static float CompanyCardWidth => Halide.Fit(224f);
 
     /// <summary>
     /// A studio or network: its logo, white, on a plain card — as the server's own web page
@@ -390,14 +383,7 @@ public sealed partial class ApertureApp
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName($"{company.Name} {kind}")
             .AutomationId($"company-{company.Key.Replace(':', '-')}");
-        card.IsFocusable = true;
-        if (cursorIndex >= 0)
-        {
-            TrackCursor(card, cursorIndex);
-            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
-        }
-        // A card no list walks is a button of its own: Enter and Space open it.
-        else card.Pressable();
+        MarkCursor(card, cursorIndex, () => OpenCompany(company));
 
         if (picture is not null)
         {
@@ -411,7 +397,6 @@ public sealed partial class ApertureApp
                 .MaxLines(2).TextOverflow(TextOverflow.Ellipsis));
         }
 
-        card.OnClick(_ => OpenCompany(company));
         card.HoverBg(Halide.Raised);
         return card;
     }
@@ -426,7 +411,7 @@ public sealed partial class ApertureApp
         column.AddChild(ViewBar(route.Title ?? (studios ? "Studios" : "Networks"), companies.Count, "companies-view"));
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart).Padding(new Thickness(Halide.S5));
+        var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart).Padding(new Thickness(Halide.PageSide));
         wrap.Flex.Wrap = FlexWrap.Wrap;
         wrap.Gap(Halide.PosterGap);
         SetCursorList("companies:" + route.Id, companies, VisibleCards(CompanyCardWidth));
@@ -473,7 +458,7 @@ public sealed partial class ApertureApp
         }
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart).Padding(new Thickness(Halide.S5));
+        var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart).Padding(new Thickness(Halide.PageSide));
         wrap.Flex.Wrap = FlexWrap.Wrap;
         wrap.Gap(Halide.PosterGap);
         SetCursorList("genres:" + route.Id, genres, VisibleCards(GenreCardWidth));
@@ -521,10 +506,12 @@ public sealed partial class ApertureApp
         column.AddChild(ViewBar(person.Name, person.Credits.Count, "discover-person"));
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var page = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.S5));
+        var page = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.PageSide));
 
-        var head = Flex.Row(gap: Halide.S5).AlignItems(AlignItems.FlexStart);
-        var photo = Box.New().Width(150).Height(210).FlexShrink(0).CornerRadius(Halide.Radius3).Background(Halide.Raised)
+        // The words beside the picture; under it in a narrow window.
+        var head = Halide.Narrow ? Flex.Column(gap: Halide.S3)
+            : Flex.Row(gap: Halide.S5).AlignItems(AlignItems.FlexStart);
+        var photo = Box.New().Width(Halide.Fit(150)).Height(210).FlexShrink(0).CornerRadius(Halide.Radius3).Background(Halide.Raised)
             .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
         photo.Box.OverflowX = Overflow.Hidden;
         photo.Box.OverflowY = Overflow.Hidden;
@@ -538,13 +525,15 @@ public sealed partial class ApertureApp
         else photo.AddChild(Ui.Icon(Icons.User, 36f, Halide.TextFaint));
         head.AddChild(photo);
 
-        var facts = Flex.Column(gap: Halide.S2).FlexGrow(1).FlexShrink(1);
+        var facts = Flex.Column(gap: Halide.S2);
+        if (!Halide.Narrow) facts.FlexGrow(1).FlexShrink(1);
         var line = new List<string>();
         if (person.KnownFor is { } known) line.Add(known);
         if (person.Birthday is { } born)
             line.Add(person.Deathday is { } died ? $"{born.Year}–{died.Year}" : $"born {born:d MMMM yyyy}");
         if (person.PlaceOfBirth is { } place) line.Add(place);
-        if (line.Count > 0) facts.AddChild(Ui.Line(string.Join(" · ", line), 12.5f, Halide.TextMuted));
+        if (line.Count > 0)
+            facts.AddChild(Ui.Line(string.Join(" · ", line), 12.5f, Halide.TextMuted).MaxLines(Halide.Narrow ? 4 : 1));
         if (person.Biography is { } bio)
             facts.AddChild(Text.New(bio).FontSize(13f).TextColor(Halide.TextDim).MaxWidth(Dimension.Px(820))
                 .MaxLines(9).TextOverflow(TextOverflow.Ellipsis));
@@ -554,12 +543,12 @@ public sealed partial class ApertureApp
         var credits = person.Credits;
         if (credits.Count > 0)
         {
-            SetCursorList("person:" + tmdbId, credits, VisibleCards(150f));
+            SetCursorList("person:" + tmdbId, credits, VisibleCards(Halide.Poster(150f)));
             page.AddChild(Ui.SectionHeading("Films and series"));
             var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart);
             wrap.Flex.Wrap = FlexWrap.Wrap;
             wrap.Gap(Halide.PosterGap);
-            for (int i = 0; i < credits.Count; i++) wrap.AddChild(DiscoverCard(credits[i], 150f, cursorIndex: i));
+            for (int i = 0; i < credits.Count; i++) wrap.AddChild(DiscoverCard(credits[i], Halide.Poster(150f), cursorIndex: i));
             page.AddChild(wrap);
         }
         else SetCursorList("person:" + tmdbId + ":none", [], 1);
@@ -572,13 +561,9 @@ public sealed partial class ApertureApp
     /// <summary>A page's top bar — back, the title, a count — as the library's shelves have.</summary>
     private Element ViewBar(string title, int count, string automationId)
     {
-        var bar = Flex.Row(gap: Halide.S3).FlexShrink(0)
-            .Height(56).AlignItems(AlignItems.Center)
-            .Padding(new Thickness(0, Halide.S5, 0, Halide.S5))
-            .BorderColor(Halide.Border).BorderWidth(new Thickness(0, 0, 1, 0));
+        var bar = PageBar();
         bar.AddChild(Ui.IconButton(Icons.Back, "Back (Esc)", () => GoBack(), 15f, Halide.TextMuted, automationId + "-back"));
-        bar.AddChild(Text.New(title).FontSize(18f).FontWeight(FontWeight.SemiBold).TextColor(Halide.Text).AccessibleRole(AccessibilityRole.Heading));
-        if (count > 0) bar.AddChild(Ui.Mono(count.ToString(), 11.5f, Halide.TextFaint));
+        AddBarTitle(bar, title, count > 0 ? Ui.Mono(count.ToString(), 11.5f, Halide.TextFaint) : null);
         return bar;
     }
 
@@ -599,12 +584,12 @@ public sealed partial class ApertureApp
         }
 
         var scroll = ScrollView.Vertical().FlexGrow(1);
-        var page = Flex.Column(gap: Halide.S4).Padding(new Thickness(Halide.S5));
+        var page = Flex.Column(gap: Halide.S4).Padding(new Thickness(Halide.PageSide));
         var wrap = Flex.Row(gap: Halide.PosterGap).AlignItems(AlignItems.FlexStart);
         wrap.Flex.Wrap = FlexWrap.Wrap;
         wrap.Gap(Halide.PosterGap);
-        SetCursorList($"{automationId}:{title}", items, VisibleCards(150f));
-        for (int i = 0; i < items.Count; i++) wrap.AddChild(DiscoverCard(items[i], 150f, cursorIndex: i));
+        SetCursorList($"{automationId}:{title}", items, VisibleCards(Halide.Poster(150f)));
+        for (int i = 0; i < items.Count; i++) wrap.AddChild(DiscoverCard(items[i], Halide.Poster(150f), cursorIndex: i));
         page.AddChild(wrap);
         if (hasMore)
             page.AddChild(Ui.Button(ButtonVariant.Secondary, loading ? "Loading…" : "Show more",
@@ -656,15 +641,8 @@ public sealed partial class ApertureApp
             .AccessibleName(DiscoverAccessibleName(item))
             .AutomationId("discover-card-" + item.Key)
             .Tooltip(item.Title);
-        card.IsFocusable = true;
         card.ContextMenu(() => DiscoverMenu(item));
-        if (cursorIndex >= 0)
-        {
-            TrackCursor(card, cursorIndex);
-            if (RingsCard(cursorIndex)) card.Outline = CursorRing;
-        }
-        // A card no list walks is a button of its own: Enter and Space open it.
-        else card.Pressable();
+        MarkCursor(card, cursorIndex, () => OpenDiscover(item));
 
         var art = Box.New()
             .Width(width).Height(height).FlexShrink(0)
@@ -697,7 +675,6 @@ public sealed partial class ApertureApp
             card.AddChild(caption);
         }
 
-        card.OnClick(_ => OpenDiscover(item));
         return card;
     }
 
@@ -823,7 +800,7 @@ public sealed partial class ApertureApp
         var page = Flex.Column(gap: 0);
         page.AddChild(DiscoverHero(detail));
 
-        var body = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.S5));
+        var body = Flex.Column(gap: Halide.S5).Padding(new Thickness(Halide.PageSide));
 
         if (_optionsFor == item.Key && item.Kind == DiscoverKind.Movie)
             body.AddChild(RequestOptionsCard(detail));
@@ -871,9 +848,7 @@ public sealed partial class ApertureApp
     private Element DiscoverHero(DiscoverDetail detail)
     {
         var item = detail.Item;
-        var hero = Box.New().Height(HeroHeight).FlexShrink(0)
-            .AlignItems(AlignItems.Stretch)
-            .Background(Halide.Raised);
+        var hero = HeroBox(Halide.CloseSide, out var art, out var content);
 
         // A TMDB backdrop is 16:9, and TMDB sizes are widths: by height is the width that
         // height needs.
@@ -884,7 +859,7 @@ public sealed partial class ApertureApp
         {
             var picture = Image.New(image);
             picture.Fit = ImageFit.Cover;
-            hero.AddChild(picture.Size(Dimension.Percent(100), Dimension.Percent(100)));
+            art.AddChild(picture.Size(Dimension.Percent(100), Dimension.Percent(100)));
         }
 
         foreach (var vertical in new[] { true, false })
@@ -895,40 +870,17 @@ public sealed partial class ApertureApp
             scrim.Position.Type = PositionType.Absolute;
             scrim.Position.Left = Dimension.Px(0);
             scrim.Position.Top = Dimension.Px(0);
-            hero.AddChild(scrim);
+            art.AddChild(scrim);
         }
 
-        var content = Flex.Row(gap: Halide.S5)
-            .Padding(new Thickness(Halide.S5))
-            .AlignItems(AlignItems.FlexEnd)
-            .Size(Dimension.Percent(100), Dimension.Percent(100));
-        content.Position.Type = PositionType.Absolute;
-        content.Position.Left = Dimension.Px(0);
-        content.Position.Bottom = Dimension.Px(0);
-
-        var poster = Box.New().Width(150).Height(225).FlexShrink(0)
-            .CornerRadius(Halide.Radius3).Background(Halide.Raised)
-            .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
-        poster.Box.OverflowX = Overflow.Hidden;
-        poster.Box.OverflowY = Overflow.Hidden;
-        var (posterImage, posterStatus) = RequestArtwork(RequestImages.Poster, item.PosterPath, 150f);
-        if (posterStatus == PosterCache.Status.Ready && posterImage is { IsLoaded: true })
-        {
-            var picture = Image.New(posterImage);
-            picture.Fit = ImageFit.Cover;
-            poster.AddChild(picture.Size(Dimension.Percent(100), Dimension.Percent(100)));
-        }
-        else
-        {
-            poster.AddChild(Ui.Icon(item.Kind == DiscoverKind.Movie ? Icons.Movies : Icons.Shows, 36f, Halide.TextFaint));
-        }
-        content.AddChild(poster);
+        // Not on a phone, as on a film's page (BuildHero): beside a poster 150 wide, the title and its
+        // buttons ran off the screen.
+        if (!Halide.Phone) content.AddChild(DiscoverPoster(item));
 
         var block = Flex.Column(gap: Halide.S3).FlexShrink(1).FlexGrow(1);
-        block.AddChild(Text.New(item.Title).FontSize(30f).FontWeight(FontWeight.Bold).TextColor(Halide.Text)
+        block.AddChild(Text.New(item.Title).FontSize(Halide.Phone ? 24f : 30f).FontWeight(FontWeight.Bold).TextColor(Halide.Text)
             .MaxLines(2).TextOverflow(TextOverflow.Ellipsis).AccessibleRole(AccessibilityRole.Heading));
-
-        var meta = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        var meta = WrapsOnPhone(Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center));
         meta.AddChild(Ui.Chip(item.Kind == DiscoverKind.Movie ? "Film" : "Series"));
         if (item.Year is { } year) meta.AddChild(Ui.Chip(year.ToString()));
         if (detail.Runtime is { } run) meta.AddChild(Ui.Chip(Ui.Runtime(run)).AccessibleName(Ui.SpokenRuntime(run)));
@@ -956,14 +908,14 @@ public sealed partial class ApertureApp
                 Availability.Blocklisted => Icons.Blocklisted,
                 _ => Icons.Warning,
             }, 14f, item.Availability is Availability.Available ? Halide.StatusOk : Halide.Accent300));
-            line.AddChild(Ui.Line(state, 12.5f, Halide.TextDim));
+            line.AddChild(Ui.Line(state, 12.5f, Halide.TextDim).FlexGrow(1).FlexShrink(1).MaxLines(Halide.Narrow ? 3 : 1));
             block.AddChild(line);
         }
 
         // How far along it is, when Radarr or Sonarr is fetching it now.
         foreach (var (downloads, label) in new[] { (detail.Downloads, ""), (detail.Downloads4k, "4K · ") })
             if (DownloadSummary.Of(downloads) is { } summary)
-                block.AddChild(DownloadBar(summary, label, 320f, "discover-download" + (label.Length > 0 ? "-4k" : "")));
+                block.AddChild(DownloadBar(summary, label, Halide.Fit(320f), "discover-download" + (label.Length > 0 ? "-4k" : "")));
 
         block.AddChild(DiscoverActions(detail));
         content.AddChild(block);
@@ -978,6 +930,28 @@ public sealed partial class ApertureApp
         return hero;
     }
 
+    /// <summary>The poster beside a title's words.</summary>
+    private Element DiscoverPoster(DiscoverItem item)
+    {
+        var poster = Box.New().Width(150).Height(225).FlexShrink(0)
+            .CornerRadius(Halide.Radius3).Background(Halide.Raised)
+            .AlignItems(AlignItems.Center).JustifyContent(JustifyContent.Center);
+        poster.Box.OverflowX = Overflow.Hidden;
+        poster.Box.OverflowY = Overflow.Hidden;
+        var (posterImage, posterStatus) = RequestArtwork(RequestImages.Poster, item.PosterPath, 150f);
+        if (posterStatus == PosterCache.Status.Ready && posterImage is { IsLoaded: true })
+        {
+            var picture = Image.New(posterImage);
+            picture.Fit = ImageFit.Cover;
+            poster.AddChild(picture.Size(Dimension.Percent(100), Dimension.Percent(100)));
+        }
+        else
+        {
+            poster.AddChild(Ui.Icon(item.Kind == DiscoverKind.Movie ? Icons.Movies : Icons.Shows, 36f, Halide.TextFaint));
+        }
+        return poster;
+    }
+
     /// <summary>
     /// The verbs for a title, in order of what someone most likely came to do: watch it if
     /// it is here, ask for it if it is not, and — for someone who approves requests — say
@@ -986,7 +960,7 @@ public sealed partial class ApertureApp
     private Element DiscoverActions(DiscoverDetail detail)
     {
         var item = detail.Item;
-        var row = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        var row = WrapsOnPhone(Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center));
         var user = _requestServer?.User;
         // A spent allowance is said before the button is pressed, not by the server after.
         var quota = QuotaFor(item.Kind);
@@ -1166,6 +1140,7 @@ public sealed partial class ApertureApp
             var line = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center)
                 .Padding(new Thickness(6, Halide.S2, 6, Halide.S2))
                 .CornerRadius(Halide.Radius1);
+            if (Halide.Slim) line.Padding(new Thickness(6, 0, 6, 0)).Flex.Wrap = FlexWrap.Wrap;
             if (open && partial)
             {
                 // A real checkbox: its checked state is what a screen reader announces,
@@ -1186,7 +1161,7 @@ public sealed partial class ApertureApp
                 // Not grown: a checkbox answers clicks on its box and label only, so bounds
                 // stretched across the row would be a strip that looks live and is not.
                 line.AddChild(check);
-                line.AddChild(Box.New().FlexGrow(1));
+                if (!Halide.Slim) line.AddChild(Box.New().FlexGrow(1));
             }
             else
             {
@@ -1215,11 +1190,16 @@ public sealed partial class ApertureApp
         int? allowed = quota is null ? null : quota.Restricted ? 0 : quota.Remaining;
         bool over = allowed is { } cap && chosen.Count > cap;
 
-        var actions = Flex.Row(gap: Halide.S2).AlignItems(AlignItems.Center);
+        var actions = FootVerbs();
         if (quota is not null)
-            actions.AddChild(Ui.Line(over ? $"Only {allowed} left {quota.Period} — untick some" : QuotaPhrase(quota, DiscoverKind.Tv),
-                11.5f, over || quota.Restricted ? Halide.StatusWarn : Halide.TextMuted).AutomationId("season-picker-quota"));
-        actions.AddChild(Box.New().FlexGrow(1));
+        {
+            var left = Ui.Line(over ? $"Only {allowed} left {quota.Period} — untick some" : QuotaPhrase(quota, DiscoverKind.Tv),
+                11.5f, over || quota.Restricted ? Halide.StatusWarn : Halide.TextMuted).AutomationId("season-picker-quota");
+            // Beside the verbs; over them on a phone, which has no room for both.
+            if (Halide.Phone) card.AddChild(left.MaxLines(3));
+            else actions.AddChild(left);
+        }
+        if (!Halide.Narrow) actions.AddChild(Box.New().FlexGrow(1));
         actions.AddChild(Ui.Button(ButtonVariant.Secondary, "Cancel", () =>
         {
             _seasonPickerFor = null;
@@ -1248,6 +1228,7 @@ public sealed partial class ApertureApp
         foreach (var season in detail.Seasons)
         {
             var line = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center);
+            if (Halide.Slim) line.Flex.Wrap = FlexWrap.Wrap;
             line.AddChild(Ui.Line(season.Name, 12.5f, Halide.TextDim).FlexGrow(1));
             if (season.Year is { } year) line.AddChild(Ui.Mono(year.ToString(), 11f, Halide.TextFaint));
             line.AddChild(Ui.Mono($"{season.EpisodeCount} ep", 11f, Halide.TextFaint));
@@ -1266,12 +1247,12 @@ public sealed partial class ApertureApp
         column.AddChild(Ui.SectionHeading("Requests"));
         foreach (var request in detail.Requests)
         {
-            var line = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center);
+            var line = WrapsOnPhone(Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center));
             line.AddChild(RequestStatusChip(request));
             var who = $"{request.RequestedBy} · {Ui.Ago(request.CreatedAt)}";
             if (request.Seasons.Count > 0) who += " · " + SeasonsPhrase(request.Seasons);
             if (request.Is4k) who += " · 4K";
-            line.AddChild(Ui.Line(who, 12f, Halide.TextMuted).FlexGrow(1));
+            line.AddChild(Ui.Line(who, 12f, Halide.TextMuted).FlexGrow(1).MaxLines(Halide.Narrow ? 3 : 1));
             if (CanWithdraw(request))
                 line.AddChild(Ui.Button(ButtonVariant.Ghost, "Withdraw",
                     () => WithdrawRequest(request with { Title = detail.Item.Title }),
@@ -1288,10 +1269,9 @@ public sealed partial class ApertureApp
             .Cursor(CursorType.Pointer)
             .AccessibleRole(AccessibilityRole.Button)
             .AccessibleName(person.Role is { Length: > 0 } r ? $"{person.Name} as {r}" : person.Name)
-            .AutomationId($"cast-{person.TmdbId}")
-            .Pressable();
+            .AutomationId($"cast-{person.TmdbId}");
         // A name opens everything they are in — the library's cast row does the same.
-        card.OnClick(_ => Navigate(new Route(ApertureView.DiscoverPerson,
+        card.Pressable(() => Navigate(new Route(ApertureView.DiscoverPerson,
             person.TmdbId.ToString(System.Globalization.CultureInfo.InvariantCulture), person.Name)));
         var art = Box.New().Width(width).Height(width * 1.4f).FlexShrink(0)
             .CornerRadius(Halide.Radius2).Background(Halide.Raised)

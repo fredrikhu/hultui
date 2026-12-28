@@ -38,8 +38,8 @@ app.Run();
 
 static Element CloseButton(Window window) =>
     Box.New().Padding(new Thickness(4, 12, 4, 12))
-        .CornerRadius(4f).Cursor(CursorType.Pointer)
-        .OnClick(_ => window.RequestClose())
+        .CornerRadius(4f).AccessibleName("Close")
+        .Pressable(() => window.RequestClose())
         .Children(Text.New("\u00D7").FontSize(14f));
 ```
 
@@ -76,15 +76,15 @@ When the user clicks and drags on this element (or any child without event handl
 
 ### Buttons Inside the Drag Region
 
-Interactive elements (those with event handlers like `OnClick`) inside a drag region remain clickable. The framework detects that the clicked element or a closer ancestor has event handlers and lets the click through to your handler instead of starting a window drag.
+Interactive elements (those with event handlers, as `Pressable` or `OnClick` give them) inside a drag region remain clickable. The framework detects that the clicked element or a closer ancestor has event handlers and lets the click through to your handler instead of starting a window drag.
 
 ```csharp
 Flex.Row().WindowDrag().Children(
     Text.New("My App").FlexGrow(1),
     // These buttons work normally despite being inside a drag region:
-    Box.New().OnClick(_ => window.Minimize()).Children(Text.New("\u2212")),
-    Box.New().OnClick(_ => window.ToggleMaximize()).Children(Text.New("\u25FB")),
-    Box.New().OnClick(_ => window.RequestClose()).Children(Text.New("\u00D7"))
+    Box.New().AccessibleName("Minimize").Pressable(() => window.Minimize()).Children(Text.New("\u2212")),
+    Box.New().AccessibleName("Maximize").Pressable(() => window.ToggleMaximize()).Children(Text.New("\u25FB")),
+    Box.New().AccessibleName("Close").Pressable(() => window.RequestClose()).Children(Text.New("\u00D7"))
 )
 ```
 

@@ -317,11 +317,11 @@ public class DropdownTests
     }
 
     /// <summary>
-    /// A list longer than the window runs past its bottom edge. The rows out there are laid out
-    /// but not drawn: a 200-item list drew every row's text on every frame it was open, hover
-    /// included, most of them below the window (plan 17, round 4). They are still the list's:
-    /// the keyboard reaches the last, each is still an accessible item with its place, and the
-    /// row cut by the window's edge is drawn.
+    /// A list longer than the window is cut to the room under its control and scrolls
+    /// (DropdownLongListTests). The rows below the cut are laid out but not drawn: a 200-item list
+    /// drew every row's text on every frame it was open, hover included, most of them below the
+    /// window (plan 17, round 4). They are still the list's: the keyboard reaches the last, each is
+    /// still an accessible item with its place, and the row cut by the edge is drawn.
     /// </summary>
     [Fact]
     public void ALongList_DrawsOnlyTheRowsInTheWindow_AndKeepsTheRest()

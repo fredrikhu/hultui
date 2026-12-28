@@ -1,0 +1,30 @@
+# q1: BenchmarkDotNet 0.15.8 (the newest stable), checked beside 0.16.0-preview.2
+
+## 0.15.8 on a net11.0 host (out-of-process and --inProcess alike): crashes before running anything
+// Validating benchmarks:
+Unhandled exception. System.NotImplementedException: GetRuntimeVersion not implemented for NotRecognized
+   at BenchmarkDotNet.Extensions.RuntimeMonikerExtensions.GetRuntimeVersion(RuntimeMoniker runtimeMoniker)
+   at BenchmarkDotNet.Validators.DotNetSdkValidator.ValidateCoreSdks(String customDotNetCliPath, BenchmarkCase benchmark)+MoveNext()
+
+## 0.15.8 on .NET 10.0.16, InProcessEmitToolchain, with EventPipeProfiler: HANGS
+The first benchmark finished, then BenchmarkDotNet waited for the trace stream to end. In-process the
+profiled process is the host itself, so the EventPipe session never closes: the .nettrace grew to
+13 MB over 4 minutes with nothing else logged, and the run was stopped by its PID. Last log line:
+// Threading:  0 0 8388608
+
+## 0.15.8 on .NET 10.0.16, InProcessEmitToolchain, --no-trace: JSON written. Its shape against 0.16.0-preview.2's
+(field names and nesting from q1, values stripped; '<' = 0.16.0-preview.2 out-of-process, '>' = 0.15.8 in-process):
+78c78
+< first benchmark's measurements by IterationMode/IterationStage: Workload/Jitting x4, Workload/Pilot x21, Workload/Warmup x3, Workload/Actual x3, Workload/Extra x1, Workload/Result x3
+---
+> first benchmark's measurements by IterationMode/IterationStage: Overhead/Jitting x1, Workload/Jitting x1, Workload/Pilot x20, Overhead/Warmup x10, Overhead/Actual x15, Workload/Warmup x3, Workload/Actual x3, Workload/Result x3
+144c144
+< first benchmark's measurements by IterationMode/IterationStage: Workload/Jitting x4, Workload/Pilot x11, Workload/Warmup x3, Workload/Actual x3, Workload/Result x3
+---
+> first benchmark's measurements by IterationMode/IterationStage: Overhead/Jitting x1, Workload/Jitting x1, Workload/Pilot x10, Overhead/Warmup x6, Overhead/Actual x15, Workload/Warmup x3, Workload/Actual x3, Workload/Result x3
+208c208
+< first benchmark's measurements by IterationMode/IterationStage: Workload/Jitting x4, Workload/Pilot x23, Workload/Warmup x3, Workload/Actual x3, Workload/Result x3
+---
+> first benchmark's measurements by IterationMode/IterationStage: Overhead/Jitting x1, Workload/Jitting x1, Workload/Pilot x22, Overhead/Warmup x8, Overhead/Actual x15, Workload/Warmup x3, Workload/Actual x3, Workload/Result x3
+
+Only the measurement stages differ: 0.15.8 also records Overhead/Jitting, Overhead/Warmup and Overhead/Actual; 0.16.0-preview.2 records none.

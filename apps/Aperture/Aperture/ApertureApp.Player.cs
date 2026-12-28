@@ -173,6 +173,7 @@ public sealed partial class ApertureApp
             // The stills and the chapter marks live on the full item, which a shelf card
             // is not — fetch it behind the picture.
             EnsurePlayingDetail(lib, item);
+            EnsureSegments(lib, item);
             if (target.Value.Transcoding)
                 Flash($"{lib.Server.Name} is transcoding this one", ToastSeverity.Warning);
         });
@@ -242,6 +243,10 @@ public sealed partial class ApertureApp
         var target = _playback;
         bool wasPlayed = _playingItem?.Played ?? false;
         var position = _player?.Position ?? TimeSpan.Zero;
+        // The next one plays from the credits: this one is watched, and the server says so only of one
+        // stopped near its end.
+        if (_watchedToTheEnd && _player?.Duration is { Ticks: > 0 } whole) position = whole;
+        _watchedToTheEnd = false;
         // A stream that never reached its resume point (it would not load, or was left before it
         // had) is not stopped at 0:00, and telling the server so wipes the place it was left at:
         // a failed https load on Android cleared a part-watched episode from Continue watching.
@@ -260,6 +265,7 @@ public sealed partial class ApertureApp
         _videoPlayer = null;
         _playback = null;
         _playingItem = null;
+        ForgetSegments();
         // The scrubber's sheets were this item's, also when the next episode keeps the sheet up.
         DropSheets();
         _reportOpen = false;
@@ -335,9 +341,10 @@ public sealed partial class ApertureApp
     /// <summary>
     /// Watches a new stream's player. What comes out of it: the resume seek once the backend
     /// is ready, the track preference, the started report, a report on every pause, play and
-    /// end, the progress heartbeat, and the next episode when one ends.
+    /// end, the progress heartbeat, the next episode when one ends, and the scrubber's sheets let
+    /// go of when the bar hides (<see cref="DropSheetsWithTheBar"/>).
     ///
-    /// <para>Two effects on the player's signals, not code in the sheet's build. This ran in
+    /// <para>Effects on the player's signals, not code in the sheet's build. This ran in
     /// the build until 2026-10-11, whose comment said the build "runs on every frame while a
     /// film plays, because the transport bar reads the position signal" — but the transport
     /// bar is a component of its own and rebuilds alone, so during quiet playback the app built
@@ -350,7 +357,9 @@ public sealed partial class ApertureApp
         StopWatchingPlayback();
         _playbackWatch = new Effect(() => OnPlaybackChanged(player));
         _heartbeat = new Effect(() => Heartbeat(player));
+        if (_videoPlayer is { } video) _sheetsWatch = new Effect(() => DropSheetsWithTheBar(video));
         WatchSubtitleOffset(player);
+        StartWatchingSegments(player);
     }
 
     private void StopWatchingPlayback()
@@ -359,7 +368,10 @@ public sealed partial class ApertureApp
         _playbackWatch = null;
         _heartbeat?.Dispose();
         _heartbeat = null;
+        _sheetsWatch?.Dispose();
+        _sheetsWatch = null;
         StopWatchingSubtitleOffset();
+        StopWatchingSegments();
     }
 
     /// <summary>
@@ -397,6 +409,7 @@ public sealed partial class ApertureApp
         }
 
         ApplyResumeSeek(player);
+        ReadSegments();   // the length can have come
         PumpTrackPreference(player);
 
         // Nothing is reported until the backend has actually started: a report at
@@ -479,7 +492,9 @@ public sealed partial class ApertureApp
         if (player.Duration is not { Ticks: > 0 }) return;
 
         _resumeApplied = true;
-        if (_resumeTo > TimeSpan.Zero) player.Seek(_resumeTo);
+        if (_resumeTo <= TimeSpan.Zero) return;
+        _lastAppSeek = (_resumeTo, _app.Time.GetTimestamp());
+        player.Seek(_resumeTo);
     }
 
     // ── The sheet ────────────────────────────────────────────────────────
@@ -495,6 +510,7 @@ public sealed partial class ApertureApp
         sheet.Position.Left = Dimension.Px(0);
         sheet.Position.Top = Dimension.Px(0);
         sheet.ZIndex(40);
+        sheet.OnLayoutChanged(FollowPlayerHeight);
 
         var column = Flex.Column(gap: 0).Size(Dimension.Percent(100), Dimension.Percent(100));
 
@@ -515,8 +531,10 @@ public sealed partial class ApertureApp
         }
 
         // The title strip rides over the picture's top edge. It follows the transport
-        // bar's own visibility so a still frame is never permanently captioned.
-        if (_videoPlayer is null || _videoPlayer.ControlsVisible)
+        // bar's own visibility so a still frame is never permanently captioned. In a window too
+        // low for both it gives way to what is open over the bar, until that is closed.
+        _fitPlayer = PlayerFitsIn(PlayerHeight);
+        if ((_videoPlayer is null || _videoPlayer.ControlsVisible) && !_fitPlayer.Value.TitleGivesWay)
             column.AddChild(PlayerTitleStrip());
 
         if (_upNext is { } next)
@@ -524,6 +542,12 @@ public sealed partial class ApertureApp
             var card = BuildUpNextCard(next);
             card.Key = "up-next";
             column.AddChild(card);
+        }
+        else if (SkipShows && SkipOffer is { } segment)
+        {
+            var skip = BuildSkipButton(segment);
+            skip.Key = "skip";
+            column.AddChild(skip);
         }
 
         // One panel at a time: they occupy the same side, and stacking them would hide
@@ -571,6 +595,10 @@ public sealed partial class ApertureApp
         return sheet;
     }
 
+    /// <summary>A side panel is over the film.</summary>
+    private bool PlayerPanelIsOpen => (_reportOpen && CanReportProblems) || (_chaptersOpen && PlayingChapters.Count > 0)
+        || (_queueOpen && QueueIsRunning);
+
     /// <summary>Closes the side panel over the film (the report, the chapters or the queue), if one is
     /// open: one at a time, as they are shown. False when none was.</summary>
     private bool CloseOpenPlayerPanel()
@@ -599,10 +627,16 @@ public sealed partial class ApertureApp
 
     private Element PlayerTitleStrip()
     {
-        var strip = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center)
-            .Height(56).FlexShrink(0)
+        var strip = Flex.Row(gap: Halide.S3).AlignItems(AlignItems.Center).FlexShrink(0)
             .Padding(new Thickness(0, Halide.S4, 0, Halide.S3))
             .Background(Halide.Alpha(Halide.Bg, 0.82));
+        // In a narrow window the buttons are a row of their own, and the title goes under them.
+        if (Halide.Narrow)
+        {
+            strip.Gap(Halide.S1).Padding(new Thickness(Halide.S1, Halide.S2, Halide.S2, Halide.S2));
+            strip.Flex.Wrap = FlexWrap.Wrap;
+        }
+        else strip.Height(56);
         strip.Position.Type = PositionType.Absolute;
         strip.Position.Left = Dimension.Px(0);
         strip.Position.Top = Dimension.Px(0);
@@ -616,13 +650,13 @@ public sealed partial class ApertureApp
         var titles = Flex.Column(gap: 1).FlexGrow(1).FlexShrink(1);
         if (_playingItem is { } item)
         {
-            titles.AddChild(Ui.Line(item.Name, 14f, Halide.Text));
+            titles.AddChild(Ui.Line(item.Name, 14f, Halide.Text).MaxLines(Halide.Narrow ? 2 : 1));
             var sub = item.Kind == MediaKind.Episode && item.SeriesName is { Length: > 0 } series
                 ? $"{series} · {item.SubLine}"
                 : item.SubLine;
             if (sub.Length > 0) titles.AddChild(Ui.Line(sub, 11.5f, Halide.TextMuted));
         }
-        strip.AddChild(titles);
+        strip.AddChild(Halide.Narrow ? Box.New().FlexGrow(1) : titles);
 
         if (QueueIsRunning)
             strip.AddChild(Ui.IconButton(Icons.Episodes, $"Queue — {_queueIndex + 1} of {_queue.Count} (Q)",
@@ -638,16 +672,20 @@ public sealed partial class ApertureApp
             strip.AddChild(Ui.IconButton(Icons.Report, "Report a problem", ToggleReport, 15f,
                 _reportOpen ? Halide.Accent : Halide.TextDim, "player-report"));
 
+        if (Halide.Narrow) strip.AddChild(titles.Width(Dimension.Percent(100)).Padding(new Thickness(0, Halide.S2)));
+
         // What the server is actually doing with the stream: a direct play and a transcode
         // feel identical until something stutters, and then it is the first question.
         if (_playback is { } target)
-            strip.AddChild(target.Downloaded || target.StreamUrl.IsFile
+            strip.AddChild((target.Downloaded || target.StreamUrl.IsFile
                 ? Ui.Chip("Downloaded", Halide.StatusOk)
                 : Ui.Chip(target.Transcoding ? "Transcoding" : "Direct play",
-                    target.Transcoding ? Halide.StatusWarn : Halide.StatusOk));
+                    target.Transcoding ? Halide.StatusWarn : Halide.StatusOk))
+                // Under the title in a narrow window, and in line with it.
+                .Margin(new Thickness(0, 0, 0, Halide.Narrow ? Halide.S2 : 0f)));
 
         if (_player?.Error is { Length: > 0 } error)
-            strip.AddChild(Ui.Chip(error, Halide.StatusFail));
+            strip.AddChild(Ui.Chip(error, Halide.StatusFail).FlexShrink(Halide.Narrow ? 1 : 0));
 
         strip.AccessibleRole(AccessibilityRole.Group);
         strip.AccessibleName(_playingItem is { } playing ? "Playing " + playing.Name : "Player");

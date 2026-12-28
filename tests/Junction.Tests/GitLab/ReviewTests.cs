@@ -864,11 +864,12 @@ public class ReviewTests
         });
     }
 
-    /// <summary>A control Tab reached in a review's row keeps the focus when the diff's colours land
+    /// <summary>A control focused in a review's row keeps the focus when the diff's colours land
     /// after the rows' first frame: the woven rows are kept and recoloured where they are (plan 17
     /// round 17). The landing used to weave again and make every row on screen again, and the focus
     /// went with its row (found by ae2020d2's diagnosis: the control Tab had just focused was in a
-    /// remade row).</summary>
+    /// remade row). The control is a code label, focused as a click focuses it: since plan 17 round
+    /// 22 no code label is a Tab stop, and a press on a review's line begins a range.</summary>
     [Fact]
     public void AControlFocusedInARow_KeepsTheFocus_WhenTheColoursLand()
     {
@@ -882,20 +883,16 @@ public class ReviewTests
             Assert.True(app.HighlightsPending > 0, "the colours were not held");
             Assert.False(Coloured(session), "the rows were coloured before the colours were let land");
 
-            // Tab from the diff into its rows, to a control in a row with no key (a keyed card is
-            // kept by its key whatever the landing does).
+            // A control in a row with no key (a keyed card is kept by its key whatever the landing
+            // does): a line's code label.
             Element list = ById(session, "review-plus")!;
             while (list is not ScrollViewElement { IsFocusable: true }) list = list.Parent!;
-            list.Focus();
-            session.PumpFrames(2);
-            Element? focused = null;
-            for (int i = 0; i < 20 && focused is null; i++)
-            {
-                session.Window.PressKey(KeyCode.Tab);
-                session.PumpFrames(2);
-                if (RowOf(list, Focused(session)) is { Key: null }) focused = Focused(session);
-            }
+            Element? focused = LayoutProbe.Descendants<TextElement>(list, t => t.Selectable && t.IsFocusable)
+                .FirstOrDefault(t => RowOf(list, t) is { Key: null });
             Assert.NotNull(focused);
+            focused!.Focus();
+            session.PumpFrames(2);
+            Assert.Same(focused, Focused(session));
             int made = app.DiffRowsMade;
 
             colours.SetResult();

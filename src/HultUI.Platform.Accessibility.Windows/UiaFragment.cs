@@ -1,6 +1,8 @@
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Platform.Accessibility.Windows;
@@ -92,7 +94,7 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     private void Snapshot(AccessibilityNode node)
     {
         _name = node.Name;
-        _description = node.Description;
+        _description = node.ErrorAndDescription;
         // A node that offers text has its value read on request (GetPropertyValue): a long
         // document's is made only when asked, and its changes are told as text changes.
         _value = node.TextSource is null ? node.Value : null;
@@ -110,6 +112,11 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     /// <summary>Whether the node offers text (UIA's text pattern): its value is then the node's,
     /// read on request (<see cref="GetPropertyValue"/>).</summary>
     public bool OffersText => _hasText;
+
+    /// <summary>Whether the node is a password field (a masked text input), as last snapshotted: it gives no
+    /// value, as a Win32 password edit gives none, and its text is its mask characters only, as a WPF
+    /// PasswordBox's is.</summary>
+    public bool IsPassword => _isPassword;
 
     /// <summary>The text now, for the text pattern: the node's source, read on this thread.</summary>
     public AccessibleText? Text => Node.CurrentText;
@@ -137,7 +144,10 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         object? provider = Node.Role switch
         {
             // Text a reader moves through (seam A1), whatever the role: a terminal's document,
-            // and later edit fields.
+            // and edit fields. A password field's too, as a WPF PasswordBox offers one: its text is the
+            // mask characters, one a character typed, never the value. NVDA's Backspace reads the
+            // character before the caret from it and says it ("circle"), as for a PasswordBox; with no
+            // text pattern (round 22 step 10, as a Win32 password edit) it said nothing.
             _ when patternId is UiaInterop.UIA_TextPatternId or UiaInterop.UIA_TextPattern2Id && _hasText
                 => new UiaTextProvider(_bridge, ElementId),
             AccessibilityRole.Button or AccessibilityRole.ColumnHeader or AccessibilityRole.Link
@@ -146,13 +156,17 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // List items are invokable so assistive tech can activate any row —
             // including virtualized ones whose id routes back to the owning list —
             // and expose selection so it can report/move to the selected row.
-            AccessibilityRole.ListItem when patternId == UiaInterop.UIA_InvokePatternId
+            AccessibilityRole.ListItem or AccessibilityRole.Row when patternId == UiaInterop.UIA_InvokePatternId
                 => new UiaInvokeProvider(_bridge, ElementId),
             // A menu's entry runs its command; one that opens a menu of its own (a menu bar's
             // title) expands instead.
             AccessibilityRole.MenuItem when patternId == UiaInterop.UIA_InvokePatternId && _expanded is null
                 => new UiaInvokeProvider(_bridge, ElementId),
-            AccessibilityRole.ListItem when patternId == UiaInterop.UIA_SelectionItemPatternId
+            // A list item that carries no selected state (one of a set the keys move the focus
+            // through, not a selection: Junction's sidebar) offers none, as anything else with no
+            // state does. Offered, it answered "not selected", and NVDA said so on every row. A
+            // list's item node always carries one.
+            AccessibilityRole.ListItem or AccessibilityRole.Row when patternId == UiaInterop.UIA_SelectionItemPatternId && _isSelected is not null
                 => new UiaSelectionItemProvider(_bridge, ElementId),
             // A menu's entry is no SelectionItem, as a Win32 or WinUI menu's is not: a reader said
             // "selected" on every entry it walked. The entry the keyboard is on has the focus instead.
@@ -186,15 +200,28 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             // A progress bar exposes the same pattern read-only; the bridge refuses SetValue.
             (AccessibilityRole.Slider or AccessibilityRole.ProgressBar or AccessibilityRole.SpinButton or AccessibilityRole.ScrollBar) when patternId == UiaInterop.UIA_RangeValuePatternId
                 => new UiaRangeValueProvider(_bridge, ElementId),
-            // Scroll views and (scrollable) lists expose the Scroll pattern.
-            (AccessibilityRole.ScrollView or AccessibilityRole.List) when patternId == UiaInterop.UIA_ScrollPatternId
+            // The handle between two panes: the size of the pane it sizes, which a client can set.
+            AccessibilityRole.Separator when patternId == UiaInterop.UIA_RangeValuePatternId
+                && Node.Range is { IsReadOnly: false }
+                => new UiaRangeValueProvider(_bridge, ElementId),
+            // Scroll views and (scrollable) lists expose the Scroll pattern, and a tree that scrolls
+            // (a list of rows that says it is a tree), as a Win32 tree view does.
+            (AccessibilityRole.ScrollView or AccessibilityRole.List or AccessibilityRole.Table) when patternId == UiaInterop.UIA_ScrollPatternId
+                => new UiaScrollProvider(_bridge, ElementId),
+            AccessibilityRole.Tree when patternId == UiaInterop.UIA_ScrollPatternId && Node.ScrollExtent is not null
                 => new UiaScrollProvider(_bridge, ElementId),
             // A list is a selection container and supports finding items by property
             // (both valuable for large virtualized lists — no per-item walk needed).
-            AccessibilityRole.List when patternId == UiaInterop.UIA_SelectionPatternId
+            AccessibilityRole.List or AccessibilityRole.Table when patternId == UiaInterop.UIA_SelectionPatternId
                 => new UiaSelectionProvider(_bridge, ElementId),
-            AccessibilityRole.List when patternId == UiaInterop.UIA_ItemContainerPatternId
+            AccessibilityRole.List or AccessibilityRole.Table when patternId == UiaInterop.UIA_ItemContainerPatternId
                 => new UiaItemContainerProvider(_bridge, ElementId),
+            // A table is told by its columns: one an app named so has the role alone.
+            AccessibilityRole.Table when patternId is UiaInterop.UIA_GridPatternId or UiaInterop.UIA_TablePatternId && Node.Columns is not null
+                => new UiaTableProvider(_bridge, ElementId),
+            AccessibilityRole.Cell when WindowsAccessibilityBridge.TryPlaceInTable(Node, out var table, out int row, out int key)
+                && _bridge.CellPattern(patternId, table, row, key) is { } cell
+                => cell,
             // A menu that publishes its items (a context menu, a menu bar's menu) is their
             // selection container as a list is, with the same three patterns.
             AccessibilityRole.Menu when patternId == UiaInterop.UIA_ScrollPatternId && Node.ItemSource is not null
@@ -234,6 +261,16 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         // on the first ask, on any thread (AccessibilityNode.Value). It was read from the element
         // through the window: a walk of the live tree on this thread while the UI thread may be
         // changing it, then the document as it is now rather than as last told.
+        // A password field's value is not given, as a Win32 password edit answers (UIA's reserved "not
+        // supported" value): it was the bullets, one a character typed.
+        if (propertyId == UiaInterop.UIA_ValueValuePropertyId && _isPassword)
+        {
+            UiaInterop.UiaGetReservedNotSupportedValue(out var notSupported);
+            if (notSupported != IntPtr.Zero) Marshal.AddRef(notSupported);
+            pRetVal = UiaVariant.FromUnknown(notSupported);
+            return 0;
+        }
+
         if (propertyId == UiaInterop.UIA_ValueValuePropertyId && _value is null && _hasText)
         {
             pRetVal = node.Value is { } value ? UiaVariant.FromBStr(value) : UiaVariant.Empty;
@@ -243,9 +280,34 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         pRetVal = propertyId switch
         {
             UiaInterop.UIA_NamePropertyId when _name is not null => UiaVariant.FromBStr(_name),
+            // A menu bar the app did not name is named as a Win32 menu bar is ("Application"), so a
+            // reader says "Application menu bar" once as the keyboard goes to it, as it does for a Win32
+            // or Windows Forms one. With no name it said nothing of the bar; with "Menu bar", "menu bar"
+            // twice. Windows only: a GTK menu bar has no name, and AT-SPI keeps none.
+            UiaInterop.UIA_NamePropertyId when node.Role == AccessibilityRole.MenuBar => UiaVariant.FromBStr(HultUIStrings.Current.MenuBarName),
+            UiaInterop.UIA_AccessKeyPropertyId when node.AccessKey is { } accessKey => UiaVariant.FromBStr(accessKey),
             UiaInterop.UIA_AutomationIdPropertyId when node.AutomationId is { } automationId => UiaVariant.FromBStr(automationId),
             UiaInterop.UIA_HelpTextPropertyId when _description is not null => UiaVariant.FromBStr(_description),
+            UiaInterop.UIA_CulturePropertyId when UiaInterop.LocaleOf(node.Language ?? Strings.Language) is { } locale
+                => UiaVariant.FromInt(locale),
+            // Null when the tree has no node for the label (one hidden from readers): the name has its words.
+            UiaInterop.UIA_LabeledByPropertyId when _bridge.NativeFragmentSimple(node.LabelledBy) is var label && label != IntPtr.Zero
+                => UiaVariant.FromUnknown(label),
+            // Answered for every element, as WinUI's are. What is wrong is in the HelpText, which NVDA and
+            // Narrator read; NVDA reads nothing of DescribedBy (plan 24, 7.4).
+            UiaInterop.UIA_IsRequiredForFormPropertyId => UiaVariant.FromBool(node.IsRequired),
+            UiaInterop.UIA_IsDataValidForFormPropertyId => UiaVariant.FromBool(node.Error is null),
+            // A cell with something of its own in it is no text, as WPF's is not.
+            UiaInterop.UIA_ControlTypePropertyId when node.Role == AccessibilityRole.Cell && node.Children.Count > 0
+                => UiaVariant.FromInt(UiaInterop.UIA_CustomControlTypeId),
+            // A field with a value and no text to walk through, a time field, whose keys step the value. As
+            // an Edit, Narrator said nothing of a new value: it reads an Edit's changes from its text. As a
+            // spinner with the Value pattern it says the new time, and NVDA does either way.
+            UiaInterop.UIA_ControlTypePropertyId when node.Role == AccessibilityRole.TextInput && !_hasText && _value is not null
+                => UiaVariant.FromInt(UiaInterop.UIA_SpinnerControlTypeId),
             UiaInterop.UIA_ControlTypePropertyId => UiaVariant.FromInt(MapControlType(node.Role)),
+            // A heading is a text with a level, as WinUI's is; anything else says it has none, as there.
+            UiaInterop.UIA_HeadingLevelPropertyId => UiaVariant.FromInt(UiaInterop.HeadingLevel_None + node.HeadingLevel),
             // A list's or a menu's item can have the reader's focus (its container's current item), as
             // a WPF list box's item can; and so can whatever has it now (a menu bar's title).
             // Not the node that holds the focus while an item of its own stands for it: the items' container
@@ -267,6 +329,9 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             UiaInterop.UIA_SelectionItemIsSelectedPropertyId when _isSelected is { } selected && OffersSelection(node)
                 => UiaVariant.FromBool(selected),
             UiaInterop.UIA_ValueValuePropertyId when _value is not null => UiaVariant.FromBStr(_value),
+            // Of a field that may be either; a dropdown's or a document's value is always read-only.
+            UiaInterop.UIA_ValueIsReadOnlyPropertyId when node.IsReadOnly || node.Role == AccessibilityRole.TextInput
+                => UiaVariant.FromBool(_bridge.IsValueReadOnly(ElementId)),
             // A range as the tree was built with it, which is what its change events carry.
             UiaInterop.UIA_RangeValueValuePropertyId when node.Range is { } r => UiaVariant.FromDouble(r.Value),
             UiaInterop.UIA_RangeValueMinimumPropertyId when node.Range is { } r => UiaVariant.FromDouble(r.Minimum),
@@ -322,6 +387,17 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
             pRetVal = count <= 0 ? IntPtr.Zero
                 : _bridge.NativeVirtualItem(ElementId,
                     direction == UiaInterop.NavigateDirection_FirstChild ? 0 : count - 1);
+            return 0;
+        }
+
+        // A table's row has its cells, made as they are asked for, but for the row that holds the focus,
+        // whose cells have nodes.
+        if (node is { Role: AccessibilityRole.Row, Children.Count: 0, Parent.Columns: { } columns }
+            && direction is UiaInterop.NavigateDirection_FirstChild or UiaInterop.NavigateDirection_LastChild
+            && WindowsAccessibilityBridge.TryPlaceInTable(node, out var table, out int row, out _))
+        {
+            pRetVal = _bridge.NativeCell(table, row, direction == UiaInterop.NavigateDirection_FirstChild ? 0 : columns.Count - 1,
+                NativeProvider.As.Fragment);
             return 0;
         }
 
@@ -394,19 +470,26 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     /// tab or radio button is one of its parent's children with its role: a set of elements that has no
     /// container of its own (the Fluent sample's navigation, five list items among the window's other
     /// children), whose size UI Automation worked out otherwise, and not always the same (6, 5, then 7
-    /// for those five). On the client's thread, from the node; a scan of the parent's children for the
-    /// second kind.
+    /// for those five). A row of a list whose rows are read as they are (composite rows), whatever its
+    /// role, is its item among all the list's, or among its section's in a list of sections (a virtual
+    /// list's sticky rows are its headers), as the list's build found it
+    /// (<see cref="AccessibilityNode.TryRowPlace"/>): it was its place among the rows on screen ("32 of 32"
+    /// in a folder of 64), or none for a row that is a button; a header is in no set, whatever its role.
+    /// On the client's thread, from the node; a scan of the parent's children for the second and third
+    /// kinds.
     /// </summary>
     internal static (int At, int Of) PlaceInSet(AccessibilityNode node)
     {
         if (node.Parent is not { } parent) return default;
         var siblings = parent.Children;
-        if (parent.TracksCurrentItem)
+        if (parent.TracksCurrentRow && parent.TryRowPlace(node.ElementId, out var row)) return row;
+        // The links in a text have a current one too, and are no set: a reader would say "2 of 3" of each.
+        if (parent.TracksCurrentItem && node.Role != AccessibilityRole.Link)
         {
             int at = VirtualItemId.IsItem(node.ElementId) ? (int)(uint)(node.ElementId.Value & 0xFFFF_FFFFUL) : IndexOf(siblings, node);
             return at >= 0 && at < siblings.Count ? (at + 1, siblings.Count) : default;
         }
-        if (node.Role is not (AccessibilityRole.ListItem or AccessibilityRole.MenuItem or AccessibilityRole.TreeItem
+        if (node.Role is not (AccessibilityRole.ListItem or AccessibilityRole.Row or AccessibilityRole.MenuItem or AccessibilityRole.TreeItem
             or AccessibilityRole.Tab or AccessibilityRole.RadioButton))
             return default;
         int position = 0, count = 0;
@@ -433,7 +516,8 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
     private static bool InScrollable(AccessibilityNode node)
     {
         for (var parent = node.Parent; parent is not null; parent = parent.Parent)
-            if (parent.Role is AccessibilityRole.ScrollView or AccessibilityRole.List) return true;
+            if (parent.Role is AccessibilityRole.ScrollView or AccessibilityRole.List or AccessibilityRole.Table
+                || parent is { Role: AccessibilityRole.Tree, ScrollExtent: not null }) return true;
         return false;
     }
 
@@ -447,6 +531,10 @@ internal sealed class UiaFragment : INativeSimple, INativeFragment
         AccessibilityRole.Image => UiaInterop.UIA_ImageControlTypeId,
         AccessibilityRole.List => UiaInterop.UIA_ListControlTypeId,
         AccessibilityRole.ListItem => UiaInterop.UIA_ListItemControlTypeId,
+        // As WPF's ListView with columns and its rows and cells are.
+        AccessibilityRole.Table => UiaInterop.UIA_DataGridControlTypeId,
+        AccessibilityRole.Row => UiaInterop.UIA_DataItemControlTypeId,
+        AccessibilityRole.Cell => UiaInterop.UIA_TextControlTypeId,
         AccessibilityRole.Tree => UiaInterop.UIA_TreeControlTypeId,
         AccessibilityRole.TreeItem => UiaInterop.UIA_TreeItemControlTypeId,
         AccessibilityRole.ScrollView => UiaInterop.UIA_PaneControlTypeId,

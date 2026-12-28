@@ -135,6 +135,19 @@ public class BufferLine : IEnumerable<BufferCell>
     public bool HasWideCells { get; private set; }
 
     /// <summary>
+    /// Whether a wide character has left a cell at this line's end (<see cref="BufferCell.IsWrapGap"/>).
+    /// A latch as well: a width change looks at the last cell of these lines only, not of all the scrollback.
+    /// </summary>
+    internal bool HadWrapGap { get; set; }
+
+    /// <summary>
+    /// For the first row of a line that Windows' console host has lost the start of: how many cells
+    /// further up in the line the host's screen begins than this one does (<see
+    /// cref="TerminalBuffer.ResizeAsConPty"/>). Negative when it begins further down.
+    /// </summary>
+    internal int ConPtyLead { get; set; }
+
+    /// <summary>
     /// Blanks either half of a wide character that the range [start, end) would orphan.
     /// </summary>
     /// <remarks>
@@ -159,6 +172,84 @@ public class BufferLine : IEnumerable<BufferCell>
             orphan.Attributes = _cells[end].Attributes;
             _cells[end] = orphan;
         }
+    }
+
+    /// <summary>
+    /// Blanks both halves of a wide character that lies across <paramref name="column"/>'s left edge.
+    /// </summary>
+    internal void SplitWideAt(int column)
+    {
+        if (column <= 0 || column >= _length || _cells[column].Width != 0 || _cells[column - 1].Width != 2)
+            return;
+
+        for (var i = column - 1; i <= column; i++)
+        {
+            var blank = BufferCell.Space;
+            blank.Attributes = _cells[i].Attributes;
+            _cells[i] = blank;
+        }
+    }
+
+    /// <summary>
+    /// Blanks a wide character that has only its first half on the line, in the last column.
+    /// </summary>
+    internal void BlankHalfAtEnd()
+    {
+        if (!HasWideCells || _length < 2 || _cells[_length - 1].Width != 2 || HasSizedRuns)
+            return;
+
+        var blank = BufferCell.Space;
+        blank.Attributes = _cells[_length - 1].Attributes;
+        _cells[_length - 1] = blank;
+        Cache = null;
+    }
+
+    /// <summary>
+    /// Moves the cells from <paramref name="at"/> on to the right by <paramref name="count"/>, and leaves
+    /// blanks in their place. What passes <paramref name="right"/>, the last column that takes part, is gone.
+    /// </summary>
+    /// <remarks>
+    /// A wide character that would be left in two, by the place of the insertion or by the right edge, is
+    /// blanked whole, as in xterm.js. A half in the last column counted as two columns there, one more than
+    /// the line has, and the next widening threw.
+    /// </remarks>
+    internal void InsertCells(int at, int count, int right)
+    {
+        count = Math.Min(count, right - at + 1);
+        if (count <= 0)
+            return;
+
+        if (HasWideCells)
+        {
+            SplitWideAt(at);
+            SplitWideAt(right + 1 - count);
+            SplitWideAt(right + 1);
+        }
+
+        CopyCellsFrom(this, at, at + count, right + 1 - at - count, true);
+        _cells.AsSpan(at, count).Fill(BufferCell.Space);
+    }
+
+    /// <summary>
+    /// Moves the cells after the <paramref name="count"/> at <paramref name="at"/> to the left over them, and
+    /// leaves blanks at <paramref name="right"/>, the last column that takes part.
+    /// </summary>
+    /// <remarks>As for <see cref="InsertCells"/>, no half of a wide character is left.</remarks>
+    internal void DeleteCells(int at, int count, int right)
+    {
+        count = Math.Min(count, right - at + 1);
+        if (count <= 0)
+            return;
+
+        if (HasWideCells)
+        {
+            SplitWideAt(at);
+            SplitWideAt(at + count);
+            SplitWideAt(right + 1);
+        }
+
+        CopyCellsFrom(this, at + count, at, right + 1 - at - count, false);
+        _cells.AsSpan(right + 1 - count, count).Fill(BufferCell.Space);
     }
 
     /// <summary>
@@ -254,6 +345,17 @@ public class BufferLine : IEnumerable<BufferCell>
         return 0;
     }
 
+    /// <summary>The first column with <paramref name="codePoint"/>, or -1.</summary>
+    internal int IndexOf(int codePoint)
+    {
+        for (var i = 0; i < _length; i++)
+        {
+            if (_cells[i].CodePoint == codePoint)
+                return i;
+        }
+        return -1;
+    }
+
     /// <summary>
     /// Resizes the line to a new column count.
     /// </summary>
@@ -298,6 +400,8 @@ public class BufferLine : IEnumerable<BufferCell>
     {
         if (endCol == -1)
             endCol = _length;
+        if (startCol <= 0 && endCol >= _length)
+            ConPtyLead = 0;
 
         // A wide character straddles two columns, so a range that cuts through one leaves the
         // other half behind: a width-2 cell whose second column is now a space, or a spacer with
@@ -380,6 +484,20 @@ public class BufferLine : IEnumerable<BufferCell>
                 }
             }
         }
+
+        // The cell that a wide character left at the source's end stands for a wrap only there.
+        // Somewhere else it is a blank, and must not be taken for a wrap if a reflow puts it last.
+        if (srcCol + length >= src._length)
+            BlankWrapGap(destCol + src._length - 1 - srcCol);
+        Cache = null;
+    }
+
+    /// <summary>Makes the cell at <paramref name="index"/> an ordinary space if it is a <see cref="BufferCell.IsWrapGap"/>.</summary>
+    internal void BlankWrapGap(int index)
+    {
+        if (index < 0 || index >= _length || !_cells[index].IsWrapGap())
+            return;
+        _cells[index].CodePoint = BufferCell.Space.CodePoint;
         Cache = null;
     }
 
@@ -395,7 +513,9 @@ public class BufferLine : IEnumerable<BufferCell>
         for (int i = startCol; i < endCol && i < _length; i++)
         {
             var cell = _cells[i];
-            sb.Append(cell.Content);
+            // A line cannot say whether its last cell is a wide character's or a blank: that is
+            // BufferReflow.EndsInWrapGap, for a caller that has the next line too.
+            sb.Append(cell.IsWrapGap() ? " " : cell.Content);
         }
 
         if (trimRight)
@@ -520,7 +640,7 @@ public class BufferLine : IEnumerable<BufferCell>
 
     /// <summary>
     /// Drops every mark. Two things do this: line reuse, see <see cref="ResetInPlace"/>, and a
-    /// whole-screen clear -- ED, DECCOLM, the alternate screen blanked on the way out -- erasing
+    /// whole-screen clear -- ED, DECCOLM, RIS, the alternate screen blanked on the way out -- erasing
     /// the line in full. Reflow drops and re-anchors them too, but that is a move, not a loss.
     /// </summary>
     internal void ClearMarks() => _marks = null;
@@ -1071,6 +1191,8 @@ public class BufferLine : IEnumerable<BufferCell>
     public void ResetInPlace(BufferCell fillCell, bool isWrapped = false)
     {
         Array.Fill(_cells, fillCell);
+        HadWrapGap = false;
+        ConPtyLead = 0;
         _isWrapped = isWrapped;
         _lineAttribute = LineAttribute.Normal;
 
@@ -1112,6 +1234,7 @@ public class BufferLine : IEnumerable<BufferCell>
             newLine._cells[i] = _cells[i];
         }
         newLine.HasWideCells = HasWideCells;
+        newLine.HadWrapGap = HadWrapGap;
         newLine.Cache = this.Cache;
         return newLine;
     }
@@ -1151,6 +1274,7 @@ public class BufferLine : IEnumerable<BufferCell>
         // the latch belongs to the incoming cells. A recycled scrollback line that once held a
         // wide character would otherwise carry that latch forever.
         HasWideCells = line.HasWideCells;
+        HadWrapGap = line.HadWrapGap;
         this.Cache = line.Cache;
     }
 

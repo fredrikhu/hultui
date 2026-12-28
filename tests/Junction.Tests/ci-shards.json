@@ -1,0 +1,50 @@
+{
+  "_": "The parts CI splits Junction.Tests into, one job each (scripts/ci/select_tests.py, docs/CI.md). Each list names test classes; one more part runs every class not named here, so a new class needs no entry. Balanced on the parts' times on GitHub, 2026-12-26 (small classes that start git often cost more there than at a desk): move classes when one part takes much longer than the others.",
+  "shards": [
+    [
+      "BranchesViewTests",
+      "ChangeTreeTests",
+      "ChangesRowPlaceTests",
+      "ChromePartTests",
+      "DiffShortcutTests",
+      "GitLab.CreateMergeRequestTests",
+      "RefRowKeepTests"
+    ],
+    [
+      "BlameRevealTests",
+      "ChangesListTests",
+      "ChangesSelectionTests",
+      "CommitPatchTests",
+      "DiffFindTests",
+      "DiffFrameCountTests",
+      "DiffRowCellTests",
+      "DiffRowKeepTests",
+      "DiffRowListTests",
+      "DiffScrollTests",
+      "FileTreeRowKeepTests",
+      "GitLab.ReviewTests",
+      "HistoryPagingTests",
+      "SidebarKeyboardTests",
+      "ViewListFocusTests"
+    ],
+    [
+      "CommitPrefetchTests",
+      "CompactChromeNameTests",
+      "DiffWrapTests",
+      "ExternalChangeTests",
+      "FileSearchTests",
+      "GitWatcherTests",
+      "HighlightGenerationTests",
+      "HighlightPrefetchTests",
+      "HighlightResumeTests",
+      "HistoryRowKeepTests",
+      "MiddleClickAutoScrollTests",
+      "ModalDialogRoleTests",
+      "RewrittenCommitTests",
+      "RowMenuKeyTests",
+      "TagsViewTests",
+      "TreeCursorLiveTests",
+      "WorktreeTests"
+    ]
+  ]
+}

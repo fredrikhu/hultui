@@ -84,6 +84,20 @@ public class NodeMappingTests
     }
 
     [Fact]
+    public void AReadOnlyField_CanBeReadAndFocused_NotEdited()
+    {
+        var name = TextInput.New("Ada").AccessibleName("Your name").Width(200).ReadOnly();
+        using var h = Page(name);
+
+        var node = h.Node(name);
+        Assert.Equal((AndroidClasses.EditText, "Ada"), (node.ClassName, node.Text));
+        Assert.True(node.Has(AndroidNodeFlags.Focusable | AndroidNodeFlags.Enabled));
+        Assert.False(node.Has(AndroidNodeFlags.Editable));
+        Assert.True(node.Can(AndroidActions.Focus));
+        Assert.False(node.Can(AndroidActions.SetText));
+    }
+
+    [Fact]
     public void AFieldWithOnlyAPlaceholder_HasItAsItsHint()
     {
         // On the emulator TalkBack said "Edit box" and nothing more for the spike's number field.
@@ -129,6 +143,20 @@ public class NodeMappingTests
         Assert.Equal(AndroidClasses.TextView, node.ClassName);
         Assert.Equal("Settings", node.Text);
         Assert.True(node.Has(AndroidNodeFlags.Heading));
+    }
+
+    /// <summary>Android's heading is a flag, with no level: any level sets it, whatever the node's role.</summary>
+    [Fact]
+    public void ALevel_MarksAHeading_OfAnyRole()
+    {
+        var title = Text.New("Settings").Heading(3);
+        var button = Button.New("Sales").AccessibleRole(AccessibilityRole.Button).Heading(2);
+        var body = Text.New("Body");
+        using var h = Page(title, button, body);
+
+        Assert.True(h.Node(title).Has(AndroidNodeFlags.Heading));
+        Assert.True(h.Node(button).Has(AndroidNodeFlags.Heading));
+        Assert.False(h.Node(body).Has(AndroidNodeFlags.Heading));
     }
 
     [Fact]
@@ -234,5 +262,29 @@ public class NodeMappingTests
         Assert.Equal("Link", h.Node(link).RoleDescription);
         Assert.Equal("Tab", h.Node(tab).RoleDescription);
         Assert.True(h.Node(link).Can(AndroidActions.Click));
+    }
+
+    /// <summary>The words TalkBack is to change its voice for: a part's language, else the app's; and of
+    /// what a field holds, which the user may have written, only a part's.</summary>
+    [Fact]
+    public void Words_SayWhatLanguageTheyAreIn()
+    {
+        var title = Text.New("Reports");
+        var name = TextInput.New("Astrid").AccessibleName("Name");
+        var quote = Text.New("Bonjour");
+        var translation = TextInput.New("Bonne nuit").AccessibleName("Traduction");
+        using var h = Page(title, name, Flex.Column().Language("fr").Children(quote, translation));
+        (string?, string?) Languages(Element element) => (h.Node(element).Language, h.Node(element).TextLanguage);
+
+        Assert.Equal((null, null), Languages(title));
+        try
+        {
+            Core.Localization.Strings.Language = "sv";
+            Assert.Equal(("sv", "sv"), Languages(title));
+            Assert.Equal(("sv", null), Languages(name));
+            Assert.Equal(("fr", "fr"), Languages(quote));
+            Assert.Equal(("fr", "fr"), Languages(translation));
+        }
+        finally { Core.Localization.Strings.Language = null; }
     }
 }

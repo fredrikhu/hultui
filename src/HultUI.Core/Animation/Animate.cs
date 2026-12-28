@@ -5,6 +5,14 @@ namespace HultUI.Core.Animation;
 
 public static class Animate
 {
+    /// <summary>
+    /// Whether the user asked the desktop for less motion (<c>Application.DesktopReducedMotion</c>).
+    /// Tweens follow it by themselves (<see cref="TweenBuilder{T}.Start"/>). It is here for an element
+    /// that moves something in another way, or that shows something else instead, as a
+    /// <see cref="SpinnerElement"/> does.
+    /// </summary>
+    public static bool ReducedMotion => AnimationManager.ReducedMotion;
+
     // ── Generic (no element, user provides setter) ──
 
     public static TweenBuilder<float> Value(float from, float to, Action<float> setter) =>
@@ -65,7 +73,7 @@ public static class Animate
     /// job stepping every frame interval until it ends: a 2 s toast hold was 118 steps.
     /// </summary>
     internal static TweenHandle After(float seconds, Action then) =>
-        Value(0f, 1f, static _ => { }).Delay(seconds).Duration(0f).OnComplete(then).Start();
+        Value(0f, 1f, static _ => { }).Delay(seconds).Duration(0f).OnComplete(then).Essential().Start();
 
     /// <summary>
     /// Cancels all active animations targeting the given element.

@@ -15,7 +15,9 @@ namespace HultUI;
 /// damage a rect-tracking renderer could hope to compute. Real damage would only be
 /// larger (old bounds of moved elements, shadow/blur bleed, an ancestor that was
 /// itself marked above a marked descendant). Numbers from this probe therefore
-/// overstate, never understate, what damage rects could save.</para>
+/// overstate, never understate, what damage rects could save. One exception: a web view
+/// or a video counts as its whole element on every frame it brings, however little of the
+/// picture changed.</para>
 ///
 /// <para><b>Read <see cref="DamageFrame.UnionFraction"/> first.</b> The union of the
 /// deepest dirty elements spans the container they sit in, so the single-rect

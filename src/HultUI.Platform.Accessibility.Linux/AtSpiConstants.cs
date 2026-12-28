@@ -57,17 +57,21 @@ internal static class AtSpiConstants
     public const int LiveAssertive = 2;
 
     // ── Standard freedesktop interfaces every object answers.
+    public const string TableInterface = "org.a11y.atspi.Table";
+    public const string TableCellInterface = "org.a11y.atspi.TableCell";
     public const string PropertiesInterface = "org.freedesktop.DBus.Properties";
     public const string IntrospectableInterface = "org.freedesktop.DBus.Introspectable";
     public const string PeerInterface = "org.freedesktop.DBus.Peer";
 
     // ── Event interfaces (signals).
     public const string EventObjectInterface = "org.a11y.atspi.Event.Object";
+    public const string EventWindowInterface = "org.a11y.atspi.Event.Window";
 
-    // ── Object-path scheme. The root accessible is a well-known path; every
+    // ── Object-path scheme. The application and its window have well-known paths; every
     // other node is addressed by its ElementId.
     public const string AccessiblePathPrefix = "/org/a11y/atspi/accessible/";
     public const string RootPath = "/org/a11y/atspi/accessible/root";
+    public const string WindowPath = "/org/a11y/atspi/accessible/window";
     public const string AccessibleNamespace = "/org/a11y/atspi/accessible";
     public const string CachePath = "/org/a11y/atspi/cache";
     public const string NullPath = "/org/a11y/atspi/null";
@@ -95,7 +99,10 @@ internal static class AtSpiConstants
     public const uint RoleMenu = 33;
     public const uint RoleMenuBar = 34;
     public const uint RoleMenuItem = 35;
+    public const uint RoleTable = 55;
+    public const uint RoleTableCell = 56;
     public const uint RoleTableColumnHeader = 57;
+    public const uint RoleTableRow = 90;
     public const uint RolePageTab = 37;
     public const uint RolePageTabList = 38;
     public const uint RolePanel = 39;
@@ -112,18 +119,21 @@ internal static class AtSpiConstants
     // called every progress bar a root pane.
     public const uint RoleProgressBar = 42;
     public const uint RoleSpinButton = 52;
-    public const uint RoleText = 61;
+
     public const uint RoleToggleButton = 62;
     public const uint RoleTree = 65;
     public const uint RoleLink = 88;
     public const uint RoleApplication = 75;
+    /// <summary>A text field. Not TEXT (61), which GTK 3 used: Orca says "required" and "invalid" for an entry and not
+    /// for a text.</summary>
+    public const uint RoleEntry = 79;
     public const uint RoleHeading = 83;
     public const uint RoleDocumentWeb = 95;
 
     public static uint MapRole(AccessibilityRole role) => role switch
     {
         AccessibilityRole.Button => RolePushButton,
-        AccessibilityRole.TextInput => RoleText,
+        AccessibilityRole.TextInput => RoleEntry,
         AccessibilityRole.Label => RoleLabel,
         AccessibilityRole.Image => RoleImage,
         AccessibilityRole.List => RoleList,
@@ -156,6 +166,9 @@ internal static class AtSpiConstants
         AccessibilityRole.MenuBar => RoleMenuBar,
         AccessibilityRole.MenuItem => RoleMenuItem,
         AccessibilityRole.ColumnHeader => RoleTableColumnHeader,
+        AccessibilityRole.Table => RoleTable,
+        AccessibilityRole.Row => RoleTableRow,
+        AccessibilityRole.Cell => RoleTableCell,
         _ => RolePanel,
     };
 
@@ -176,6 +189,9 @@ internal static class AtSpiConstants
         RoleMenuBar => "menu bar",
         RoleMenuItem => "menu item",
         RoleTableColumnHeader => "table column header",
+        RoleTable => "table",
+        RoleTableRow => "table row",
+        RoleTableCell => "table cell",
         RolePageTab => "page tab",
         RolePageTabList => "page tab list",
         RolePanel => "panel",
@@ -188,7 +204,7 @@ internal static class AtSpiConstants
         RoleSlider => "slider",
         RoleProgressBar => "progress bar",
         RoleSpinButton => "spin button",
-        RoleText => "text",
+        RoleEntry => "entry",
         RoleToggleButton => "toggle button",
         RoleTree => "tree",
         RoleLink => "link",
@@ -213,6 +229,14 @@ internal static class AtSpiConstants
     public const int StateSensitive = 24;
     public const int StateShowing = 25;
     public const int StateVisible = 30;
+    public const int StateRequired = 33;
+    public const int StateInvalidEntry = 36;
+    public const int StateCheckable = 41;
+    public const int StateReadOnly = 43;
+
+    // ── AtspiRelationType (atspi-constants.h).
+    public const uint RelationLabelFor = 1;
+    public const uint RelationLabelledBy = 2;
 
     // ── AT-SPI property-name strings used in PropertyChange signals and read
     // by clients through org.freedesktop.DBus.Properties.
@@ -220,6 +244,39 @@ internal static class AtSpiConstants
     public const string PropAccessibleDescription = "accessible-description";
     public const string PropAccessibleValue = "accessible-value";
     public const string PropAccessibleRole = "accessible-role";
+
+    // ── Attributes: an object's (Accessible.GetAttributes) and a text's (Text.GetAttributeRun).
+
+    /// <summary>A heading's level, as ATK's and GTK's headings give it: what Orca says "heading level 2" from.</summary>
+    public const string AttributeLevel = "level";
+
+    /// <summary>What a control that is no number says it is set to, as browsers give it: what Orca reads
+    /// as a combo box's choice.</summary>
+    public const string AttributeValueText = "valuetext";
+
+    // How a text looks: GTK's names (gtkaccessibletext.h), which were ATK's, and Orca's for the attributes it says.
+    public const string AttributeFamilyName = "family-name";
+    /// <summary>In points.</summary>
+    public const string AttributeSize = "size";
+    /// <summary>400 for regular, 700 for bold.</summary>
+    public const string AttributeWeight = "weight";
+    /// <summary>"normal" or "italic".</summary>
+    public const string AttributeStyle = "style";
+    /// <summary>"none" or "single".</summary>
+    public const string AttributeUnderline = "underline";
+    /// <summary>"false" or "true".</summary>
+    public const string AttributeStrikethrough = "strikethrough";
+    /// <summary>"red,green,blue", each 0 to 255.</summary>
+    public const string AttributeForeground = "fg-color";
+    public const string AttributeBackground = "bg-color";
+    /// <summary>"left", "center" or "right".</summary>
+    public const string AttributeJustification = "justification";
+
+    /// <summary>The name of the style a paragraph has ("Heading 2"), as LibreOffice gives it.</summary>
+    public const string AttributeParagraphStyle = "paragraph-style";
+
+    /// <summary>A text's language as a tag ("sv-SE"), as ATK and browsers give it: what Orca speaks it by.</summary>
+    public const string AttributeLanguage = "language";
 
     public static string MapProperty(string accessibilityProperty) => accessibilityProperty switch
     {

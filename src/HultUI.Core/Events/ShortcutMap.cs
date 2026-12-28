@@ -34,11 +34,21 @@ public sealed class ShortcutMap
 
     /// <summary>Adds a shortcut. Returns it, so its options can follow:
     /// <c>map.Add("mr.approve", "Merge requests", "Approve or revoke", new(KeyCode.A)).Legend("approve")</c>.</summary>
-    public Shortcut Add(string id, string group, string title, params KeyChord[] keys)
+    public Shortcut Add(string id, string group, string title, params KeyChord[] keys) => Add(id, group, title, null, keys);
+
+    /// <summary>The same with a title that is asked for each time it is shown, for one that follows the
+    /// language of the moment (docs/LOCALIZATION.md).</summary>
+    public Shortcut Add(string id, string group, Func<string> title, params KeyChord[] keys)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        return Add(id, group, null, title, keys);
+    }
+
+    private Shortcut Add(string id, string group, string? title, Func<string>? titleNow, KeyChord[] keys)
     {
         ArgumentException.ThrowIfNullOrEmpty(id);
         if (_byId.ContainsKey(id)) throw new ArgumentException($"Shortcut '{id}' is already in the map.", nameof(id));
-        var shortcut = new Shortcut(id, group, title, keys);
+        var shortcut = new Shortcut(id, group, title, titleNow, keys);
         _all.Add(shortcut);
         _byId[id] = shortcut;
         return shortcut;
@@ -57,8 +67,8 @@ public sealed class ShortcutMap
         return null;
     }
 
-    /// <summary>The shortcut's keys as text, for a tooltip or a menu's shortcut column:
-    /// <c>Ctrl+P · Ctrl+K</c>. Empty when it has none.</summary>
+    /// <summary>The shortcut's keys as text in the app's language, for a tooltip or a menu's shortcut
+    /// column: <c>Ctrl+P · Ctrl+K</c>. Empty when it has none.</summary>
     public string Keys(string id) => this[id].KeysText;
 
     /// <summary>A panel's legend row: the group's shortcuts that carry a legend word, as key text
@@ -152,7 +162,7 @@ public sealed class ShortcutMap
         var copy = new ShortcutMap();
         foreach (var s in _all)
         {
-            var c = copy.Add(s.Id, s.Group, s.Title, [.. s.Defaults]);
+            var c = copy.Add(s.Id, s.Group, s.FixedTitle, s.TitleNow, [.. s.Defaults]);
             c.Rebindable = s.Rebindable;
             c.LegendWord = s.LegendWord;
             c.ShownAs = s.ShownAs;
@@ -165,11 +175,12 @@ public sealed class ShortcutMap
 /// <summary>One entry in a <see cref="ShortcutMap"/>.</summary>
 public sealed class Shortcut
 {
-    internal Shortcut(string id, string group, string title, KeyChord[] keys)
+    internal Shortcut(string id, string group, string? title, Func<string>? titleNow, KeyChord[] keys)
     {
         Id = id;
         Group = group;
-        Title = title;
+        FixedTitle = title;
+        TitleNow = titleNow;
         Defaults = keys;
         Keys = keys;
     }
@@ -181,7 +192,10 @@ public sealed class Shortcut
     public string Group { get; }
 
     /// <summary>What it does, as an options page lists it.</summary>
-    public string Title { get; }
+    public string Title => TitleNow?.Invoke() ?? FixedTitle!;
+
+    internal string? FixedTitle { get; }
+    internal Func<string>? TitleNow { get; }
 
     /// <summary>The chords it comes with.</summary>
     public IReadOnlyList<KeyChord> Defaults { get; }
@@ -200,8 +214,9 @@ public sealed class Shortcut
     /// well: a range (<c>1 – 7</c>), a set of arrows. The chords still do the matching.</summary>
     public string? ShownAs { get; internal set; }
 
-    /// <summary>The keys as shown: <see cref="ShownAs"/>, else the chords joined with " · ".</summary>
-    public string KeysText => ShownAs ?? string.Join(" · ", Keys);
+    /// <summary>The keys as shown: <see cref="ShownAs"/>, else the chords in the app's language
+    /// (<see cref="KeyChord.ToDisplayString"/>), joined with " · ".</summary>
+    public string KeysText => ShownAs ?? string.Join(" · ", Keys.Select(chord => chord.ToDisplayString()));
 
     /// <summary>Whether <paramref name="e"/> is one of its chords now.</summary>
     /// <remarks>An index loop: a foreach over <see cref="Keys"/>, an interface, boxes an enumerator

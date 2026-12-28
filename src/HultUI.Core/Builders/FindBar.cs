@@ -1,5 +1,7 @@
+using HultUI.Core.Animation;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Core.Reactivity;
 
 namespace HultUI.Core.Builders;
@@ -85,8 +87,8 @@ public sealed class FindBar
     public TextSearch Search { get; }
     public bool IsOpen { get; private set; }
 
-    /// <summary>The field's placeholder.</summary>
-    public string Placeholder { get; set; } = "Find…";
+    /// <summary>The field's placeholder. <see cref="HultUIStrings.FindPlaceholder"/> when not set.</summary>
+    public string Placeholder { get => field ?? HultUIStrings.Current.FindPlaceholder; set; }
 
     /// <summary>The field's size. A text field in a flex row needs an explicit height, or its
     /// content box collapses and it paints nothing.</summary>
@@ -165,6 +167,9 @@ public sealed class FindBar
     public void Close()
     {
         IsOpen = false;
+        _say.Cancel();
+        _said = default;
+        _saidVersion = -1;
         // A reveal still owed is for a query that is gone.
         _pendingReveal = false;
         _pendingBodyFocus = true;
@@ -185,6 +190,7 @@ public sealed class FindBar
     private void Move(int dir)
     {
         _pendingReveal = true;
+        _sayNow = true;
         _inStep++;
         try { Search.Move(dir); }
         finally { _inStep--; }
@@ -278,6 +284,7 @@ public sealed class FindBar
         // other text's "n of m" until something else built. It is put right here, as a step writes
         // it, with no build (plan 17, round 11).
         if (IsOpen && Search.Version != _countVersion) RewriteCount();
+        if (IsOpen) SayCount();
 
         if (_pendingFocus && _field.Current is { } field)
         {
@@ -329,6 +336,31 @@ public sealed class FindBar
         _countVersion = Search.Version;
     }
 
+    // What a screen reader was last told, or is about to be, and the query it was for.
+    private (string? Query, string Status) _said;
+    private int _saidVersion = -1;
+    private TweenHandle _say;
+    private bool _sayNow;
+    /// <summary>How long the typing has to pause before the count is said.</summary>
+    private const float SaySeconds = 0.5f;
+
+    /// <summary>Has a screen reader say the count, which changes where its user is not: a step's at
+    /// once, and while the query is typed once the typing pauses, or each letter would bring one.</summary>
+    private void SayCount()
+    {
+        bool now = _sayNow;
+        if (!now && Search.Version == _saidVersion) return;   // most builds: the search is as it was
+        _sayNow = false;
+        _saidVersion = Search.Version;
+        var say = (Search.Query, Status(Search));
+        if (say == _said && !now) return;
+        _said = say;
+        _say.Cancel();
+        if (now) CountOnScreen()?.Announce(say.Item2);
+        else if (say.Item2.Length > 0)
+            _say = Animate.After(SaySeconds, () => { if (IsOpen) CountOnScreen()?.Announce(Status(Search)); });
+    }
+
     /// <summary>Whether the count reads as a problem: a pattern that failed, or no matches.</summary>
     private static bool IsBad(TextSearch search) =>
         search.Error is not null || (search.Query.Length > 0 && !search.HasHits);
@@ -347,6 +379,7 @@ public sealed class FindBar
     public Element Build()
     {
         var search = Search;
+        var s = HultUIStrings.Current;
         var bar = new FindBarElement { MatchCase = search.MatchCase, UseRegex = search.UseRegex };
         bar.Flex.Direction = Layout.FlexDirection.Row;
         bar.Flex.AlignItems = Layout.AlignItems.Center;
@@ -362,12 +395,12 @@ public sealed class FindBar
         var field = TextInput.New(search.Query).Width(FieldWidth).Height(FieldHeight);
         field.PlaceholderText(Placeholder);
         field.OnTextChanged(v => { search.SetQuery(v); _pendingReveal = true; });
-        field.AccessibleName = "Find";
+        field.AccessibleName = s.Find;
         field.AutomationId = "find-input";
         field.WithRef(_field);
         bar.AddChild(field);
 
-        var status = TextElement.New(Status(search)).MaxLines(1);
+        var status = TextElement.New(Status(search)).MaxLines(1).TextOverflow(Layout.TextOverflow.Ellipsis);
         status.Flex.FlexShrink = 0;
         status.AutomationId = "find-status";
         // A move changes none of what makes the count look bad, so a step that rewrites the count
@@ -376,33 +409,41 @@ public sealed class FindBar
         bar.AddChild(status);
         _countVersion = search.Version;
 
-        bar.AddChild(Box.New().FlexGrow(1));
+        var spacer = Box.New().FlexGrow(1);
+        spacer.AutomationId = FindBarElement.SpacerId;
+        bar.AddChild(spacer);
 
-        bar.AddChild(Toggle("Aa", "Match case", "Alt+C", "find-case", ToggleMatchCase));
-        bar.AddChild(Toggle(".*", "Regular expression", "Alt+R", "find-regex", ToggleRegex));
-        bar.AddChild(NavButton(FindBarIcon.Previous, "↑", "Previous match", "Shift+Enter", "find-prev", Previous));
-        bar.AddChild(NavButton(FindBarIcon.Next, "↓", "Next match", "Enter", "find-next", Next));
-        bar.AddChild(NavButton(FindBarIcon.Close, "×", "Close", "Esc", "find-close", Close));
+        // Its letters too, for someone who says what they see to press it (WCAG 2.5.3).
+        bar.AddChild(Toggle(s.FindMatchCaseLetters, $"{s.FindMatchCase} ({s.FindMatchCaseLetters})", new(KeyCode.C, KeyModifiers.Alt), "find-case", ToggleMatchCase));
+        bar.AddChild(Toggle(".*", s.FindRegex, new(KeyCode.R, KeyModifiers.Alt), "find-regex", ToggleRegex));
+        bar.AddChild(NavButton(FindBarIcon.Previous, "↑", s.FindPrevious, new(KeyCode.Enter, KeyModifiers.Shift), "find-prev", Previous));
+        bar.AddChild(NavButton(FindBarIcon.Next, "↓", s.FindNext, new(KeyCode.Enter), "find-next", Next));
+        bar.AddChild(NavButton(FindBarIcon.Close, "×", s.Close, new(KeyCode.Escape), "find-close", Close));
+        bar.WatchParts();
         return bar;
     }
 
-    private ButtonElement Toggle(string label, string name, string key, string id, Action toggle)
+    private ButtonElement Toggle(string label, string name, KeyChord chord, string id, Action toggle)
     {
+        string key = chord.ToDisplayString();
         var b = Button.New(label, ButtonVariant.Secondary);
         b.AccessibleName = name;
         b.AutomationId = id;
+        b.AccessibleDescription = key;
         b.Tooltip($"{name} · {key}");
         b.OnClick(_ => toggle());
         return b;
     }
 
-    private ButtonElement NavButton(FindBarIcon icon, string glyph, string name, string key, string id, Action run)
+    private ButtonElement NavButton(FindBarIcon icon, string glyph, string name, KeyChord chord, string id, Action run)
     {
+        string key = chord.ToDisplayString();
         var b = Icon?.Invoke(icon) is { } drawn
             ? Button.New(ButtonVariant.Secondary).Children(drawn)
             : Button.New(glyph, ButtonVariant.Secondary);
         b.AccessibleName = name;
         b.AutomationId = id;
+        b.AccessibleDescription = key;
         b.Tooltip(LetterKeys && icon != FindBarIcon.Close
             ? $"{name} · {(icon == FindBarIcon.Next ? "n" : "p")} / {key}"
             : $"{name} · {key}");
@@ -420,8 +461,8 @@ public sealed class FindBar
     {
         if (search.Query.Length == 0) return "";
         if (search.Error is { } why) return why;
-        if (!search.HasHits) return "no matches";
-        string total = search.Capped ? $"{TextSearch.MaxHits:N0}+" : $"{search.Hits.Count:N0}";
-        return $"{search.Index + 1:N0} of {total}";
+        var s = HultUIStrings.Current;
+        if (!search.HasHits) return s.FindNoMatches;
+        return s.FindPlace(search.Index + 1, search.Capped ? TextSearch.MaxHits : search.Hits.Count, more: search.Capped);
     }
 }

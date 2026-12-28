@@ -18,14 +18,16 @@ public class PtyConnectionTests
     {
         using var t = PtyTerm.Child("exit", "3");
         t.WaitForText("bye");
-        var clock = Stopwatch.StartNew();
         t.WaitForExit();
         Assert.Equal(3, t.Controller.ExitCode);
-        // ConPTY keeps the output open after the program exits; the connection closes it once
-        // the last of the output is in. Without that the exit would wait for the controller's
-        // one-second fallback for output something else holds open.
-        Assert.True(clock.Elapsed < TerminalController.OpenOutputGrace * 0.7,
-            $"the exit was reported {clock.ElapsedMilliseconds} ms after the program's last words");
+        // ConPTY keeps the output open after the program exits, until its pseudoconsole is closed.
+        // Without that every exit would wait for the controller's one-second fallback for output
+        // something else holds open, and the output end only as the connection lets go of it all
+        // (MostAfterExit). So the output's own end is waited for, not how soon the exit is
+        // reported: on a busy machine the console host takes over a second to paint its last
+        // frame, and the fallback is right to come first.
+        try { t.Session.PumpUntil(() => t.Connection.OutputEnded, PtyConnection.MostAfterExit * 0.7); }
+        catch (TimeoutException) { Assert.Fail("the output was still open long after the program's exit"); }
     }
 
     [Fact]
@@ -41,6 +43,22 @@ public class PtyConnectionTests
 
         var lines = t.Screen.Split('\n');
         Assert.Equal(arguments.Select(a => $"[{a}]"), lines.Where(l => l.StartsWith('[')));
+    }
+
+    /// <summary>The pseudoterminal sends a line with a wide character that has no room at a row's end as the program
+    /// wrote it. Windows' own console host puts a space there, the one HultUI ships does not.</summary>
+    [Fact]
+    public void ASpaceBeforeAWideCharacterThatWraps_IsThereOnlyWhenTheProgramWroteOne()
+    {
+        string x = new('x', 78);
+        using var t = PtyTerm.Child("args", x + "東", x + " 東");
+        t.WaitForExit();
+        string[] expected = [$"[{x}東]", $"[{x} 東]"];
+        Assert.Equal(expected, Lines());
+        t.Controller.Resize(100, 24);
+        Assert.Equal(expected, Lines());
+
+        IEnumerable<string> Lines() => t.Controller.ReadLogicalLines().Select(l => l.Text).Where(l => l.StartsWith('['));
     }
 
     [Fact]
@@ -63,12 +81,13 @@ public class PtyConnectionTests
 
         var text = new StringBuilder(lines * 64);
         for (int i = 0; i < lines; i++) text.Append(i.ToString("D8")).Append(' ', 54).Append('\r');
-        var clock = Stopwatch.StartNew();
+        // That Send does not wait for the program is TerminalControllerTests' to check
+        // (AnUnreadInput_DoesNotBlockTheCaller): here the program reads as fast as it can.
         t.Controller.Send(text.ToString());
-        Assert.True(clock.ElapsedMilliseconds < 200, $"Send took {clock.ElapsedMilliseconds} ms");
         t.Controller.Send("END\r");
 
-        t.WaitForText($"GOT END after {lines} lines", TimeSpan.FromSeconds(60));
+        // A few seconds, and 45 on one CPU core shared with six busy processes.
+        t.WaitForText($"GOT END after {lines} lines", TimeSpan.FromMinutes(3));
     }
 
     [Fact]
@@ -83,15 +102,18 @@ public class PtyConnectionTests
     [Fact]
     public void ABackgroundProcessHoldingTheTerminal_DoesNotHoldTheExit()
     {
-        // The shell exits; what it left running still holds the pseudoterminal open.
+        // The shell exits; what it left running still holds the pseudoterminal open. On Linux it does
+        // only when it ignores the hangup the shell's exit sends it: without the trap it ended too.
         var launch = OperatingSystem.IsWindows()
-            ? new PtyLaunch("cmd.exe", "/c", "start /b ping -n 60 127.0.0.1 >nul & exit 4")
-            : new PtyLaunch("/bin/sh", "-c", "sleep 60 & exit 4");
+            ? new PtyLaunch("cmd.exe", "/c", "start /b ping -n 60 127.0.0.1 >nul & echo BYE & exit 4")
+            : new PtyLaunch("/bin/sh", "-c", "trap '' HUP; sleep 60 & echo BYE; exit 4");
         using var t = PtyTerm.Start(launch);
-        var clock = Stopwatch.StartNew();
-        t.WaitForExit(TimeSpan.FromSeconds(10));
+        // From the shell's last word, so a slow start on a busy machine does not count. An exit that
+        // waited for the process would come as it ends, or on Windows as the connection lets go of it
+        // all (MostAfterExit).
+        t.WaitForText("BYE");
+        t.WaitForExit(PtyConnection.MostAfterExit * 0.7);
         Assert.Equal(4, t.Controller.ExitCode);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"the exit took {clock.Elapsed.TotalSeconds:F1} s");
     }
 
     // ──── Teardown ────
@@ -120,6 +142,55 @@ public class PtyConnectionTests
         t.Dispose();
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"Dispose took {clock.Elapsed.TotalSeconds:F1} s");
         AssertGone(pid);
+    }
+
+    /// <summary>The program ends by itself and is closed from another thread just as the terminal is closed,
+    /// which kills it: the two took one Process apart between them, and the kill threw.</summary>
+    [Fact]
+    public void AClose_WaitsForAKillUnderWay_AndNoKillComesAfterIt()
+    {
+        var pty = new SlowToKill();
+        var connection = new PtyConnection(pty, "program");
+        Exception? thrown = null;
+        var killer = new Thread(() => { try { connection.Terminate(); } catch (Exception ex) { thrown = ex; } });
+        killer.Start();
+        Assert.True(pty.Killing.Wait(PtyTerm.Patience), "the program was not killed");
+
+        var closer = new Thread(connection.Dispose);
+        closer.Start();
+        Assert.False(pty.Disposed.Wait(TimeSpan.FromMilliseconds(200)), "closed in the middle of the kill");
+        pty.Killed.Set();
+        Assert.True(killer.Join(PtyTerm.Patience) && closer.Join(PtyTerm.Patience));
+        Assert.Null(thrown);
+        Assert.True(pty.Disposed.IsSet);
+
+        connection.Terminate();
+        Assert.Equal(1, pty.Kills);
+    }
+
+    /// <summary>A pseudoterminal whose kill takes until <see cref="Killed"/>.</summary>
+    private sealed class SlowToKill : Porta.Pty.IPtyConnection
+    {
+        public ManualResetEventSlim Killing { get; } = new();
+        public ManualResetEventSlim Killed { get; } = new();
+        public ManualResetEventSlim Disposed { get; } = new();
+        public int Kills { get; private set; }
+
+        public Stream ReaderStream { get; } = new MemoryStream();
+        public Stream WriterStream { get; } = new MemoryStream();
+        public int Pid => 1;
+        public int ExitCode => 0;
+        public event EventHandler<Porta.Pty.PtyExitedEventArgs>? ProcessExited { add { } remove { } }
+        public bool WaitForExit(int milliseconds) => false;
+        public void Resize(int cols, int rows) { }
+        public void Dispose() => Disposed.Set();
+
+        public void Kill()
+        {
+            Kills++;
+            Killing.Set();
+            Killed.Wait(PtyTerm.Patience);
+        }
     }
 
     private static void AssertGone(int pid)

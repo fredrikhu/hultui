@@ -49,18 +49,21 @@ dotnet run .claude/skills/run-hultui-app/driver.cs -- --app junction --repo /tmp
 
 | Option | Meaning |
 |---|---|
-| `--app junction \| vesper \| meridian \| aperture \| reel \| fluent \| player \| procedural \| terminal` | Which app to mount. Default `junction`. `aperture` is the Jellyfin client — with `--server` it browses a real one, without it a fixture library. `reel` is the local player; `--media <file>` opens one at once, and without it the window shows its invitation. `fluent` is `samples/HultUI.Samples.Fluent`, the WinUI-look sample; `player` is `samples/HultUI.Samples.VideoPlayer` (libmpv; give it `--media <file>`); `procedural` is `samples/HultUI.Samples.ProceduralVideo`, frames from an algorithm. `terminal` is `samples/HultUI.Samples.Terminal`, a terminal on an in-process demo shell, focused: `type:help` then `key:Enter` runs a command, and its output arrives from the shell's threads, so `settle` before a shot. Both get frames from a worker thread in real time, so `settle` between shots, and `HULTUI_MEDIA_NOHIDE=1` keeps the bar from fading. |
+| `--app junction \| vesper \| meridian \| aperture \| reel \| tempo \| fluent \| player \| procedural \| terminal` | Which app to mount. Default `junction`. `tempo` is the benchmark viewer: `--open <path>` (once per file or folder) reads results off the UI thread, so `waitfor:` something in them before a shot; `--dark false` opens it light. `aperture` is the Jellyfin client — with `--server` it browses a real one, without it a fixture library. `reel` is the local player; `--media <file>` opens one at once, and without it the window shows its invitation. `fluent` is `samples/HultUI.Samples.Fluent`, the WinUI-look sample; `player` is `samples/HultUI.Samples.VideoPlayer` (libmpv; give it `--media <file>`); `procedural` is `samples/HultUI.Samples.ProceduralVideo`, frames from an algorithm. `terminal` is `samples/HultUI.Samples.Terminal`, a terminal on an in-process demo shell, focused: `type:help` then `key:Enter` runs a command, and its output arrives from the shell's threads, so `settle` before a shot. Both get frames from a worker thread in real time, so `settle` between shots, and `HULTUI_MEDIA_NOHIDE=1` keeps the bar from fading. |
 | `--repo <path>` | Junction: the repository to open. Defaults to the git root of the working directory. |
 | `--gitlab` | Junction: borrow the signed-in GitLab accounts from the user's real settings (tokens stay in the OS credential store), so the merge-request panel, pipeline glyphs and marks render against the real instance. |
 | `--theme <id>` | Junction: open in a colour scheme from `ThemeCatalog` (`dracula`, `gruvbox-dark`, `solarized-light`, ...). Default `nocturne`. |
 | `--dir <path>` / `--dir2 <path>` | Vesper: the left and right panes' folders. Meridian: `--dir` opens a collection — without one it is an empty shell with nothing to drive. |
 | `--out <dir>` | Where PNGs land. Created if missing. Default `shots`. |
 | `--size 1400x900` | Window size in layout units. |
+| `--text-size 200` | The desktop's text size, in per cent. The window opens that much larger, with as much in it. |
+| `--screen 1920x1040` | The work area of the screen it opens on, in pixels. With `--text-size`, the window stops there, and what is in it has less room: 200 % on a 1080p screen leaves 960 × 520 units. |
 | `--dark true\|false` | Fluent sample only: which mode to open in. Default dark. |
 | `--accent 0-5` | Fluent sample only: which Windows accent preset. 0 blue, 1 purple, 2 teal, 3 green, 4 orange, 5 red. |
 | `--server <url>` | Aperture: the Jellyfin to browse, e.g. `http://jellyfin.home:8096`. Without it the app mounts a fixture library — every surface renders, but the artwork is placeholders. |
 | `--api-key-file <path>` / `APERTURE_API_KEY` | Aperture: an API key from the server's Dashboard → API Keys, which is how the driver signs in without a password. An API key browses; it does not carry watch state, so playback reports are accepted and not recorded. |
 | `--jellyfin-user <name-or-id>` | Aperture: which user to browse as, when the server has more than one. |
+| `--open <path>` | Tempo: a BenchmarkDotNet report, artifacts folder, perf-suite capture or folder of them to open. Give it once per path. |
 | `--media <file>` | Player sample only: the file to open. `HULTUI_MPV_PATH` must point at a `libmpv-2.dll`; frames arrive on the software path from a worker thread, so `settle` before a shot. |
 
 ### Steps

@@ -261,10 +261,7 @@ public sealed class FakeMediaBackend : IMediaBackend
         var tracks = SubtitleTracks.ToList();
         int id = tracks.Count == 0 ? 1 : tracks.Max(t => t.Id) + 1;
         foreach (var file in Source?.Subtitles ?? [])
-        {
-            string title = MediaTrack.Describe(file.Name, file.Language, id);
-            tracks.Add(new MediaTrack(id++, title, file.Language));
-        }
+            tracks.Add(MediaTrack.FromMedia(id++, file.Name, file.Language));
         return tracks.ToArray();
     }
 

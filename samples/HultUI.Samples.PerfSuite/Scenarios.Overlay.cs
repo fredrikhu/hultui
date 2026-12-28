@@ -15,8 +15,12 @@ static partial class Scenarios
     // step also shows whether opening one disturbs the content underneath. A step times the
     // OPEN; the close is the untimed reset. (Alternating the two in one series made the
     // minimum the close and the median the open — two costs read as one noisy number.)
+    // A popup fades for 0.12 s as it closes: the reset waits that out, or the open would be timed with
+    // the last one's picture still drawn.
     // An overlay is laid out and painted outside the window's Layout and Render passes, so
     // its cost shows in "other".
+    private static void Faded(Ctx ctx) => ctx.Pump(10);
+
     private static IEnumerable<Scenario> Overlays()
     {
         yield return new Scenario("overlay/popover open",
@@ -28,7 +32,7 @@ static partial class Scenarios
                 ctx.Mount(Busy(ctx, anchor));
                 return new Op
                 {
-                    Reset = _ => popover.Close(),
+                    Reset = _ => { popover.Close(); Faded(ctx); },
                     Run = _ => popover.Open(anchor),
                     Check = _ => popover.IsOpen ? null : "the popover did not open",
                 };
@@ -42,7 +46,7 @@ static partial class Scenarios
                 IDialogController<bool>? open = null;
                 return new Op
                 {
-                    Reset = _ => open?.Close(true),
+                    Reset = _ => { open?.Close(true); Faded(ctx); },
                     Run = _ => Dialog.Show<bool>(ctx.Window.Window, c => { open = c; return DialogForm(c); }),
                     Check = _ => ctx.Window.OverlayContents.Count == 1 ? null : $"{ctx.Window.OverlayContents.Count} overlays open, not the dialog alone",
                 };
@@ -64,7 +68,7 @@ static partial class Scenarios
                 ctx.Mount(Busy(ctx, bar.Mount()));
                 return new Op
                 {
-                    Reset = _ => bar.Close(),
+                    Reset = _ => { bar.Close(); Faded(ctx); },
                     Run = _ => bar.Open(0),
                     Check = _ => bar.OpenIndex == 0 && ctx.Window.OverlayContents.Count > 0 ? null : "the menu did not open",
                 };
@@ -123,7 +127,7 @@ static partial class Scenarios
                 ctx.Mount(Busy(ctx, dropdown));
                 return new Op
                 {
-                    Reset = _ => { if (dropdown.IsOpen) ctx.Window.PressKey(KeyCode.Escape); },
+                    Reset = _ => { if (dropdown.IsOpen) ctx.Window.PressKey(KeyCode.Escape); Faded(ctx); },
                     Run = _ => ctx.Window.Click(dropdown),
                     Check = _ => dropdown.IsOpen ? null : "the dropdown did not open",
                 };
@@ -140,7 +144,7 @@ static partial class Scenarios
                 combo.Focus();
                 return new Op
                 {
-                    Reset = _ => { if (combo.IsOpen) ctx.Window.PressKey(KeyCode.Escape); },
+                    Reset = _ => { if (combo.IsOpen) ctx.Window.PressKey(KeyCode.Escape); Faded(ctx); },
                     Run = _ => ctx.Window.PressKey(KeyCode.Down, KeyModifiers.Alt),
                     Check = _ => combo.IsOpen ? null : "the history list did not open",
                 };

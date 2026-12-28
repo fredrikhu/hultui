@@ -88,7 +88,10 @@ public class CefAccessibleTreeTests(ITestOutputHelper output)
         Assert.True(tree.ApplyLocationChange(First("q9-location-change.json")));
         var page = Assert.Single(tree.Build());
         // The spike's change moved the page down 28 pixels (the heading to 60, the button to 157.66).
-        Assert.Equal(60, page.Children.Single(n => n.Role == AccessibilityRole.Heading).Bounds.Y, 0.01);
+        var heading = page.Children.Single(n => n.Role == AccessibilityRole.Heading);
+        Assert.Equal(1, heading.HeadingLevel);   // the page's <h1>
+        Assert.All(page.Children.Where(n => n != heading), n => Assert.Equal(0, n.HeadingLevel));
+        Assert.Equal(60, heading.Bounds.Y, 0.01);
         Assert.Equal(157.66, page.Children.Single(n => n.Role == AccessibilityRole.Button).Bounds.Y, 0.01);
     }
 

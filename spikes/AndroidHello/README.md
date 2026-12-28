@@ -47,6 +47,8 @@ and what breaks first?
 - `-e sample password` is a sign-in form, an address field and a masked token field, which logs
   each field's value as it changes and every key and text event SDL queues
   (`scripts/password-burst-check.ps1`).
+- `-e sample targets` is a page of small controls to press just outside their drawn box (plan 25 step 2.6): it
+  says how far outside each press landed and what took it (`scripts/targets-check.ps1`).
 - Intent extras for experiments: `-e renderer software`, `-e rebind 0|1`, `-e redraw <ms>`,
   `-e block 0` (SDL's `BLOCK_ON_PAUSE` off), `-e ticker 0` (no 1 s ticker, whose frame each
   second would hide a lost one; with it off and no `redraw`, the app changes nothing on return).
@@ -259,7 +261,8 @@ the fix are in [`docs/design/AUTOFILL.md`](../../docs/design/AUTOFILL.md) §8.
 ## Home-screen widgets (plan 21 §3.4 step 1, 2026-12-13)
 
 **Result: plan 21's native-views design works on the Pixel launcher and on One UI, and the design
-note can go ahead with the changes below. The Tab S4 isn't measured.** `HelloWidget.cs` builds one widget by hand from
+note can go ahead with the changes below. The Tab S4 was measured later (2026-12-15, "The Tab
+S4" below).** `HelloWidget.cs` builds one widget by hand from
 `RemoteViews`, as HultUI's mapper would. It nests one small layout per kind
 (`Resources/layout/widget_*.xml`) with `addView`, and has a background button, a check box (Android
 12's real one, a drawn one before), a poster bitmap, and a tree per size.
@@ -345,11 +348,14 @@ Release (40 ms in Debug) and 2 to 5 ms once warm. CoreCLR is no obstacle: Androi
 - **It dropped a tap on the new widget** that came within a few seconds of adding it. The script
   now waits 5 s.
 
-**Not done yet** (the first two are in `docs/plans/22-device-checks-notifications-widgets.md` §4):
-- **The Tab S4** (Android 10, One UI, the slowest device) wasn't connected. Its cold time and how
-  One UI 2 sizes a widget are still open.
-- **Dark mode on Android 10:** neither `cmd uimode night yes` nor a tap in Settings switched that
-  emulator's theme.
+**The Tab S4** (Android 10, One UI 2, the slowest device), 2026-12-15, Release: a cold update
+takes 1.75 s through a background broadcast and 0.83 s through a foreground one, as a launcher's
+press sends. The bitmap cap is 1.5 × the screen's bytes there too. One UI 2 reports one size, not
+a range, and sends a new one on each turn and theme change. Dark mode works through `values-night`;
+`cmd uimode night` can't switch One UI 2, so it was switched by hand. The rest is in
+`docs/plans/22-device-checks-notifications-widgets.md` §4.
+
+**Not done yet:**
 - **Generated previews** (`setWidgetPreview`, Android 15). Left out of the first version
   (`docs/design/WIDGETS.md` §10).
 

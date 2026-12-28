@@ -66,17 +66,26 @@ public sealed class SdlWindowingPlatformTests : IDisposable
         Assert.InRange(waited.ElapsedMilliseconds, 150, 5000);
     }
 
-    /// <summary>A wait of 0 polls: the loop's deadline already due.</summary>
+    /// <summary>
+    /// A wait of 0 polls: the loop's deadline already due. The least of a few rounds, because the
+    /// first wait with no window open makes a hidden one, and a busy machine can hold the thread up
+    /// in any round (156 ms once on a CI runner). A wait that sleeps is slow in every round.
+    /// </summary>
     [Fact]
     public void AWaitOfZero_ReturnsAtOnce()
     {
         using var platform = new SdlWindowingPlatform();
         platform.PumpEvents(null);
-        var waited = System.Diagnostics.Stopwatch.StartNew();
+        long least = long.MaxValue;
 
-        platform.WaitForEvents(0);
+        for (int i = 0; i < 5; i++)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            platform.WaitForEvents(0);
+            least = Math.Min(least, waited.ElapsedMilliseconds);
+        }
 
-        Assert.True(waited.ElapsedMilliseconds < 100, $"a wait of 0 took {waited.ElapsedMilliseconds} ms");
+        Assert.True(least < 100, $"a wait of 0 took {least} ms at best");
     }
 
     /// <summary>
@@ -92,7 +101,8 @@ public sealed class SdlWindowingPlatformTests : IDisposable
     /// thread (<c>SDL_RunOnMainThread</c>, from another thread) runs at the start of SDL's next
     /// pump of the OS, which the pump's first poll does before it takes the queue — after the
     /// pump began, before its poll took the wake's event. Then a worker wakes the loop 50 ms into
-    /// a wait that stands for the loop's endless one.</para>
+    /// a wait that stands for the loop's endless one: long enough that no busy machine makes the
+    /// wake look like its end.</para>
     /// </summary>
     [Fact]
     public unsafe void AWakeThePumpTookItself_LeavesTheNextWakeToEndAWait()
@@ -127,12 +137,15 @@ public sealed class SdlWindowingPlatformTests : IDisposable
         });
         var waited = System.Diagnostics.Stopwatch.StartNew();
         waker.Start();
-        platform.WaitForEvents(3000);
+        platform.WaitForEvents(LongWaitMs);
         waker.Join();
 
-        Assert.True(waited.ElapsedMilliseconds is >= 30 and < 1500,
+        Assert.True(waited.ElapsedMilliseconds is >= 30 and < LongWaitMs / 2,
             $"a wait woken 50 ms in ran {waited.ElapsedMilliseconds} ms");
     }
+
+    /// <summary>A wait that only a lost wake lets run out.</summary>
+    private const int LongWaitMs = 20_000;
 
     /// <summary>The other places a wake can land: before the pump (its event is the pump's to take)
     /// and after the pump's poll, before the wait (its event ends the wait at once).</summary>
@@ -149,8 +162,8 @@ public sealed class SdlWindowingPlatformTests : IDisposable
         platform.Wake();
         Assert.True(WakeEventQueued());
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        platform.WaitForEvents(3000);
-        Assert.True(waited.ElapsedMilliseconds < 1500, $"a wait with a wake queued ran {waited.ElapsedMilliseconds} ms");
+        platform.WaitForEvents(LongWaitMs);
+        Assert.True(waited.ElapsedMilliseconds < LongWaitMs / 2, $"a wait with a wake queued ran {waited.ElapsedMilliseconds} ms");
     }
 
     /// <summary>Whether a wake event is on SDL's queue: <c>Wake</c> pushes an event of a type it

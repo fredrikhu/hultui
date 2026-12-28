@@ -83,7 +83,6 @@ public class VideoPlayerBarPaintTests
         f.VideoPlayer.FadeDuration = TimeSpan.FromSeconds(1);
         f.Player.Muted = muted;                           // the speaker glyph has two drawings
         f.Player.Play();
-        f.Session.Window.FindByAutomationId("video-seek")!.Focus();   // the scrubber's ring
         f.Elapse(0.8);                                    // hidden 0.5 s in; the fade is under way
         Assert.InRange(f.Bar.Opacity, 0.2f, 0.9f);
 

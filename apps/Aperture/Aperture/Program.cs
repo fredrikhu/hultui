@@ -2,6 +2,7 @@ using Aperture;
 using Aperture.Core;
 using Aperture.Theme;
 using HultUI;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -49,6 +50,10 @@ internal static class ApertureProgram
         using var app = new Application("Aperture", 1440, 900, WindowStyle.Borderless,
             renderer: RendererKind.Vulkan, displayColorEvents: true);
         app.Theme = Halide.ToHultTheme();
+        Strings.Language = "en";   // what the app is written in, for a screen reader's voice
+        // A link on a Metadata page starts a browser: on Wayland its window comes to the front only on a
+        // token made from the click, which takes listening for them.
+        if (OperatingSystem.IsLinux()) app.ActivationTokensEnabled = true;
 
 #if !DEBUG
         // No developer surfaces in a shipped build (inspector, perf HUD, trace hotkeys)

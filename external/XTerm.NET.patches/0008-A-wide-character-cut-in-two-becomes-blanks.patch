@@ -1,0 +1,417 @@
+From c67a8d26403e861863b8936a9b650b2c156e5fb1 Mon Sep 17 00:00:00 2001
+From: Fredrik Hult <fredrik.hult@outlook.com>
+Date: Fri, 25 Dec 2026 12:00:00 +0100
+Subject: [PATCH 8/9] A wide character cut in two becomes blanks
+
+ICH, DCH, insert mode and a wide character printed over the first half of another could leave half a
+wide character in a row. xterm blanks both halves of one that is cut; BufferLine.InsertCells and
+DeleteCells now do that at each edge of what moves.
+
+The first half in the last column broke the next resize. It counts as two columns, one more than the
+row has, so the reflow ran past the rows it had made and threw ArgumentOutOfRangeException. A scroll
+or a copy inside left and right margins can still leave one, so a resize blanks it first. A line that
+is cut short instead of reflowed (the cursor's, with ReflowCursorLine off) loses the whole character
+as well.
+
+At one column a wide character has no room at all. The reflow puts its second half on a row of its
+own, one that is printed there has none, and widening either threw or lost the text. A resize now
+gives the second kind its other half, and the reflow counts a row with a second half as text.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/XTerm.NET.Tests/Buffer/WideHalfTests.cs | 131 ++++++++++++++++++++
+ src/XTerm.NET/Buffer/BufferLine.cs          |  78 ++++++++++++
+ src/XTerm.NET/Buffer/BufferReflow.cs        |  19 ++-
+ src/XTerm.NET/Buffer/TerminalBuffer.cs      |  31 +++++
+ src/XTerm.NET/InputHandler.Csi.cs           |   8 +-
+ src/XTerm.NET/InputHandler.Print.cs         |  10 +-
+ src/XTerm.NET/InputHandler.cs               |   4 +-
+ 7 files changed, 269 insertions(+), 12 deletions(-)
+ create mode 100644 src/XTerm.NET.Tests/Buffer/WideHalfTests.cs
+
+diff --git a/src/XTerm.NET.Tests/Buffer/WideHalfTests.cs b/src/XTerm.NET.Tests/Buffer/WideHalfTests.cs
+new file mode 100644
+index 0000000..fe78bec
+--- /dev/null
++++ b/src/XTerm.NET.Tests/Buffer/WideHalfTests.cs
+@@ -0,0 +1,131 @@
++using XTerm.Options;
++
++namespace XTerm.Tests.Buffer;
++
++/// <summary>
++/// A wide character that is cut in two becomes blanks. Half of one left in a row broke the next resize:
++/// the first half in the last column counts as two columns, which is one more than the row has.
++/// </summary>
++public class WideHalfTests
++{
++    private const string Esc = "\u001b";
++    private const string Wide = "\u6771";
++
++    private static Terminal Make(string output, int cols, int rows = 4, bool reflowCursorLine = true)
++    {
++        var terminal = new Terminal(new TerminalOptions { Cols = cols, Rows = rows, Scrollback = 50, ReflowCursorLine = reflowCursorLine });
++        terminal.Write(output);
++        return terminal;
++    }
++
++    private static string Row(Terminal t, int row) => t.Buffer.Lines[row]!.TranslateToString(trimRight: true);
++
++    /// <summary>The columns of each row that hold half a wide character.</summary>
++    private static string Halves(Terminal t)
++    {
++        var found = new List<string>();
++        for (var y = 0; y < t.Buffer.Lines.Length; y++)
++        {
++            var line = t.Buffer.Lines[y]!;
++            for (var x = 0; x < t.Cols; x++)
++            {
++                if (line[x].Width == 2 && (x + 1 >= t.Cols || line[x + 1].Width != 0)) found.Add($"first at {x},{y}");
++                if (line[x].Width == 0 && (x == 0 || line[x - 1].Width != 2)) found.Add($"second at {x},{y}");
++            }
++        }
++        return string.Join("; ", found);
++    }
++
++    [Theory]
++    [InlineData("[1;1H", "[@", " " + Wide + Wide)]           // the last one is pushed over the edge
++    [InlineData("[1;2H", "[@", "   " + Wide)]                // opened in the middle of the first
++    [InlineData("[1;4H", "[2@", Wide)]
++    [InlineData("[1;1H", "[P", " " + Wide + Wide)]           // the first half goes, the second is a blank
++    [InlineData("[1;2H", "[P", " " + Wide + Wide)]
++    [InlineData("[1;2H", "[2P", "  " + Wide)]                // two characters cut
++    [InlineData("[1;1H", "[4hx", "x" + Wide + Wide)]         // insert mode
++    [InlineData("[1;2H", "[4hx", " x " + Wide)]
++    [InlineData("[1;2H", "[4h" + Wide, " " + Wide + " " + Wide)]
++    [InlineData("[1;2H", "[4l" + Wide, " " + Wide + " " + Wide)]   // written over one and a half
++    public void WhatCutsAWideCharacter_LeavesBlanks(string cursor, string change, string row)
++    {
++        var t = Make(Wide + Wide + Wide + Esc + cursor + Esc + change, cols: 6);
++        Assert.Equal("", Halves(t));
++        Assert.Equal(row, Row(t, 0).TrimEnd());
++
++        foreach (var cols in new[] { 7, 20, 3, 2, 5, 6 })
++        {
++            t.Resize(cols, 4);
++            Assert.Equal((cols, ""), (cols, Halves(t)));
++        }
++    }
++
++    [Fact]
++    public void InsideMargins_TheCharacterAtEachEdge_IsCut()
++    {
++        // Columns 2 to 5 of 8: the edges run through the first and the third wide character.
++        var t = Make($"{Wide}{Wide}{Wide}{Wide}{Esc}[?69h{Esc}[2;5s{Esc}[1;2H{Esc}[@", cols: 8);
++        Assert.Equal("", Halves(t));
++        Assert.Equal($"   {Wide} {Wide}", Row(t, 0));
++    }
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public void AHalfThatIsThereAnyway_DoesNotStopAResize(bool reflowCursorLine)
++    {
++        // A scroll inside left and right margins copies cells and still leaves one.
++        var t = Make($"\r\nabcd{Esc}[1;1H", cols: 6, reflowCursorLine: reflowCursorLine);
++        t.Buffer.Lines[1]![5] = new XTerm.Buffer.BufferCell(Wide, 2, XTerm.Buffer.AttributeData.Default);
++        t.Resize(12, 4);
++        Assert.Equal("abcd", Row(t, 1).TrimEnd());
++    }
++
++    [Theory]
++    [InlineData(true)]
++    [InlineData(false)]
++    public void ALineThatIsCutShort_LosesTheWholeCharacter(bool reflowCursorLine)
++    {
++        // Without its reflow the cursor's line is cut at the new width, here through the second character.
++        var t = Make($"{Wide}{Wide}", cols: 6, reflowCursorLine: reflowCursorLine);
++        t.Resize(3, 4);
++        Assert.Equal("", Halves(t));
++        t.Resize(8, 4);
++        Assert.Equal(reflowCursorLine ? $"{Wide}{Wide}" : Wide, Row(t, 0));
++    }
++
++    [Theory]
++    [InlineData("a" + Wide + "b")]
++    [InlineData(Wide + Wide)]
++    [InlineData(Wide)]
++    public void OneColumn_AndBack_KeepsTheText(string output)
++    {
++        var t = Make(output, cols: 6);
++        foreach (var cols in new[] { 1, 6, 1, 2, 1, 3, 6 })
++            t.Resize(cols, 4);
++        Assert.Equal(output, Row(t, 0));
++
++        // Written at one column, where there is no room for the second half at all.
++        t = Make("", cols: 6);
++        t.Resize(1, 4);
++        t.Write(output);
++        t.Resize(2, 4);
++        t.Resize(6, 4);
++        Assert.Equal(output, string.Concat(Enumerable.Range(0, t.Buffer.Lines.Length).Select(i => Row(t, i).Trim())));
++        Assert.Equal("", Halves(t));
++    }
++
++    [Theory]
++    [InlineData(2, "ax b")]                // over the first half: the second is a blank
++    [InlineData(3, "a" + Wide + "xb")]     // over the row of the second: the character has it still
++    public void OneColumn_WithOneHalfOverwritten_Widens(int row, string text)
++    {
++        var t = Make($"a{Wide}b", cols: 6, rows: 8);
++        t.Resize(1, 8);
++        t.Write($"{Esc}[{row};1Hx");
++        t.Resize(2, 8);
++        t.Resize(6, 8);
++        Assert.Equal("", Halves(t));
++        Assert.Equal(text, Row(t, 0));
++    }
++}
+diff --git a/src/XTerm.NET/Buffer/BufferLine.cs b/src/XTerm.NET/Buffer/BufferLine.cs
+index 1bcef66..0eed1d4 100644
+--- a/src/XTerm.NET/Buffer/BufferLine.cs
++++ b/src/XTerm.NET/Buffer/BufferLine.cs
+@@ -167,6 +167,84 @@ public class BufferLine : IEnumerable<BufferCell>
+         }
+     }
+ 
++    /// <summary>
++    /// Blanks both halves of a wide character that lies across <paramref name="column"/>'s left edge.
++    /// </summary>
++    private void SplitWideAt(int column)
++    {
++        if (column <= 0 || column >= _length || _cells[column].Width != 0 || _cells[column - 1].Width != 2)
++            return;
++
++        for (var i = column - 1; i <= column; i++)
++        {
++            var blank = BufferCell.Space;
++            blank.Attributes = _cells[i].Attributes;
++            _cells[i] = blank;
++        }
++    }
++
++    /// <summary>
++    /// Blanks a wide character that has only its first half on the line, in the last column.
++    /// </summary>
++    internal void BlankHalfAtEnd()
++    {
++        if (!HasWideCells || _length < 2 || _cells[_length - 1].Width != 2 || HasSizedRuns)
++            return;
++
++        var blank = BufferCell.Space;
++        blank.Attributes = _cells[_length - 1].Attributes;
++        _cells[_length - 1] = blank;
++        Cache = null;
++    }
++
++    /// <summary>
++    /// Moves the cells from <paramref name="at"/> on to the right by <paramref name="count"/>, and leaves
++    /// blanks in their place. What passes <paramref name="right"/>, the last column that takes part, is gone.
++    /// </summary>
++    /// <remarks>
++    /// A wide character that would be left in two, by the place of the insertion or by the right edge, is
++    /// blanked whole, as in xterm.js. A half in the last column counted as two columns there, one more than
++    /// the line has, and the next widening threw.
++    /// </remarks>
++    internal void InsertCells(int at, int count, int right)
++    {
++        count = Math.Min(count, right - at + 1);
++        if (count <= 0)
++            return;
++
++        if (HasWideCells)
++        {
++            SplitWideAt(at);
++            SplitWideAt(right + 1 - count);
++            SplitWideAt(right + 1);
++        }
++
++        CopyCellsFrom(this, at, at + count, right + 1 - at - count, true);
++        _cells.AsSpan(at, count).Fill(BufferCell.Space);
++    }
++
++    /// <summary>
++    /// Moves the cells after the <paramref name="count"/> at <paramref name="at"/> to the left over them, and
++    /// leaves blanks at <paramref name="right"/>, the last column that takes part.
++    /// </summary>
++    /// <remarks>As for <see cref="InsertCells"/>, no half of a wide character is left.</remarks>
++    internal void DeleteCells(int at, int count, int right)
++    {
++        count = Math.Min(count, right - at + 1);
++        if (count <= 0)
++            return;
++
++        if (HasWideCells)
++        {
++            SplitWideAt(at);
++            SplitWideAt(at + count);
++            SplitWideAt(right + 1);
++        }
++
++        CopyCellsFrom(this, at + count, at, right + 1 - at - count, false);
++        _cells.AsSpan(right + 1 - count, count).Fill(BufferCell.Space);
++    }
++
+     /// <summary>
+     /// Sets a cell at a specific column.
+     /// </summary>
+diff --git a/src/XTerm.NET/Buffer/BufferReflow.cs b/src/XTerm.NET/Buffer/BufferReflow.cs
+index d02d7a8..9403360 100644
+--- a/src/XTerm.NET/Buffer/BufferReflow.cs
++++ b/src/XTerm.NET/Buffer/BufferReflow.cs
+@@ -111,7 +111,9 @@ public static class BufferReflow
+                 }
+             }
+ 
+-            wrappedLines[destLineIndex].ReplaceCells(destCol, newCols, nullCell);
++            // The text can fill the last row too, from one column to two with a wide character in each.
++            if (destLineIndex < wrappedLines.Count)
++                wrappedLines[destLineIndex].ReplaceCells(destCol, newCols, nullCell);
+             if (metadata is not null)
+                 RestoreMetadata(wrappedLines, destinationLineLengths!, metadata);
+ 
+@@ -350,12 +352,25 @@ public static class BufferReflow
+     {
+         if (i == lines.Count - 1)
+         {
+-            return lines[i].GetTrimmedLength();
++            // The second half of a wide character looks empty, and is text at one column, where it is
++            // alone on its row.
++            return cols == 1 && i > 0 && lines[i - 1].GetWidth(0) == 2 && HasSecondHalf(lines[i])
++                ? 1
++                : lines[i].GetTrimmedLength();
+         }
+ 
++        if (cols == 1 && lines[i].GetWidth(0) == 2 && !HasSecondHalf(lines[i + 1]))
++            return 2;
++
+         return EndsInWrapGap(lines[i], lines[i + 1], cols) ? cols - 1 : cols;
+     }
+ 
++    /// <summary>
++    /// Whether <paramref name="next"/>, at one column, holds the second half of the wide character in the
++    /// row above. A reflow to one column leaves it there; a character written at that width has none.
++    /// </summary>
++    internal static bool HasSecondHalf(BufferLine? next) => next is { IsWrapped: true } && next.GetWidth(0) == 0;
++
+     internal static bool HasNonNormalLineAttribute(IReadOnlyList<BufferLine> lines)
+     {
+         for (var i = 0; i < lines.Count; i++)
+diff --git a/src/XTerm.NET/Buffer/TerminalBuffer.cs b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+index 003101d..9f5adee 100644
+--- a/src/XTerm.NET/Buffer/TerminalBuffer.cs
++++ b/src/XTerm.NET/Buffer/TerminalBuffer.cs
+@@ -952,6 +952,12 @@ public class TerminalBuffer
+                 if (line.HadWrapGap && line.Length == _cols && !BufferReflow.EndsInWrapGap(line, next, _cols))
+                     line.BlankWrapGap(_cols - 1);
+ 
++                // Half a wide character counts as two columns, and in the last one that is one more than
++                // the line has: the reflow would run past the end of its rows. Nothing here leaves
++                // one any more, but a scroll or a copy inside margins still can.
++                if (line.Length == _cols)
++                    line.BlankHalfAtEnd();
++
+                 if (line.HasImages && (line.IsWrapped || next is { IsWrapped: true }))
+                     line.ClearImages();
+             }
+@@ -1012,6 +1018,31 @@ public class TerminalBuffer
+                 for (int i = 0; i < _lines.Length; i++)
+                 {
+                     _lines[i]?.Resize(newCols, nullCell);
++                    // A line that did not reflow is cut, through a wide character if one is there.
++                    _lines[i]?.BlankHalfAtEnd();
++                }
++            }
++
++            // One column holds the first half of a wide character. A reflow put the other in the next
++            // row and joins them again. One that was written there gets its other half now, and a
++            // second half whose first has been written over is a blank.
++            if (_cols == 1)
++            {
++                for (int i = 0; i < _lines.Length; i++)
++                {
++                    if (_lines[i] is not { } line)
++                        continue;
++
++                    if (line.GetWidth(0) == 2)
++                    {
++                        if (!BufferReflow.HasSecondHalf(i + 1 < _lines.Length ? _lines[i + 1] : null))
++                            line[1] = new BufferCell(0, 0, line[0].Attributes);
++                    }
++                    else if (line.GetWidth(0) == 0
++                        && !(line.IsWrapped && i > 0 && _lines[i - 1]!.GetWidth(0) == 2))
++                    {
++                        line[0] = new BufferCell(BufferCell.Space.CodePoint, 1, line[0].Attributes);
++                    }
+                 }
+             }
+         }
+diff --git a/src/XTerm.NET/InputHandler.Csi.cs b/src/XTerm.NET/InputHandler.Csi.cs
+index e5edaf4..faa8636 100644
+--- a/src/XTerm.NET/InputHandler.Csi.cs
++++ b/src/XTerm.NET/InputHandler.Csi.cs
+@@ -619,9 +619,7 @@ public partial class InputHandler
+ 
+         count = Math.Min(count, right - _buffer.X + 1);
+ 
+-        line.CopyCellsFrom(line, _buffer.X, _buffer.X + count,
+-            right - _buffer.X - count + 1, false);
+-
++        line.InsertCells(_buffer.X, count, right);
+         line.Fill(BlankCell(), _buffer.X, Math.Min(_buffer.X + count, right + 1));
+     }
+ 
+@@ -647,9 +645,7 @@ public partial class InputHandler
+         if (line.HasSizedRuns)
+             line.EraseSizedRunsFrom(_buffer.X);
+ 
+-        line.CopyCellsFrom(line, _buffer.X + count, _buffer.X,
+-            right - _buffer.X - count + 1, false);
+-
++        line.DeleteCells(_buffer.X, count, right);
+         line.Fill(BlankCell(), right - count + 1, right + 1);
+     }
+ 
+diff --git a/src/XTerm.NET/InputHandler.Print.cs b/src/XTerm.NET/InputHandler.Print.cs
+index ee1fb23..09e4fe9 100644
+--- a/src/XTerm.NET/InputHandler.Print.cs
++++ b/src/XTerm.NET/InputHandler.Print.cs
+@@ -500,7 +500,7 @@ public partial class InputHandler
+ 
+             // Shift cells right -- to the RIGHT MARGIN for a cursor inside one, and what gets
+             // pushed past it is gone. Shifting to the screen edge let inserted text spill a pane.
+-            line?.CopyCellsFrom(line, _buffer.X, _buffer.X + width, wrapLimit + 1 - _buffer.X - width, false);
++            line?.InsertCells(_buffer.X, width, wrapLimit);
+         }
+ 
+         // Printing over a picture needs no special case here any more. SetCell splits a SIXEL run
+@@ -539,6 +539,14 @@ public partial class InputHandler
+             // made of. Only the half the incoming character does not cover needs repairing.
+             if (here == 0 || (here == 2 && !writesSpacer))
+                 RepairSplitWideCell(line, here);
++
++            // The spacer covers X+1, and a wide character that starts there keeps its second half at X+2.
++            if (writesSpacer && line.GetWidth(_buffer.X + 1) == 2 && _buffer.X + 2 < line.Length)
++            {
++                var orphan = BufferCell.Space;
++                orphan.Attributes = line[_buffer.X + 2].Attributes;
++                line.SetCell(_buffer.X + 2, ref orphan);
++            }
+         }
+ 
+         // Set the cell
+diff --git a/src/XTerm.NET/InputHandler.cs b/src/XTerm.NET/InputHandler.cs
+index 650861f..2ac77f5 100644
+--- a/src/XTerm.NET/InputHandler.cs
++++ b/src/XTerm.NET/InputHandler.cs
+@@ -1396,9 +1396,7 @@ public partial class InputHandler
+             if (line.HasSizedRuns)
+                 line.EraseSizedRunsFrom(column);
+ 
+-            // In reverse, which is the correct direction for a right shift on one array: copying
+-            // forwards re-reads cells the same copy has already overwritten.
+-            line.CopyCellsFrom(line, column, column + cols, _terminal.Cols - column - cols, true);
++            line.InsertCells(column, cols, _terminal.Cols - 1);
+         }
+ 
+         var cell = new BufferCell

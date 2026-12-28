@@ -288,7 +288,7 @@ public sealed class CommandPaletteTests
         var list = FindScroll(session.Window.FindByAutomationId("palette")!.Element);
         object? Read(string name) => list.GetType().GetProperty(name)!.GetValue(list);
 
-        Assert.Equal(new RowHighlight(look.SelectedBackground.Value, new CornerRadius(5f)), Read("SelectionHighlight"));
+        Assert.Equal(new RowHighlight(look.SelectedBackground.Value, new CornerRadius(5f), Theme.Light.FocusRing, 1.5f), Read("SelectionHighlight"));
         Assert.Equal(new RowHighlight(look.HoverBackground.Value, new CornerRadius(5f)), Read("HoverHighlight"));
         Assert.Equal(0, Read("SelectedIndex"));
         // No row draws a fill of its own, chosen or under the pointer.

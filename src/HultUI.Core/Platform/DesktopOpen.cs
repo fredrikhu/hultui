@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using HultUI.Core.Localization;
 
 namespace HultUI.Core.Platform;
 
@@ -80,7 +81,7 @@ public static class DesktopOpen
 
     private static string? XdgOpen(string target, string? activationToken)
     {
-        if (TerminalEmulator.Which("xdg-open") is not { } xdgOpen) return "Nothing on this computer opens files (xdg-open is missing)";
+        if (TerminalEmulator.Which("xdg-open") is not { } xdgOpen) return HultUIStrings.Current.NothingOpensFiles;
         var psi = new ProcessStartInfo(xdgOpen) { UseShellExecute = false };
         psi.ArgumentList.Add(target);
         DesktopEntry.ActivationTokenEnvironment(psi.Environment, activationToken);

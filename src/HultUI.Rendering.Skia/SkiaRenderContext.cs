@@ -52,6 +52,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     // with its reference to the source. Null on the raster surface, which reads the borrowed bytes
     // where they are and has nothing to upload.
     private GRContext? _gpu;
+    private SkiaCardContext? _card;
     private readonly Dictionary<IPixelImageSource, Uploaded> _uploaded = new();
     private readonly record struct Uploaded(SKImage Image, long Version, PixelFormat Format, uint Frame);
 
@@ -251,10 +252,14 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
     // Per spanned line, for each run: whether its glyphs are in X order (0 not asked yet, 1 yes,
     // 2 no, 3 drawn whole: no extent is known) and its ink extent; and the margin in layout units
-    // that covers two device pixels under the canvas matrix (NaN: stretches draw whole runs).
+    // that covers two device pixels under the canvas matrix (NaN: stretches draw whole runs). And
+    // the clip in the canvas's own space, outside which a stretch draws nothing.
     private byte[] _runXOrder = new byte[16];
     private InkExtent[] _runInk = new InkExtent[16];
     private float _stretchMargin;
+    private SKRect _stretchClip;
+    private static readonly SKRect Everywhere = new(float.NegativeInfinity, float.NegativeInfinity,
+        float.PositiveInfinity, float.PositiveInfinity);
 
     // The same runs as glyph outlines, for TextAsOutlines.
     private readonly Dictionary<ShapedRun, SKPath?> _runPathCache = new(SameGlyphs.Instance);
@@ -341,6 +346,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         return builder.Detach();
     }
 
+    /// <summary>Set for a page of PDF: text is drawn by it, with its characters and each glyph once.</summary>
+    internal PdfText? PdfText { get; init; }
+
     /// <summary>The face canvas-element text draws in, when not the platform's default — a
     /// pinned collection's, so that text is pinned too.</summary>
     internal SKTypeface? CanvasTypeface { get; set; }
@@ -366,8 +374,13 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     internal void SetGLSurface(ISkiaExternalSurface surface) => _glSurface = surface;
     /// <summary>The GPU context the surface draws with: pixel frames are uploaded to it once per version.</summary>
     internal void SetGpuContext(GRContext context) => _gpu = context;
+    /// <summary>As <see cref="SetGpuContext"/>, for a surface on a host's device.</summary>
+    internal void SetCard(SkiaCardContext context) => (_gpu, _card) = (context.Skia, context);
     internal void SetPipeline(TextPipeline pipeline) => _pipeline = pipeline;
     internal SKCanvas Canvas => _canvas ?? throw new InvalidOperationException("No canvas set. Call BeginFrame first.");
+
+    /// <summary>Counts frames begun: what a canvas path's native copy is kept against.</summary>
+    internal uint FrameNumber => _frame;
 
     public void BeginFrame(float width, float height, float scaleFactor, Color? clearColor = null)
     {
@@ -390,11 +403,15 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         Canvas.ResetMatrix();
         Canvas.Scale(scaleFactor);
         _deviceMatrixKnown = false;
-        Canvas.Clear(clearColor is { } c ? ToSkColor(c) : SKColors.Transparent);
+        var clear = clearColor is { } c ? ToSkColor(c) : SKColors.Transparent;
+        if (PdfText is null) Canvas.Clear(clear);
+        // A page starts out empty, and a PDF has no clearing: a transparent clear would fill it black.
+        else if (clear.Alpha > 0) Canvas.DrawColor(clear, SKBlendMode.SrcOver);
     }
 
     public void EndFrame()
     {
+        _card?.Forget();
         Canvas.Flush();
         ReleaseHeldFrames();
         // Every frame draws the whole tree, so a source not drawn in this one has left the screen.
@@ -547,6 +564,117 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         foreach (var dash in _dashEffects.Values)
             dash.Dispose();
         _dashEffects.Clear();
+        foreach (var dash in _patternDashes.Values)
+            dash?.Dispose();
+        _patternDashes.Clear();
+    }
+
+    // A canvas stroke's dash pattern (StrokeStyle.Dashes), kept by its values and offset: a style
+    // made afresh with an equal pattern finds the effect made before. The stored key holds a copy
+    // of the values, so an array the app changes later cannot change a key inside the map. Null is
+    // kept too, for a pattern SVG draws solid.
+    private readonly Dictionary<DashPatternKey, SKPathEffect?> _patternDashes = new(DashPatternKeyComparer.Instance);
+    internal int CachedDashPatternCount => _patternDashes.Count;
+
+    /// <summary>The dash a canvas stroke of <paramref name="dashes"/> from
+    /// <paramref name="offset"/> strokes with, kept; null for a pattern SVG draws solid: a negative
+    /// length, or none above zero. An odd count is repeated to make it even, as in SVG.</summary>
+    internal SKPathEffect? DashEffect(float[] dashes, float offset)
+    {
+        if (_patternDashes.TryGetValue(new DashPatternKey(dashes, offset), out var dash))
+            return dash;
+        if (_patternDashes.Count >= DashEffectCacheMaxSize)
+            ClearDashEffects();
+
+        bool solid = dashes.Length == 0;
+        float sum = 0f;
+        foreach (float d in dashes)
+        {
+            if (d < 0f || !float.IsFinite(d)) solid = true;
+            sum += d;
+        }
+        if (!(sum > 0f)) solid = true;
+        if (!solid)
+        {
+            var intervals = dashes.Length % 2 == 0 ? (float[])dashes.Clone() : [.. dashes, .. dashes];
+            dash = SKPathEffect.CreateDash(intervals, float.IsFinite(offset) ? offset : 0f);
+        }
+        _patternDashes[new DashPatternKey((float[])dashes.Clone(), offset)] = dash;
+        return dash;
+    }
+
+    private readonly struct DashPatternKey(float[] dashes, float offset)
+    {
+        public readonly float[] Dashes = dashes;
+        public readonly float Offset = offset;
+    }
+
+    private sealed class DashPatternKeyComparer : IEqualityComparer<DashPatternKey>
+    {
+        public static readonly DashPatternKeyComparer Instance = new();
+
+        public bool Equals(DashPatternKey a, DashPatternKey b) =>
+            a.Offset.Equals(b.Offset) && a.Dashes.AsSpan().SequenceEqual(b.Dashes);
+
+        public int GetHashCode(DashPatternKey key)
+        {
+            var hash = new HashCode();
+            hash.Add(key.Offset);
+            foreach (float d in key.Dashes) hash.Add(d);
+            return hash.ToHashCode();
+        }
+    }
+
+    // Gradient shaders made over a box where the box is, for fills that cannot be drawn somewhere
+    // else and moved into place: a canvas path. Kept by the gradient, the box's size and its
+    // position; the shaders in _gradientShaders, made wherever a box of that size was first
+    // drawn, serve the boxes that happen to sit there.
+    private readonly Dictionary<(GradientKey Key, float X, float Y), SKShader> _placedGradientShaders =
+        new(PlacedGradientKeyComparer.Instance);
+
+    /// <summary>A kept shader for <paramref name="gradient"/> spanning <paramref name="box"/>
+    /// exactly where it is.</summary>
+    internal SKShader? PlacedGradientShader(Gradient gradient, Rect box)
+    {
+        if (gradient.Stops.Count == 0) return null;
+        var kept = GradientShader(gradient, box);
+        if (kept.X == box.X && kept.Y == box.Y) return kept.Shader;
+
+        var lookup = (new GradientKey(gradient.Kind, gradient.AngleDegrees, gradient.Stops, box.Width, box.Height), box.X, box.Y);
+        if (_placedGradientShaders.TryGetValue(lookup, out var shader)) return shader;
+        if (_placedGradientShaders.Count >= GradientShaderCacheMaxSize) ClearPlacedGradientShaders();
+
+        shader = NewGradientShader(gradient, box, out var copy);
+        _placedGradientShaders[(new GradientKey(gradient.Kind, gradient.AngleDegrees, copy, box.Width, box.Height), box.X, box.Y)] = shader;
+        return shader;
+    }
+
+    /// <summary>A kept shader for <paramref name="gradient"/> over a box of
+    /// <paramref name="box"/>'s size, and where it was made: the box is drawn there, with the
+    /// canvas moved by the difference (as <see cref="DrawGradientRect"/> does).</summary>
+    internal (SKShader? Shader, float X, float Y) MovableGradientShader(Gradient gradient, Rect box)
+    {
+        if (gradient.Stops.Count == 0) return (null, box.X, box.Y);
+        var kept = GradientShader(gradient, box);
+        return (kept.Shader, kept.X, kept.Y);
+    }
+
+    private void ClearPlacedGradientShaders()
+    {
+        foreach (var shader in _placedGradientShaders.Values)
+            shader.Dispose();
+        _placedGradientShaders.Clear();
+    }
+
+    private sealed class PlacedGradientKeyComparer : IEqualityComparer<(GradientKey Key, float X, float Y)>
+    {
+        public static readonly PlacedGradientKeyComparer Instance = new();
+
+        public bool Equals((GradientKey Key, float X, float Y) a, (GradientKey Key, float X, float Y) b) =>
+            a.X.Equals(b.X) && a.Y.Equals(b.Y) && GradientKeyComparer.Instance.Equals(a.Key, b.Key);
+
+        public int GetHashCode((GradientKey Key, float X, float Y) key) =>
+            HashCode.Combine(GradientKeyComparer.Instance.GetHashCode(key.Key), key.X, key.Y);
     }
 
     /// <summary>What a gradient shader draws: the gradient's kind, angle and stops over a box of a
@@ -639,9 +767,22 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
                 box.Width, box.Height), out var cached))
             return cached;
 
+        var shader = NewGradientShader(gradient, box, out var copy);
+        if (_gradientShaders.Count >= GradientShaderCacheMaxSize)
+            ClearGradientShaders();
+        var kept = new KeptGradient(shader, box.X, box.Y);
+        _gradientShaders[new GradientKey(gradient.Kind, gradient.AngleDegrees, copy, box.Width, box.Height)] = kept;
+        return kept;
+    }
+
+    /// <summary>A new shader for <paramref name="gradient"/> spanning <paramref name="box"/>, and a
+    /// copy of its stops for the key it is kept under.</summary>
+    private static SKShader NewGradientShader(Gradient gradient, Rect box, out GradientStop[] copy)
+    {
+        var stops = gradient.Stops;
         var colors = new SKColor[stops.Count];
         var positions = new float[stops.Count];
-        var copy = new GradientStop[stops.Count];
+        copy = new GradientStop[stops.Count];
         for (int i = 0; i < stops.Count; i++)
         {
             copy[i] = stops[i];
@@ -651,18 +792,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         var skRect = ToSkRect(box);
         float cx = skRect.MidX, cy = skRect.MidY;
-        var shader = gradient.Kind == GradientKind.Linear
+        return gradient.Kind == GradientKind.Linear
             ? CreateLinearShader(gradient.AngleDegrees, skRect, colors, positions)
             : SKShader.CreateRadialGradient(
                 new SKPoint(cx, cy),
                 MathF.Sqrt(skRect.Width * skRect.Width + skRect.Height * skRect.Height) * 0.5f,
                 colors, positions, SKShaderTileMode.Clamp);
-
-        if (_gradientShaders.Count >= GradientShaderCacheMaxSize)
-            ClearGradientShaders();
-        var kept = new KeptGradient(shader, box.X, box.Y);
-        _gradientShaders[new GradientKey(gradient.Kind, gradient.AngleDegrees, copy, box.Width, box.Height)] = kept;
-        return kept;
     }
 
     // Builds a linear-gradient shader whose axis spans the rect edge-to-edge along
@@ -977,6 +1112,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = bounds.X + alignOffset;
             float lineY = bounds.Y + line.OffsetY + line.Ascent;
 
+            PdfText?.StartLine(text, line);
             DrawRuns(line, baseX, lineY);
 
             if (style.Decoration != TextDecoration.None)
@@ -1028,6 +1164,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = bounds.X + alignOffset;
             float lineY = bounds.Y + line.OffsetY + line.Ascent;
 
+            PdfText?.StartLine(text, line);
             DrawSpannedLine(line, spans, style, baseX, lineY, bounds.Y + line.OffsetY);
 
             if (style.Decoration != TextDecoration.None)
@@ -1117,6 +1254,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             float baseX = origin.X + p.LineLeft(i);
             float lineY = lineTop + line.Ascent;
 
+            PdfText?.StartLine(p.Text, line);
             if (spans is not null)
                 DrawSpannedLine(line, spans, style, baseX, lineY, lineTop);
             else
@@ -1134,14 +1272,16 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     }
 
     /// <summary>Whether DrawText skips the lines of a label of several lines that are wholly
-    /// outside the clip, as DrawParagraph always has. Off, it draws every line, as before: the
-    /// reference the pixel tests hold it to.</summary>
+    /// outside the clip, as DrawParagraph always has, and a line in several colours the stretches
+    /// left and right of it. Off, it draws every line and stretch, as before: the reference the
+    /// pixel tests hold it to.</summary>
     internal bool CullsTextLines { get; set; } = true;
 
     // Whether a line whose box starts at lineTop is wholly above or below the clip, in the
     // canvas's own space (LocalClipBounds: any transform and layer are in it). A line's height of
     // slack each way covers what hangs out of its box: ascenders, descenders and stacked marks
-    // past a tight line height, an underline. Nothing is skipped sideways.
+    // past a tight line height, an underline. Sideways only a coloured line's stretches are skipped
+    // (DrawLineSegment).
     private static bool LineOutsideClip(float lineTop, float lineHeight, SKRect clip) =>
         lineTop > clip.Bottom + lineHeight || lineTop + 2 * lineHeight < clip.Top;
 
@@ -1248,7 +1388,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         // Glyphs, one stretch of one colour at a time. Spans that meet in the same colour — a bold
         // word in the line's own colour, a code span — are one stretch under one clip: a clip and
         // a redraw of the runs under it for every span edge was most of a styled line's cost.
-        // Each stretch draws only the glyphs that can reach it (DrawRunPart).
+        // Each stretch draws only the glyphs that can reach it (DrawRunPart), and one wholly left or
+        // right of the clip draws nothing: a panned line of minified code has thousands off screen.
         PrepareStretches(runs.Count);
         int stretch = 0, at = 0;
         var colour = style.TextColor;
@@ -1324,6 +1465,16 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         foreach (var r in _rangeBuffer)
         {
             if (r.X1 <= r.X0) continue;
+            // In a PDF a glyph is drawn once, in the stretch its middle is in, and can reach out of it.
+            float slack = PdfText is null ? 0f : line.Height;
+            if (baseX + r.X1 <= _stretchClip.Left - slack || baseX + r.X0 >= _stretchClip.Right + slack) continue;
+            if (PdfText is { } pdf)
+            {
+                for (int ri = 0; ri < runs.Count; ri++)
+                    pdf.DrawRunPart(Canvas, runs[ri], baseX + runs[ri].OffsetX, baselineY,
+                        r.X0 - runs[ri].OffsetX, r.X1 - runs[ri].OffsetX, _pooledPaint);
+                continue;
+            }
             int save = Canvas.Save();
             // Hard-edged (non-AA) clip so adjacent segments tile without seams; a glyph
             // crossing the boundary is drawn by both segments, each contributing its half.
@@ -1343,9 +1494,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     // reaches at most a pixel past its outline, and the hard-edged clip takes in pixels whose
     // centre is inside it, half a pixel past its edge; a device pixel is 1/σ layout units at
     // most, σ the matrix's smaller singular value (a rotation leaves it 1, a scale-down makes it
-    // small). Under perspective, or a matrix that collapses x, stretches draw whole runs.
+    // small). Under perspective, or a matrix that collapses x, stretches draw whole runs. And the
+    // clip, a device pixel wider than it is (LocalClipBounds), which covers the half pixel past its
+    // edge a stretch's own clip can take in.
     private void PrepareStretches(int runCount)
     {
+        _stretchClip = CullsTextLines ? Canvas.LocalClipBounds : Everywhere;
         if (_runXOrder.Length < runCount)
         {
             _runXOrder = new byte[Math.Max(runCount, 2 * _runXOrder.Length)];
@@ -1704,8 +1858,18 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     private static readonly SKSamplingOptions DownscaleSampling =
         new(SKFilterMode.Linear, SKMipmapMode.Linear);
 
+    /// <summary>What a still picture is drawn from: its own image, which Skia uploads when it first has to, or on
+    /// a host's device the texture the context keeps of it (<see cref="SkiaCardContext.Textured"/>).</summary>
+    private SKImage? Still(SkiaImageSource source) => _card is { } context ? context.Textured(source) : source.Image;
+
+    // Whether a source can be put on a page of PDF. A GPU source draws for its window's surface alone,
+    // and one asked for pixels before that surface has drawn it would make pixels from then on.
+    private static bool DrawsInPdf(IImageSource source) =>
+        source is not IGpuImageSource || source is GpuFrameSink { Mode: GpuSinkMode.Pixels };
+
     public void DrawImage(IImageSource source, Rect destRect, ImageFit fit)
     {
+        if (PdfText is not null && !DrawsInPdf(source)) return;
         // On a GL surface a GPU source is always drawn as one — no frame yet means
         // nothing this frame, not its pixel path. Elsewhere it is whatever else it is.
         //
@@ -1726,7 +1890,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         }
 
         if (source is not SkiaImageSource skiaSource || skiaSource.Bitmap is not { } bitmap
-            || skiaSource.Image is not { } image)
+            || Still(skiaSource) is not { } image)
             return;
 
         var srcW = (float)bitmap.Width;
@@ -1735,6 +1899,9 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         var destH = destRect.Height;
 
         var (drawRect, srcRect) = ComputeImageFit(fit, srcW, srcH, destW, destH, destRect);
+        // An icon rasterized at its drawn size times the scale, or a poster fetched at its card's,
+        // was blended with its neighbours wherever layout left it between two device pixels.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
@@ -1755,10 +1922,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     {
         if (source is IGpuImageSource || source is IPixelImageSource) return false;
         if (source is not SkiaImageSource skiaSource || skiaSource.Bitmap is not { } bitmap
-            || skiaSource.Image is not { } image)
+            || Still(skiaSource) is not { } image)
             return true;   // nothing to draw, as DrawImage draws nothing
 
         var (drawRect, srcRect) = ComputeImageFit(fit, bitmap.Width, bitmap.Height, destRect.Width, destRect.Height, destRect);
+        // Where DrawImage would put it, so a fade neither starts nor ends with a jump.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
         _pooledPaint.Color = new SKColor(255, 255, 255, (byte)(opacity * 255));
@@ -1769,19 +1938,22 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// <summary>
     /// One rectangle of the image, in its own pixels, stretched over the destination —
     /// how a frame is taken out of a sprite sheet. A GPU or pixel-stream source has no
-    /// sheet to cut from, so it draws whole.
+    /// sheet to cut from, so it draws whole. A crop drawn at its own size lands on whole
+    /// device pixels as a whole image does (<see cref="FrameOnWholePixels"/>).
     /// </summary>
     public void DrawImage(IImageSource source, Rect destRect, Rect sourceRect)
     {
-        if (source is not SkiaImageSource skiaSource || skiaSource.Image is not { } image)
+        if (source is not SkiaImageSource skiaSource || Still(skiaSource) is not { } image)
         {
             DrawImage(source, destRect, ImageFit.Fill);
             return;
         }
 
+        var srcRect = ToSkRect(sourceRect);
+        FrameOnWholePixels(ref destRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
-        Canvas.DrawImage(image, ToSkRect(sourceRect), ToSkRect(destRect), DownscaleSampling, _pooledPaint);
+        Canvas.DrawImage(image, srcRect, ToSkRect(destRect), DownscaleSampling, _pooledPaint);
     }
 
     /// <summary>
@@ -1798,15 +1970,12 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// its fourth byte holds — Skia's opaque fast path copies rather than blends —
     /// and a decoder's rgb0 leaves that byte as zero or garbage, which then reads as
     /// transparent wherever the destination alpha matters (a headless capture, a
-    /// layer). Identity on colour, 1 on alpha.
+    /// layer). Black under the frame: colour + 0, and alpha 1 whatever it was. Not a colour matrix,
+    /// which works on colours divided by their alpha: on the GPU, where the frame's texture has the
+    /// fourth byte as it came, one of zero turned every colour but the pure ones white or garish.
     /// </summary>
-    private static readonly SKColorFilter ForceOpaque = SKColorFilter.CreateColorMatrix(
-    [
-        1, 0, 0, 0, 0,
-        0, 1, 0, 0, 0,
-        0, 0, 1, 0, 0,
-        0, 0, 0, 0, 1,
-    ]);
+    private static readonly SKColorFilter ForceOpaque =
+        SKColorFilter.CreateBlendMode(SKColors.Black, SKBlendMode.DstOver);
 
     private void DrawGpuFrame(IGpuImageSource source, ISkiaExternalSurface gl, Rect destRect, ImageFit fit)
     {
@@ -1844,6 +2013,8 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         var (drawRect, srcRect) = ComputeImageFit(fit, frame.Width, frame.Height,
             destRect.Width, destRect.Height, destRect);
+        // A video at its coded size, centred by Contain on half a pixel, was blended across every row.
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
@@ -1873,12 +2044,53 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         var (drawRect, srcRect) = ComputeImageFit(fit, image.Width, image.Height,
             destRect.Width, destRect.Height, destRect);
+        FrameOnWholePixels(ref drawRect, ref srcRect);
 
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
         if (NeedsForcedOpacity(format)) _pooledPaint.ColorFilter = ForceOpaque;
         Canvas.DrawImage(image, srcRect, ToSkRect(drawRect), FrameSampling, _pooledPaint);
         _pooledPaint.ColorFilter = null;
+    }
+
+    /// <summary>How far, in device pixels, a frame's drawn size may be from its own and still count as
+    /// drawn at its own size: float error from layout's divisions (176 × 1.5 / 264), not a resample.</summary>
+    private const float OneToOneSlack = 1f / 64f;
+
+    /// <summary>
+    /// A frame drawn at its own size, one of its pixels to one device pixel, moved so its pixels
+    /// land on the device's: the drawn rect's origin goes to the nearest whole device pixel (rounded
+    /// as fills are, so a picture keeps its place against the box around it) and its size to exactly
+    /// the frame's. Left where layout put it, a still placed at x 221.555 was resampled bilinearly
+    /// across every pixel and looked soft (plan 17, round 22, step 20: Reel's seek-bar card at 100 %).
+    /// A pixel frame (<see cref="DrawPixelFrame"/>) and a GPU frame (<see cref="DrawGpuFrame"/>: a video
+    /// through GL, or through Vulkan's GL interop) follow it, and since step 22 so does a still bitmap
+    /// (<see cref="SkiaImageSource"/>, whole or a crop, and faded): an icon rasterized at its drawn size
+    /// times the scale, or a poster fetched at its card's.
+    ///
+    /// <para>Only where that holds and the canvas only moves and scales evenly: drawn larger or
+    /// smaller, the frame is resampled wherever it lands, and under a rotation, a skew or an uneven
+    /// scale there is no grid to land on. Those draw as layout placed them. A crop that starts between
+    /// two of the frame's pixels (<see cref="ImageFit.Cover"/> centring an odd difference) starts at
+    /// the nearest one instead, or its pixels would still fall between the device's.</para>
+    /// </summary>
+    private void FrameOnWholePixels(ref Rect drawRect, ref SKRect srcRect)
+    {
+        if (!_deviceMatrixKnown) ReadDeviceMatrix();
+        if (!_framesSnap) return;
+        float s = _deviceScaleX, w = srcRect.Width, h = srcRect.Height;
+        if (w <= 0f || h <= 0f
+            || MathF.Abs(drawRect.Width * s - w) > OneToOneSlack
+            || MathF.Abs(drawRect.Height * s - h) > OneToOneSlack)
+            return;
+        float tx = _deviceTransX, ty = _deviceTransY;
+        float x = MathF.Round(s * drawRect.X + tx, MidpointRounding.AwayFromZero);
+        float y = MathF.Round(s * drawRect.Y + ty, MidpointRounding.AwayFromZero);
+        drawRect = new Rect((x - tx) / s, (y - ty) / s, w / s, h / s);
+        float left = MathF.Round(srcRect.Left, MidpointRounding.AwayFromZero);
+        float top = MathF.Round(srcRect.Top, MidpointRounding.AwayFromZero);
+        if (left != srcRect.Left || top != srcRect.Top)
+            srcRect = new SKRect(left, top, left + w, top + h);
     }
 
     /// <summary>
@@ -1966,6 +2178,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// </summary>
     public void DrawImage(IImageSource source, Rect destRect, Rect sourceRect, ImageSampling sampling)
     {
+        if (PdfText is not null && !DrawsInPdf(source)) return;
         SKImage image;
         bool forceOpaque = false, frameSource = false;
         if (source is IGpuImageSource && _glSurface is { SupportsExternalGL: true })
@@ -1980,7 +2193,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             forceOpaque = NeedsForcedOpacity(format);
             frameSource = true;
         }
-        else if (source is SkiaImageSource { Image: { } still })
+        else if (source is SkiaImageSource skiaSource && Still(skiaSource) is { } still)
         {
             image = still;
         }
@@ -2231,6 +2444,47 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         Canvas.DrawLine(from.X, from.Y, to.X, to.Y, _pooledPaint);
     }
 
+    /// <summary>
+    /// A canvas's styled line (<see cref="ICanvasDrawingContext.DrawLine(Point, Point, Color, in StrokeStyle)"/>),
+    /// in the window's coordinates, with <paramref name="paint"/> set up for the stroke's caps and
+    /// dashes. A horizontal or vertical line snaps as <see cref="DrawLine"/> does, when the canvas
+    /// is only scaled by the window's scale and moved: under a rotation or a zoom the device grid is
+    /// not where the snap would put it, and the line keeps its coordinates.
+    /// </summary>
+    internal void DrawStyledLine(Point from, Point to, float strokeWidth, SKPaint paint)
+    {
+        bool horizontal = MathF.Abs(from.Y - to.Y) < 0.001f;
+        bool vertical = MathF.Abs(from.X - to.X) < 0.001f;
+        if ((horizontal || vertical) && OnDeviceGrid())
+        {
+            float w = SnapWidth(strokeWidth);
+            paint.StrokeWidth = w;
+            float half = w / 2f;
+            if (horizontal)
+            {
+                float y = SnapCoord(from.Y - half) + half;
+                Canvas.DrawLine(SnapCoord(from.X), y, SnapCoord(to.X), y, paint);
+            }
+            else
+            {
+                float x = SnapCoord(from.X - half) + half;
+                Canvas.DrawLine(x, SnapCoord(from.Y), x, SnapCoord(to.Y), paint);
+            }
+            return;
+        }
+        paint.StrokeWidth = strokeWidth;
+        Canvas.DrawLine(from.X, from.Y, to.X, to.Y, paint);
+    }
+
+    // Whether the canvas maps layout units onto the device grid as the frame set it up to: the
+    // window's scale and a move, nothing else.
+    private bool OnDeviceGrid()
+    {
+        var m = Canvas.TotalMatrix;
+        return m.SkewX == 0f && m.SkewY == 0f && m.Persp0 == 0f && m.Persp1 == 0f
+            && MathF.Abs(m.ScaleX - _scale) < 1e-4f && MathF.Abs(m.ScaleY - _scale) < 1e-4f;
+    }
+
     public void FillPolygon(ReadOnlySpan<Point> points, Color fill)
     {
         if (points.Length < 3 || fill.A == 0) return;
@@ -2386,15 +2640,15 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// it (<see cref="BaselineOnPixel"/>): Skia draws it as a distance field from 162 up.</summary>
     internal const float MaxSnappedDeviceTextSize = 128f;
 
-    // The canvas matrix as text draws read it: known until something moves the matrix (a frame,
-    // a pushed translate or transform, or popping one; the pushes that move it carry
-    // MovedMatrix on the save stack). Read once for all the text drawn under it, rather than a
-    // native call per blob.
-    private bool _deviceMatrixKnown, _baselinesSnap;
-    private float _deviceScaleY, _deviceTransY, _deviceMaxScale;
+    // The canvas matrix as text and pixel-frame draws read it: known until something moves the
+    // matrix (a frame, a pushed translate or transform, or popping one; the pushes that move it
+    // carry MovedMatrix on the save stack). Read once for all the text and frames drawn under it,
+    // rather than a native call per blob.
+    private bool _deviceMatrixKnown, _baselinesSnap, _framesSnap;
+    private float _deviceScaleY, _deviceTransY, _deviceMaxScale, _deviceScaleX, _deviceTransX;
     private const int MovedMatrix = 1 << 30;
 
-    /// <summary>Canvas matrices read for snapping baselines, for the tests that hold them to one
+    /// <summary>Canvas matrices read for snapping baselines and pixel frames, for the tests that hold them to one
     /// per move of the matrix.</summary>
     internal long DeviceMatrixReads { get; private set; }
 
@@ -2415,6 +2669,10 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         _deviceScaleY = m.ScaleY;
         _deviceTransY = m.TransY;
         _deviceMaxScale = MathF.Max(MathF.Abs(m.ScaleX), MathF.Abs(m.ScaleY));
+        // A pixel frame lands on whole pixels only under a move and an even, unflipped scale.
+        _framesSnap = _baselinesSnap && m.ScaleX == m.ScaleY && m.ScaleX > 0f && float.IsFinite(m.TransX);
+        _deviceScaleX = m.ScaleX;
+        _deviceTransX = m.TransX;
     }
 
     // ── Text blob building (positioned from HarfBuzz-shaped glyphs) ──
@@ -2423,6 +2681,11 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// as outlines under <see cref="TextAsOutlines"/>.</summary>
     private void DrawRun(ShapedRun run, float x, float y)
     {
+        if (PdfText is { } pdf)
+        {
+            pdf.DrawRun(Canvas, run, x, y, _pooledPaint);
+            return;
+        }
         if (TextAsOutlines)
         {
             if (BuildShapedPath(run) is not { } path) return;
@@ -2601,6 +2864,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         ClearRunPathCache();
         ClearBlurFilters();
         ClearGradientShaders();
+        ClearPlacedGradientShaders();
         ClearDashEffects();
         _blobBuilder.Dispose();
         _glyphOutlines?.Dispose();

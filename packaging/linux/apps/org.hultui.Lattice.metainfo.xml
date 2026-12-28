@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata: what software centres (Discover, GNOME Software) show for the app. -->
+<component type="desktop-application">
+  <id>org.hultui.Lattice</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MPL-2.0</project_license>
+  <name>Lattice</name>
+  <summary>Architecture diagrams of .NET solutions</summary>
+  <description>
+    <p>Lattice draws architecture diagrams of .NET solutions from their built assemblies: the types, inside frames for their namespaces and assemblies, and the references between them.</p>
+    <p>Choose what to include and which namespaces are frames, collapse and expand them, and drill down into one with a zoom. Saved views bring a solution back as it was left.</p>
+  </description>
+  <developer id="org.hultui">
+    <name>Fredrik Hult</name>
+  </developer>
+  <launchable type="desktop-id">org.hultui.Lattice.desktop</launchable>
+  <url type="homepage">https://github.com/fredrikhu/hultui</url>
+  <url type="bugtracker">https://github.com/fredrikhu/hultui/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

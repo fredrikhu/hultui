@@ -43,6 +43,12 @@ public sealed class ProgressStore
         get { lock (_gate) return _entries.Count; }
     }
 
+    private int _version;
+
+    /// <summary>Moves with every record made, changed or forgotten: the Downloads page compares it before it
+    /// reads the finished downloads' watch state again.</summary>
+    internal int Version => Volatile.Read(ref _version);
+
     /// <summary>Records where playback is. Past <see cref="WatchedShare"/> of
     /// <paramref name="runtime"/> it counts as watched and the resume point goes, as on the server.
     /// <paramref name="wasPlayed"/>: the item was watched before this sitting, and stays so.
@@ -62,6 +68,7 @@ public sealed class ProgressStore
                 WatchedAt = _time.GetUtcNow(),
             };
             _entries[itemId] = entry;
+            _version++;
         }
         if (save) Save();
         return new ProgressEntry { ItemId = entry.ItemId, PositionTicks = entry.PositionTicks, Played = entry.Played, WatchedAt = entry.WatchedAt };
@@ -71,7 +78,10 @@ public sealed class ProgressStore
     public void SetPlayed(string itemId, bool played)
     {
         lock (_gate)
+        {
             _entries[itemId] = new ProgressEntry { ItemId = itemId, PositionTicks = 0, Played = played, WatchedAt = _time.GetUtcNow() };
+            _version++;
+        }
         Save();
     }
 
@@ -88,7 +98,11 @@ public sealed class ProgressStore
     public void Forget(string itemId)
     {
         bool removed;
-        lock (_gate) removed = _entries.Remove(itemId);
+        lock (_gate)
+        {
+            removed = _entries.Remove(itemId);
+            if (removed) _version++;
+        }
         if (removed) Save();
     }
 
@@ -98,7 +112,10 @@ public sealed class ProgressStore
     {
         bool removed;
         lock (_gate)
+        {
             removed = _entries.TryGetValue(itemId, out var entry) && entry.WatchedAt == watchedAt && _entries.Remove(itemId);
+            if (removed) _version++;
+        }
         if (removed) Save();
     }
 

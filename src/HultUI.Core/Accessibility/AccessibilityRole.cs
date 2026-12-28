@@ -55,4 +55,14 @@ public enum AccessibilityRole : byte
     /// <summary>A scrollbar standing on its own (<see cref="Elements.ScrollbarElement"/>): a range
     /// value whose value is the scroll position.</summary>
     ScrollBar,
+    /// <summary>Rows and columns of cells: UIA's DataGrid control, AT-SPI's table. A
+    /// <see cref="Builders.TableView{T}"/>'s list has it by itself, and with it what a reader moves by: how many
+    /// rows and columns there are, and each cell's place and header. On anything else it is the name
+    /// alone.</summary>
+    Table,
+    /// <summary>A row of a <see cref="Table"/>, which a table publishes for each of its items, named by
+    /// the item's label.</summary>
+    Row,
+    /// <summary>A cell of a <see cref="Row"/>.</summary>
+    Cell,
 }

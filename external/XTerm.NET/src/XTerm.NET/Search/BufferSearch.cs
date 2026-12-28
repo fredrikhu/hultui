@@ -225,7 +225,7 @@ public sealed class BufferSearch : IDisposable
     /// Width-0 cells are stepped over rather than compared. There are two kinds and neither is a
     /// character of its own: the placeholder behind a wide glyph, and a combining mark that found
     /// nothing to attach to. Comparing either would make a needle fail to match text that reads
-    /// exactly like it.
+    /// exactly like it. So would the cell a wide character leaves at the end of a row.
     /// </remarks>
     private bool Matches(CircularList<BufferLine> lines, int endRow, int row, int col,
                          out int afterRow, out int afterCol)
@@ -245,7 +245,8 @@ public sealed class BufferSearch : IDisposable
             if (cell.Width == 0)
                 return false;
 
-            if (Fold(cell.CodePoint, _options.CaseSensitive) != _pattern[i])
+            var codePoint = cell.IsWrapGap() ? ' ' : cell.CodePoint;
+            if (Fold(codePoint, _options.CaseSensitive) != _pattern[i])
                 return false;
 
             afterRow = r;
@@ -278,7 +279,8 @@ public sealed class BufferSearch : IDisposable
                 continue;
             }
 
-            if (skipZeroWidth && lines[row]![col].Width == 0)
+            if (skipZeroWidth && (line[col].Width == 0
+                || (col == line.Length - 1 && row < endRow && BufferReflow.EndsInWrapGap(line, lines[row + 1], line.Length))))
             {
                 col++;
                 continue;

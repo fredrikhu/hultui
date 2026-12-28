@@ -24,7 +24,7 @@ internal sealed class FakeHost : IAccessibilityActionHost, IAccessibilityGeometr
     public void ActiveChanged() => ActiveChanges++;
     public void SetValue(ElementId id, string value) => Calls.Add($"value {id.Value} {value}");
     public void ScrollBy(ElementId id, float dx, float dy) => Calls.Add($"scroll {id.Value} {dx} {dy}");
-    public void SetSelection(ElementId id, int anchor, int caret) => Calls.Add($"selection {id.Value} {anchor} {caret}");
+    public void SetSelection(ElementId id, int anchor, int caret, Action? done = null) => Calls.Add($"selection {id.Value} {anchor} {caret}");
     public void LongPress(ElementId id) => Calls.Add($"long press {id.Value}");
     public void Dismiss(ElementId id) => Calls.Add($"dismiss {id.Value}");
 }

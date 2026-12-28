@@ -108,6 +108,9 @@ the smallest where none fits:
 - **Android 10 and 11** report a range. HultUI makes a portrait tree (the smallest width by the
   largest height) and a landscape tree (the largest width by the smallest height), picked the same
   way. A resize sends the new range, and HultUI builds both again.
+- **One UI 2 (Samsung, Android 10) reports one size, not a range.** It sends the new size when the
+  device turns, and again when the theme changes, so the app is called (and started, if closed)
+  each time. HultUI builds the trees again then, in about 20 ms on a Galaxy Tab S4.
 
 **Choose by dp, never by grid cells.** The same 2 × 2 widget measured:
 
@@ -119,6 +122,9 @@ the smallest where none fits:
 
 **Android 10 places a pinned widget at its minimum size** and ignores the provider's target cells.
 So the smallest tree is the one an Android 10 user sees first, and it must be useful on its own.
+On a Galaxy Tab S4 (One UI 2) that was 2 × 1 at 198 × 148 dp. Resized by hand to 311 × 322 dp in
+portrait, the same widget is 491 × 180 dp in landscape: a tree that needs 190 dp of height shows
+on that tablet only in portrait.
 
 **A size must hold its tree.** HultUI can't measure Android's views, so it trusts `Sizes`. A tree
 taller than its size is cut off at the bottom. These heights were measured on One UI, whose text
@@ -161,13 +167,17 @@ The rules:
   network or anything longer. An exception is logged.
 - **Keep the two paths on one piece of code.** The handler and `OnAction` should call the same
   method on the app's saved data, as the sample's `ChecklistActions.Handle` does. That code is what
-  tests cover.
+  tests cover. If that code calls `Widgets.Update<T>()`, turn the call off in `OnAction`, which HultUI
+  follows with an update of its own: the sample passes `updateWidget: false` there.
 - **`Opened` is raised once the app is in front, and held until a handler subscribes,** so a tap that
   started the app still arrives. Subscribe at startup. The app needs nothing else: `HultUIActivity`
   reads the tap.
 - **A tick shows at once on Android 12 and later,** because the launcher flips the check box before
   the app's update arrives. Before 12, HultUI draws the box, which changes when the update arrives
-  (about 100 ms after the tap with the app closed). TalkBack hears "ticked" or "not ticked".
+  (about 100 ms after the tap with the app closed). TalkBack hears "ticked" or "not ticked" when it
+  reaches the row. Before 12 the update replaces the row TalkBack had focused, so HultUI has it say
+  the row's new text ("Walk, ticked") after the update that follows a press. The app needs nothing
+  for this, as long as it updates the widget within 10 seconds of the press.
 
 ## Pinning
 

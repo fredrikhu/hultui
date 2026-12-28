@@ -6,7 +6,7 @@ using HultUI.Text;
 
 namespace HultUI.Rendering.Skia;
 
-public sealed class SkiaMeasureContext : IMeasureContext, IWrappedSizeContext
+public sealed class SkiaMeasureContext : IMeasureContext, IWrappedSizeContext, IParagraphContext
 {
     private readonly TextPipeline _pipeline;
 
@@ -53,6 +53,10 @@ public sealed class SkiaMeasureContext : IMeasureContext, IWrappedSizeContext
     Size IWrappedSizeContext.MeasureWrapped(string text, ResolvedInheritedStyle style, float maxWidth,
         IReadOnlyList<TextSpan>? spans) =>
         string.IsNullOrEmpty(text) ? Size.Zero : _pipeline.WrappedSize(text, style, maxWidth, spans);
+
+    TextParagraph IParagraphContext.LayoutParagraph(string text, ResolvedInheritedStyle style, float maxWidth,
+        IReadOnlyList<TextSpan>? spans, int? maxLines, TextOverflow overflow) =>
+        _pipeline.LayoutParagraph(text, style, maxWidth, spans, maxLines, overflow);
 
     public float MinContentTextWidth(string text, ResolvedInheritedStyle style,
         IReadOnlyList<TextSpan>? spans = null)

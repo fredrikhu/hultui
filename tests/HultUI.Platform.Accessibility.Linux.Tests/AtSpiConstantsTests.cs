@@ -16,7 +16,7 @@ public class AtSpiConstantsTests
     [InlineData(AccessibilityRole.Button, 43u, "push button")]
     [InlineData(AccessibilityRole.Checkbox, 7u, "check box")]
     [InlineData(AccessibilityRole.RadioButton, 44u, "radio button")]
-    [InlineData(AccessibilityRole.TextInput, 61u, "text")]
+    [InlineData(AccessibilityRole.TextInput, 79u, "entry")]
     [InlineData(AccessibilityRole.Label, 29u, "label")]
     [InlineData(AccessibilityRole.Image, 27u, "image")]
     [InlineData(AccessibilityRole.ScrollView, 49u, "scroll pane")]

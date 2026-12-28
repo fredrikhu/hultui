@@ -15,11 +15,15 @@ internal interface IAtSpiSignals
     /// <summary><c>property-change:accessible-value</c> with the number now: a slider's, a progress bar's.</summary>
     void EmitValueChanged(string path, double value);
     void EmitRoleChange(string path, uint role);
+    /// <summary><c>attributes-changed</c>. Nothing by default: most of the tests' recorders are of other
+    /// signals.</summary>
+    void EmitAttributeChange(string path, string attribute, string value) { }
     void EmitStateChanged(string path, string state, bool active);
     void EmitTextChanged(string path, bool insert, int offset, string text);
     void EmitTextCaretMoved(string path, int offset);
     void EmitTextSelectionChanged(string path);
     void EmitAnnouncement(string path, string text, int politeness);
+    void EmitWindowEvent(string member, string path, string title) { }
     void EmitCacheAdd(IAtSpiTree tree, AtSpiAccessible node);
     void EmitCacheRemove(string path);
 }
@@ -311,13 +315,21 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
         EmitEvent("PropertyChange", path, AtSpiConstants.PropAccessibleRole, 0, 0,
             (ref MessageWriter w) => w.WriteVariantUInt32(role));
 
+    /// <summary>One of the object's attributes (<c>GetAttributes</c>), with its value now, which libatspi
+    /// writes into the attributes a client has it cache. Never empty: libatspi then drops them all and
+    /// still counts them as cached, so such a client reads none, and no later change, from then on
+    /// (atspi-event-listener.c, cache_process_attributes_changed; seen with 2.60.7).</summary>
+    public void EmitAttributeChange(string path, string attribute, string value) =>
+        EmitEvent("AttributesChanged", path, attribute, 0, 0, (ref MessageWriter w) => w.WriteVariantString(value));
+
     public void EmitStateChanged(string path, string state, bool active) =>
         EmitEvent("StateChanged", path, state, active ? 1 : 0, 0,
             static (ref MessageWriter w) => w.WriteVariantInt32(0));
 
-    /// <summary>Text removed or added (<paramref name="insert"/>) at an offset, with the text.</summary>
+    /// <summary>Text removed or added (<paramref name="insert"/>) at an offset, with its number of characters
+    /// and the text.</summary>
     public void EmitTextChanged(string path, bool insert, int offset, string text) =>
-        EmitEvent("TextChanged", path, insert ? "insert" : "delete", offset, text.Length,
+        EmitEvent("TextChanged", path, insert ? "insert" : "delete", offset, AtSpiText.CharacterCount(text),
             (ref MessageWriter w) => w.WriteVariantString(text));
 
     public void EmitTextCaretMoved(string path, int offset) =>
@@ -332,6 +344,11 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
     /// </summary>
     public void EmitAnnouncement(string path, string text, int politeness) =>
         EmitEvent("Announcement", path, "", politeness, 0, (ref MessageWriter w) => w.WriteVariantString(text));
+
+    /// <summary>The window came to the front (<c>Activate</c>) or left it (<c>Deactivate</c>), with its
+    /// title, as ATK's windows tell it.</summary>
+    public void EmitWindowEvent(string member, string path, string title) =>
+        EmitEvent(member, path, "", 0, 0, (ref MessageWriter w) => w.WriteVariantString(title), AtSpiConstants.EventWindowInterface);
 
     // ──── Cache signals. Keep AT clients' object caches warm so libatspi does
     // not treat every node we later signal as transient (and mark it defunct).
@@ -369,7 +386,8 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
 
     private delegate void WriteAnyData(ref MessageWriter writer);
 
-    private void EmitEvent(string member, string sourcePath, string detail, int detail1, int detail2, WriteAnyData writeAnyData)
+    private void EmitEvent(string member, string sourcePath, string detail, int detail1, int detail2, WriteAnyData writeAnyData,
+        string iface = AtSpiConstants.EventObjectInterface)
     {
         try
         {
@@ -378,7 +396,7 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
             writer.WriteSignalHeader(
                 destination: null!,
                 path: sourcePath,
-                @interface: AtSpiConstants.EventObjectInterface,
+                @interface: iface,
                 member: member,
                 signature: "siiv(so)");
             writer.WriteString(detail);

@@ -154,6 +154,7 @@ public class ScrollbarElement : Element, IRangeValueElement
         set { _bar.TrackColor = value; MarkPaintDirty(); }
     }
 
+    /// <summary>When not set: from the theme, 3 to 1 on its page and on the track.</summary>
     public Color ThumbColor
     {
         get => _bar.ThumbColor;
@@ -206,6 +207,7 @@ public class ScrollbarElement : Element, IRangeValueElement
 
     public ScrollbarElement()
     {
+        ExtendsHitArea = true;
         Inherited.Cursor = CursorType.Default;
         OnOwn<PointerEnterEvent>(_ => _bar.SetHover(true, this));
         OnOwn<PointerLeaveEvent>(_ => { if (!_dragging) _bar.SetHover(false, this); });
@@ -231,7 +233,7 @@ public class ScrollbarElement : Element, IRangeValueElement
             _dragging = false;
             var box = Layout.AbsoluteContentBox;
             var local = e.LocalPosition;
-            if (!Layout.AbsoluteBorderBox.Contains(new Point(box.X + local.X, box.Y + local.Y)))
+            if (!HitTester.PointerArea(this).Contains(new Point(box.X + local.X, box.Y + local.Y)))
                 _bar.SetHover(false, this);
         });
         OnOwn<ScrollEvent>(OnWheel);
@@ -239,6 +241,8 @@ public class ScrollbarElement : Element, IRangeValueElement
         OnOwn<BlurEvent>(_ => _focused = false);
         OnOwn<KeyDownEvent>(OnKey);
     }
+
+    protected internal override void ApplyTheme(Theme theme) => _bar.ThemeThumb = theme.ScrollThumb;
 
     private void CancelDrag()
     {

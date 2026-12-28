@@ -54,11 +54,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         OnOwn<BlurEvent>(_ =>
         {
             _focused = false;
-            if (_composition.IsActive)
-            {
-                _composition.Clear();
-                TextInputHost?.ClearComposition();
-            }
+            CancelComposition();
             MarkPaintDirty();
         });
         OnOwn<TextInputEvent>(OnTextInput);
@@ -103,8 +99,9 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
     /// should look again.</summary>
     public Action? SelectionChanged { get; set; }
 
-    /// <summary>Runs with a link's target when it is followed: a click in a read-only editor,
-    /// Ctrl+click in an editable one, or the context menu's Open link.</summary>
+    /// <summary>Runs with a link's target when it is followed: a click in a read-only editor, or Enter
+    /// with the keyboard on it (Tab goes from link to link there), Ctrl+click in an editable one, and in
+    /// either the context menu's Open link or a screen reader.</summary>
     public Action<string>? LinkActivated { get; set; }
 
     /// <summary>What a person may make here; see <see cref="RichTextFeatures"/>.</summary>
@@ -121,25 +118,41 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     /// <summary>The viewer: the document can be selected and copied, links open on a plain
     /// click, nothing can change it.</summary>
-    public bool ReadOnly
-    {
-        get => _readOnly;
-        set
-        {
-            if (_readOnly == value) return;
-            _readOnly = value;
-            MarkPaintDirty();
-            // The text a reader reads says whether it may be changed (UIA's IsReadOnly text
-            // attribute): its version holds it, and the window puts the new version on the applied
-            // tree, as for a caret move, telling nothing. This marked paint only, so a reader was
-            // answered the old state until something else rebuilt the tree.
-            NotifyAccessibilityPropertyChanged(AccessibilityProperties.TextSelection);
-        }
-    }
+    public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
 
     // A read-only viewer types nothing: its letters are the app's shortcuts.
     internal override bool TakesTypedText => !ReadOnly;
-    private bool _readOnly;
+
+    private protected override void OnReadOnlyChanged()
+    {
+        base.OnReadOnlyChanged();
+        if (LinksNow() is not { } links) return;
+        links.Leave();
+        NotifyAccessibilityPropertyChanged(AccessibilityProperties.Content);   // stops now, or none
+    }
+
+    private protected override void OnTakesEditsChanged()
+    {
+        if (TakesEdits) return;
+        CancelComposition();
+        CallOffImages();
+    }
+
+    protected override void OnUnmounted()
+    {
+        base.OnUnmounted();
+        CallOffImages();
+    }
+
+    private void CancelComposition()
+    {
+        if (!_composition.IsActive) return;
+        _composition.Clear();
+        TextInputHost?.ClearComposition();
+    }
+
+    // As a TextArea's: the caret shows the focus, and a viewer has none.
+    private protected override bool NeedsFocusVisual => ReadOnly;
 
     /// <summary>The text shown in the empty field. When the app gives the field no other name, it is
     /// the field's accessible name too, and a change of it is told as one.</summary>
@@ -209,6 +222,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     protected internal override void ApplyTheme(Theme theme)
     {
+        _bar.ThemeThumb = theme.ScrollThumb;
         var ti = theme.TextInput;
         var s = _style;
         CornerRadius = s?.CornerRadius ?? ti.CornerRadius;
@@ -226,7 +240,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         }
         Inherited.FontSize ??= s?.FontSize ?? ti.FontSize;
         BackgroundColor = s?.Background ?? ti.Background ?? theme.Background;
-        BorderColor = s?.Border ?? ti.BorderColor ?? theme.Border;
+        BorderColor = s?.Border ?? ti.BorderColor ?? theme.ControlBorder;
         FocusBorderColor = s?.FocusBorder ?? ti.FocusBorderColor ?? theme.Primary;
         UnderlineColor = s?.Underline ?? ti.UnderlineColor;
         FocusUnderlineColor = s?.FocusUnderline ?? ti.FocusUnderlineColor;
@@ -234,7 +248,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         FocusUnderlineThickness = s?.FocusUnderlineThickness ?? ti.FocusUnderlineThickness;
         FocusBackground = s?.FocusBackground ?? ti.FocusBackground;
         PlaceholderColor = s?.Placeholder ?? ti.PlaceholderColor ?? theme.Secondary;
-        SelectionColor = s?.Selection ?? ti.SelectionColor ?? new Color(theme.Primary.R, theme.Primary.G, theme.Primary.B, 80);
+        SelectionColor = s?.Selection ?? ti.SelectionColor ?? theme.Selection;
         CursorColor = s?.Cursor ?? ti.CursorColor ?? theme.TextColor;
         ApplyRichTheme(theme);
     }
@@ -246,6 +260,9 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         _needsScrollToCaret = true;
         _preferredX = -1;
         _upstream = false;
+        _pressedLink = -1;
+        MoveImagesToCome();
+        if (_links is { Current: >= 0 }) FindLinks(_state.Document);   // the keyboard stays on its link
         if (_autoHeight is not null) MarkLayoutDirty();
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
@@ -256,6 +273,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
     private void OnStateSelectionChanged()
     {
         _needsScrollToCaret = true;
+        if (!_loading) _links?.Leave();
         MarkPaintDirty();
         // A reader follows the caret: the window puts the text's new version on the applied tree,
         // and the bridge tells it moved. No tree is built for it (plan 17, round 4).
@@ -284,13 +302,14 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         Placeholder = e.Placeholder;
         Style = e.Style;
         Features = e.Features;
-        ReadOnly = e.ReadOnly;
         AutoHeight = e.AutoHeight;
         DocumentChanged = e.DocumentChanged;
         SelectionChanged = e.SelectionChanged;
         LinkActivated = e.LinkActivated;
         LinkRequested = e.LinkRequested;
         ImageRequested = e.ImageRequested;
+        ImagePasted = e.ImagePasted;
+        ImagePasteFailed = e.ImagePasteFailed;
         // Set every build, changed or not: a picture that has arrived since is drawn now.
         ImageResolver = e.ImageResolver;
         Search = e.Search;

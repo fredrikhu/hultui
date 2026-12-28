@@ -34,17 +34,16 @@ public enum ButtonVariant
 /// so an app's <c>.Transition(TransitionProperty.Background, …)</c> fades them and its own
 /// <c>.OnHover</c> layers over them rather than fighting them.</para>
 ///
-/// <para>A disabled button is drawn at <see cref="ButtonTheme.DisabledOpacity"/>, leaves
-/// the Tab ring, and swallows its click before any handler sees it — but stays under the
-/// pointer, so a tooltip can still say why.</para>
+/// <para>A disabled button (<see cref="Element.IsEnabled"/>) is drawn at
+/// <see cref="ButtonTheme.DisabledOpacity"/>.</para>
 /// </summary>
 public class ButtonElement : BoxElement
 {
     private ButtonVariant _variant = ButtonVariant.Primary;
     private ButtonStyle? _style;
-    private bool _enabled = true;
+
     private bool _circular;
-    private float _disabledOpacity = 0.45f;
+
     private Color _baseColor;
     private Color _hoverColor;
     private Color _pressedColor;
@@ -79,26 +78,6 @@ public class ButtonElement : BoxElement
         }
     }
 
-    /// <summary>
-    /// Off: dimmed, out of the Tab ring, and its click goes nowhere. It stays hit-testable so
-    /// a tooltip can explain why. Turning a focused button off does not move focus; the
-    /// window's next traversal skips it. A change is told: UIA's IsEnabled, AT-SPI's enabled
-    /// and sensitive states.
-    /// </summary>
-    public bool IsEnabled
-    {
-        get => _enabled;
-        set
-        {
-            if (_enabled == value) return;
-            _enabled = value;
-            IsFocusable = value;
-            MarkStyleDirty();
-            // It marks only style: set on the live button (through a Ref) it was never told, and
-            // through its owner's rebuild only by the layout refresh the patch happened to bring.
-            NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsEnabled);
-        }
-    }
 
     /// <summary>The text of the button's label: its first child, when that is a text. With
     /// <see cref="UseMnemonic"/>, as written, with its <c>&amp;</c>.</summary>
@@ -196,15 +175,9 @@ public class ButtonElement : BoxElement
         AddHoverStyle(static e => ((ButtonElement)e).ApplyLit(pressed: false));
         AddPressedStyle(static e => ((ButtonElement)e).ApplyLit(pressed: true));
 
-        // Registered before any app handler, so a disabled button's click stops here: the
-        // app's OnClick never runs, and nor does a row's behind it.
-        OnOwn<ClickEvent>(evt =>
-        {
-            if (!_enabled) evt.StopPropagation = true;
-        });
         OnOwn<KeyDownEvent>(evt =>
         {
-            if (!IsFocused || !_enabled) return;
+            if (!IsFocused) return;
             if (evt.Key is KeyCode.Enter or KeyCode.Space)
             {
                 // Synthesize a click event for keyboard activation
@@ -247,8 +220,7 @@ public class ButtonElement : BoxElement
         if (box.BorderWidth != borderWidth) { Box.BorderWidth = borderWidth; resized = true; }
         Inherited.FontSize = s?.FontSize ?? v.FontSize ?? bt.FontSize;
         Inherited.FontWeight = s?.FontWeight ?? v.FontWeight ?? bt.FontWeight;
-        Inherited.Cursor = _enabled ? CursorType.Pointer : CursorType.Default;
-        _disabledOpacity = bt.DisabledOpacity;
+        Inherited.Cursor = CursorType.Pointer;
 
         // A size the style does not name is left to the app: a primary button stretched to
         // the width of its composer keeps that width across style passes.
@@ -274,9 +246,9 @@ public class ButtonElement : BoxElement
         // The palette's answer for each variant, then whatever the styles override.
         var (fill, border, text) = _variant switch
         {
-            ButtonVariant.Secondary => (Color.Transparent, theme.Border, theme.TextColor),
+            ButtonVariant.Secondary => (Color.Transparent, theme.ControlBorder, theme.TextColor),
             ButtonVariant.Danger => (theme.Danger, Color.Transparent, theme.DangerText),
-            ButtonVariant.Ghost => (Color.Transparent, Color.Transparent, theme.Primary),
+            ButtonVariant.Ghost => (Color.Transparent, Color.Transparent, theme.LinkColor),
             _ => (theme.Primary, Color.Transparent, theme.PrimaryText),
         };
         _baseColor = s?.Background ?? v.Background ?? fill;
@@ -285,12 +257,13 @@ public class ButtonElement : BoxElement
         _borderHover = s?.HoverBorder ?? v.HoverBorder ?? _borderBase;
 
         // A filled button darkens under the pointer; an unfilled one takes a wash of its
-        // own text colour, which is what reads as "the same button, lit" on any ground.
+        // own text colour, which is what reads as "the same button, lit" on any ground (moved
+        // away from the label where the label would not read on it: Theme.WashFor).
         bool filled = _baseColor.A > 0;
         _hoverColor = s?.HoverBackground ?? v.HoverBackground
-            ?? (filled ? Darken(_baseColor, bt.HoverDarken) : Tint(_textColor, bt.HoverTint));
+            ?? (filled ? Shade(_baseColor, _textColor, bt.HoverDarken) : Tint(theme.WashFor(_textColor), bt.HoverTint));
         _pressedColor = s?.PressedBackground ?? v.PressedBackground
-            ?? (filled ? Darken(_baseColor, bt.PressedDarken) : Tint(_textColor, bt.PressedTint));
+            ?? (filled ? Shade(_baseColor, _textColor, bt.PressedDarken) : Tint(theme.WashFor(_textColor), bt.PressedTint));
 
         Inherited.TextColor = _textColor;
 
@@ -304,7 +277,6 @@ public class ButtonElement : BoxElement
 
     private void ApplyLit(bool pressed)
     {
-        if (!_enabled) return;
         BackgroundColor = pressed ? _pressedColor : _hoverColor;
         BorderColor = _borderHover;
     }
@@ -312,15 +284,18 @@ public class ButtonElement : BoxElement
     protected override CornerRadius RenderCornerRadius(in Rect box) =>
         _circular ? new CornerRadius(MathF.Min(box.Width, box.Height) / 2f) : CornerRadius;
 
-    internal override float RenderOpacity => _enabled ? base.RenderOpacity : base.RenderOpacity * _disabledOpacity;
 
-    internal override bool IsEnabledForAccessibility => _enabled && base.IsEnabledForAccessibility;
-
-    private static Color Darken(Color c, float factor) => new(
-        (byte)(c.R * factor),
-        (byte)(c.G * factor),
-        (byte)(c.B * factor),
-        c.A);
+    /// <summary>The fill under the pointer or pressed: darker, or as much lighter where its text is
+    /// dark and a darker fill would take the contrast away.</summary>
+    private static Color Shade(Color fill, Color text, float factor)
+    {
+        var darker = new Color((byte)(fill.R * factor), (byte)(fill.G * factor), (byte)(fill.B * factor), fill.A);
+        // Light text, on nearly every button, only gains by it: nothing to work out in each style pass.
+        // Nor on a see-through fill, whose contrast is with what is under it.
+        if (fill.A < 255 || text.R + text.G + text.B >= fill.R + fill.G + fill.B) return darker;
+        return ColorContrast.Ratio(text, darker) >= ColorContrast.Text
+            ? darker : ColorContrast.Mix(fill, Color.White, 1 - factor);
+    }
 
     private static Color Tint(Color c, float alpha) => new(c.R, c.G, c.B, (byte)Math.Clamp(alpha * 255f, 0f, 255f));
 
@@ -336,7 +311,7 @@ public class ButtonElement : BoxElement
         {
             Variant = btn.Variant;
             Style = btn.Style;
-            IsEnabled = btn.IsEnabled;
+
             // The label child is patched from the built one's, which holds the shown text and the
             // marked index already; only what the button keeps of it is copied.
             _useMnemonic = btn._useMnemonic;

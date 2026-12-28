@@ -70,16 +70,18 @@ public class RadioButtonElement : Element
     {
         var rt = theme.RadioButton;
         RadioSize = rt.Size;
-        CircleColor = rt.BorderColor ?? theme.Border;
+        CircleColor = rt.BorderColor ?? theme.ControlBorder;
         if (rt.BorderWidth is { } bw) BorderWidth = bw;
         CheckedColor = rt.SelectedColor ?? theme.Primary;
-        DotColor = rt.DotColor ?? Color.White;
+        DotColor = rt.DotColor ?? theme.PrimaryText;
         _focusRingColor = theme.FocusRing;
     }
 
     public RadioButtonElement()
     {
         IsFocusable = true;
+        ExtendsHitArea = true;
+        ShowsFocusVisual = false;   // draws its own
         Inherited.Cursor = CursorType.Pointer;
         OnOwn<ClickEvent>(OnClick);
         OnOwn<FocusEvent>(_ => { _focused = true; MarkPaintDirty(); });

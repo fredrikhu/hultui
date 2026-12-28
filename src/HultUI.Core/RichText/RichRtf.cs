@@ -366,7 +366,8 @@ public static class RichRtf
                         sb.Append(ch);
                         break;
                     default:
-                        sb.Append("\\u").Append((short)ch).Append('?');
+                        // Not the user's culture: a Swedish minus is U+2212, which RTF does not read.
+                        sb.Append(CultureInfo.InvariantCulture, $"\\u{(short)ch}?");
                         break;
                 }
             }

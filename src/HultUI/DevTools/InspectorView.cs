@@ -112,12 +112,11 @@ internal sealed class InspectorView : Component
             // themes; the outline is what makes it read as a control.
             .Border(new Thickness(1), active ? p.Accent : p.Border)
             .TextColor(active ? p.AccentText : p.Text)
-            .Cursor(CursorType.Pointer)
             .Tooltip(tooltip)
             .AccessibleRole(Core.Accessibility.AccessibilityRole.Button)
             .AccessibleName(label)
             .OnHover(e => e.Background(active ? p.Accent : p.ControlHover))
-            .OnClick(_ => onClick())
+            .Pressable(onClick)
             .Children(TextEl.New(label).FontSize(11f));
     }
 
@@ -152,9 +151,8 @@ internal sealed class InspectorView : Component
             crumbs.Add(Box.New()
                 .Padding(new Thickness(1, 4))
                 .CornerRadius(3)
-                .Cursor(CursorType.Pointer)
                 .OnHover(e => e.Background(p.ControlHover))
-                .OnClick(_ => _inspector.Select(element))
+                .Pressable(() => _inspector.Select(element))
                 .Children(TextEl.New(ElementProperties.TypeLabel(element))
                     .FontSize(11f)
                     .TextColor(isLast ? p.Text : p.Muted)));

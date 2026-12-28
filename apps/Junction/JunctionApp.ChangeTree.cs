@@ -164,6 +164,28 @@ public partial class JunctionApp
 
     private static readonly ConditionalWeakTable<TreeNode<GitFileChange>, string> FolderRowNames = new();
 
+    /// <summary>A file row's name for a reader, its file, its change and the counts it shows ("x.txt, modified,
+    /// 1 added, 1 removed"; "new.txt, untracked" with none), made once for each node as a folder's is.</summary>
+    private static string ChangeRowName(TreeNode<GitFileChange> node) =>
+        ChangeRowNames.GetValue(node, static n => n.Item.Additions > 0 || n.Item.Deletions > 0
+            ? $"{n.Segment}, {ChangeWord(n.Item.Kind)}, {n.Item.Additions} added, {n.Item.Deletions} removed"
+            : $"{n.Segment}, {ChangeWord(n.Item.Kind)}");
+
+    private static readonly ConditionalWeakTable<TreeNode<GitFileChange>, string> ChangeRowNames = new();
+
+    /// <summary>The word for the change a row's letter stands for (<see cref="StatusLetter"/>).</summary>
+    private static string ChangeWord(FileChangeKind kind) => kind switch
+    {
+        FileChangeKind.Added => "added",
+        FileChangeKind.Modified => "modified",
+        FileChangeKind.Deleted => "deleted",
+        FileChangeKind.Renamed => "renamed",
+        FileChangeKind.Copied => "copied",
+        FileChangeKind.Untracked => "untracked",
+        FileChangeKind.Conflicted => "conflicted",
+        _ => "changed",
+    };
+
     // The templates behind the two row kinds. A file row is checkbox · letter · name ·
     // counts, with the letter on a fixed track so names start on one column. A folder
     // row's icon slots size to their glyphs; its name takes the rest either way.

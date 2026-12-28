@@ -2,6 +2,7 @@ using System.Globalization;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -27,7 +28,7 @@ namespace HultUI.Core.Elements;
 /// <para><b>Today is a property</b>, not a call to the clock, so a test can render a
 /// calendar that will still look the same tomorrow.</para>
 /// </summary>
-public class CalendarElement : Element
+public class CalendarElement : Element, IAccessibleItemSource
 {
     private const int Rows = 6;
     private const int Columns = 7;
@@ -44,21 +45,21 @@ public class CalendarElement : Element
     private bool _focused;
     private bool _prevHot;
     private bool _nextHot;
-    // A finger's press, kept for its tap: the month arrow (-1 or 1) or the day it landed on. A scroll
-    // that takes the finger cancels the press, and the calendar is left as it was (SOFT-KEYBOARD.md §15).
-    private int? _tapStep;
-    private DateOnly? _tapDate;
+    // A press, kept for its click: the month arrow (-1 or 1) or the day it landed on. Letting go
+    // elsewhere takes it back (WCAG 2.5.2), and so does a scroll that takes the finger
+    // (SOFT-KEYBOARD.md §15).
+    private int? _pressedStep;
+    private DateOnly? _pressedDate;
 
     private CalendarTheme _theme = new();
 
     public CalendarElement()
     {
         IsFocusable = true;
-        // No grid role exists in this accessibility model, and inventing one would have to
-        // be carried through both platform bridges to mean anything. A group whose value is
-        // the focused date is what an assistive client can actually use today: the value
-        // changes as the arrows move, which is the information a reader needs.
-        Role = AccessibilityRole.Group;
+        ShowsFocusVisual = false;   // draws its own
+        // A list of the month's days (IAccessibleItemSource, below): this accessibility model has no
+        // grid, and a day's name says its weekday, which its column shows.
+        Role = AccessibilityRole.List;
         Inherited.Cursor = CursorType.Pointer;
 
         _displayMonth = FirstOfMonth(_today);
@@ -66,7 +67,7 @@ public class CalendarElement : Element
         NotifyValueChanged();
 
         OnOwn<PointerDownEvent>(OnPointerDown);
-        OnOwn<ClickEvent>(OnTap);
+        OnOwn<ClickEvent>(OnClick);
         OnOwn<PointerMoveEvent>(OnPointerMove);
         OnOwn<PointerLeaveEvent>(_ =>
         {
@@ -120,6 +121,7 @@ public class CalendarElement : Element
             var first = FirstOfMonth(value);
             if (_displayMonth == first) return;
             _displayMonth = first;
+            NotifyValueChanged();
             MarkPaintDirty();
         }
     }
@@ -131,10 +133,7 @@ public class CalendarElement : Element
         set
         {
             if (_focusDate == value) return;
-            _focusDate = value;
-            _displayMonth = FirstOfMonth(value);
-            NotifyValueChanged();
-            MarkPaintDirty();
+            GoTo(value);
         }
     }
 
@@ -143,7 +142,7 @@ public class CalendarElement : Element
     public DateOnly Today
     {
         get => _today;
-        set { if (_today == value) return; _today = value; MarkPaintDirty(); }
+        set { if (_today == value) return; _today = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
     /// <summary>Earliest selectable day, inclusive. Days before it are drawn dimmed and
@@ -151,23 +150,32 @@ public class CalendarElement : Element
     public DateOnly? MinDate
     {
         get => _min;
-        set { _min = value; MarkPaintDirty(); }
+        set { if (_min == value) return; _min = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
     /// <summary>Latest selectable day, inclusive.</summary>
     public DateOnly? MaxDate
     {
         get => _max;
-        set { _max = value; MarkPaintDirty(); }
+        set { if (_max == value) return; _max = value; NotifyValueChanged(); MarkPaintDirty(); }
     }
 
-    /// <summary>Which day the week starts on. Defaults to the culture's own answer, which
+    /// <summary>Which day the week starts on. Defaults to the answer of <see cref="Culture"/>, which
     /// is the only one that is right in more than one country.</summary>
-    public DayOfWeek FirstDayOfWeek { get; set; } = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+    public DayOfWeek FirstDayOfWeek
+    {
+        get => _firstDay ?? Culture.DateTimeFormat.FirstDayOfWeek;
+        set { if (_firstDay == value) return; _firstDay = value; NotifyValueChanged(); MarkPaintDirty(); }
+    }
+    private DayOfWeek? _firstDay;
 
-    /// <summary>Names the months and the weekdays. Explicit rather than read from the
-    /// ambient culture at draw time, so a caller can pin it.</summary>
-    public CultureInfo Culture { get; set; } = CultureInfo.CurrentCulture;
+    /// <summary>Names the months and the weekdays. The current culture, unless a caller pins one.</summary>
+    public CultureInfo Culture
+    {
+        get => _culture ?? CultureInfo.CurrentCulture;
+        set { if (ReferenceEquals(_culture, value)) return; _culture = value; NotifyValueChanged(); MarkPaintDirty(); }
+    }
+    private CultureInfo? _culture;
 
     /// <summary>Format of the header's month name.</summary>
     public string MonthFormat { get; set; } = "MMMM yyyy";
@@ -203,15 +211,52 @@ public class CalendarElement : Element
 
     /// <summary>What a reader reads as the calendar's name when the app gave none: the chosen date
     /// written out, or that there is none (AccessibilityTreeBuilder.ResolveName).</summary>
-    internal string NameFromValue => _selected is { } s ? s.ToString("D", Culture) : "No date selected";
+    internal override string? DefaultAccessibleName => _selected is { } s ? s.ToString("D", Culture) : HultUIStrings.Current.NoDate;
 
-    // The node is made again: the chosen date is its value, and its name too when the app gave
-    // none. Writing the date into AccessibleName replaced the name an app gave.
+    // The node is made again with its days: the chosen date is its value, and its name too when the app
+    // gave none. Writing the date into AccessibleName replaced the name an app gave.
     private void NotifyValueChanged() => NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
 
-    /// <summary>The value assistive tech reads: where the keyboard is, and what is chosen.</summary>
+    /// <summary>The value assistive tech reads: what is chosen. Where the keyboard is, is its current day.</summary>
     internal string AccessibleValueText =>
         _selected is { } s ? s.ToString("d", Culture) : "";
+
+    // ── The days, to assistive technology ────────────────────────────────
+    // The days of the month shown, in order, and after them the two arrows that turn the month. Nothing
+    // told a reader which day the arrow keys were on, or let a finger find one: the calendar draws its
+    // days itself. The days of the months beside it are left out, so that "23 of" is the 23rd.
+
+    private int DaysShown => DateTime.DaysInMonth(_displayMonth.Year, _displayMonth.Month);
+
+    /// <summary>The day in the month shown, or -1.</summary>
+    private int ItemOf(DateOnly? date) => date is { } d && FirstOfMonth(d) == _displayMonth ? d.Day - 1 : -1;
+
+    /// <summary>The day of an item, or null for an arrow.</summary>
+    private DateOnly? DayOf(int item) => item < DaysShown ? _displayMonth.AddDays(item) : null;
+
+    int IAccessibleItemSource.ItemCount => DaysShown + 2;
+    float IAccessibleItemSource.ItemHeight => _theme.CellHeight;
+    int IAccessibleItemSource.SelectedIndex => ItemOf(_selected);
+    int IAccessibleItemSource.CurrentIndex => ItemOf(_focusDate);
+    bool IAccessibleItemSource.ItemIsEnabled(int index) => DayOf(index) is not { } day || IsSelectable(day);
+
+    Rect? IAccessibleItemSource.ItemRect(int index) =>
+        DayOf(index) is { } day ? CellBox(day)
+        : new Rect(index == DaysShown ? GridLeft() : GridLeft() + (Columns - 1) * CellWidth, _theme.Padding.Top, CellWidth, _theme.HeaderHeight);
+
+    string? IAccessibleItemSource.GetItemLabel(int index)
+    {
+        if (DayOf(index) is not { } day)
+            return index == DaysShown ? HultUIStrings.Current.PreviousMonth : HultUIStrings.Current.NextMonth;
+        string date = day.ToString("D", Culture);
+        return day == _today ? HultUIStrings.Current.CalendarToday(date) : date;
+    }
+
+    void IAccessibleItemSource.ActivateItem(int index)
+    {
+        if (DayOf(index) is { } day) SelectDate(day);
+        else ShiftMonths(index == DaysShown ? -1 : 1);
+    }
 
     // ── Commands ─────────────────────────────────────────────────────────
 
@@ -248,34 +293,22 @@ public class CalendarElement : Element
         if (evt.Button != 0) return;
         FocusOnPress(evt);
         var local = evt.LocalPosition;
-        _tapStep = null;
-        _tapDate = null;
-        bool touch = evt.PointerType == PointerType.Touch;
-
-        if (HeaderHit(local) is { } step)
-        {
-            if (touch) _tapStep = step;
-            else ShiftMonths(step);
-            evt.StopPropagation = true;
-            return;
-        }
-        if (CellHit(local) is { } date)
-        {
-            if (touch) _tapDate = date;
-            else SelectDate(date);
-            evt.StopPropagation = true;
-        }
+        _pressedStep = HeaderHit(local);
+        _pressedDate = _pressedStep is null ? CellHit(local) : null;
+        if (_pressedStep is not null || _pressedDate is not null) evt.StopPropagation = true;
     }
 
-    /// <summary>A finger's tap turns the month or picks the day its press landed on.</summary>
-    private void OnTap(ClickEvent evt)
+    /// <summary>A click turns the month or picks the day its press landed on. A mouse has to let go of
+    /// it there too; a finger's tap, which wavers, is where it landed.</summary>
+    private void OnClick(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch) return;
-        var (step, date) = (_tapStep, _tapDate);
-        _tapStep = null;
-        _tapDate = null;
-        if (step is { } months) ShiftMonths(months);
-        else if (date is { } day) SelectDate(day);
+        var (step, date) = (_pressedStep, _pressedDate);
+        _pressedStep = null;
+        _pressedDate = null;
+        bool touch = evt.PointerType == PointerType.Touch;
+        var local = evt.LocalPosition;
+        if (step is { } months && (touch || HeaderHit(local) == step)) ShiftMonths(months);
+        else if (date is { } day && (touch || CellHit(local) == date)) SelectDate(day);
     }
 
     private void OnPointerMove(PointerMoveEvent evt)
@@ -292,13 +325,45 @@ public class CalendarElement : Element
         MarkPaintDirty();
     }
 
+    /// <summary>The narrowest a day gets in a popup: WCAG's least target (2.5.8).</summary>
+    private const float LeastCellWidth = 24f;
+
+    /// <summary>In a date picker's popup (<see cref="CalendarPopupElement"/>): the popup draws the frame,
+    /// and the days are narrower than the theme's where the window is.</summary>
+    internal bool InPopup;
+
+    /// <summary>Told when the day the keyboard is on changed, or the month under it.</summary>
+    internal Action? FocusedDateMoved;
+
+    /// <summary>How wide a day is: as the theme says, or less in a popup held narrower.</summary>
+    private float CellWidth => InPopup ? CellWidthIn(Layout.AbsoluteContentBox.Width) : _theme.CellWidth;
+
+    private float CellWidthIn(float width) => Math.Min(_theme.CellWidth,
+        Math.Max(LeastCellWidth, (width - _theme.Padding.Horizontal) / Columns));
+
+    /// <summary>Where <paramref name="date"/> is drawn, from the calendar's content corner. A day of
+    /// another month is where it would be: the caller asks for one on the grid.</summary>
+    internal Rect CellBox(DateOnly date)
+    {
+        int cell = date.DayNumber - GridStart().DayNumber;
+        return new Rect(GridLeft() + cell % Columns * CellWidth,
+            _theme.Padding.Top + _theme.HeaderHeight + _theme.WeekdayHeight + cell / Columns * _theme.CellHeight,
+            CellWidth, _theme.CellHeight);
+    }
+
+    internal bool IsInFirstWeek(DateOnly date) => date.DayNumber - GridStart().DayNumber < Columns;
+
+    /// <summary>Whether it is in the last row that has days of the month shown.</summary>
+    internal bool IsInLastWeek(DateOnly date) =>
+        (date.DayNumber - GridStart().DayNumber) / Columns == (_displayMonth.AddMonths(1).DayNumber - 1 - GridStart().DayNumber) / Columns;
+
     /// <summary>Where the grid actually starts inside the content box — the same
     /// centring the renderer applies, so the cells are where they look.</summary>
     private float GridLeft()
     {
         var pad = _theme.Padding;
         float slack = Math.Max(0f,
-            Layout.AbsoluteContentBox.Width - pad.Left - pad.Right - Columns * _theme.CellWidth);
+            Layout.AbsoluteContentBox.Width - pad.Left - pad.Right - Columns * CellWidth);
         return pad.Left + slack / 2f;
     }
 
@@ -308,9 +373,9 @@ public class CalendarElement : Element
         var pad = _theme.Padding;
         if (local.Y < pad.Top || local.Y > pad.Top + _theme.HeaderHeight) return null;
         float left = GridLeft();
-        float right = left + Columns * _theme.CellWidth;
-        if (local.X >= left && local.X < left + _theme.CellWidth) return -1;
-        if (local.X <= right && local.X > right - _theme.CellWidth) return 1;
+        float right = left + Columns * CellWidth;
+        if (local.X >= left && local.X < left + CellWidth) return -1;
+        if (local.X <= right && local.X > right - CellWidth) return 1;
         return null;
     }
 
@@ -322,7 +387,7 @@ public class CalendarElement : Element
         float y = local.Y - gridTop;
         if (x < 0 || y < 0) return null;
 
-        int column = (int)(x / _theme.CellWidth);
+        int column = (int)(x / CellWidth);
         int row = (int)(y / _theme.CellHeight);
         if (column is < 0 or >= Columns || row is < 0 or >= Rows) return null;
         return DateAt(row, column);
@@ -387,9 +452,22 @@ public class CalendarElement : Element
         if (_min is { } lo && date < lo) date = lo;
         if (_max is { } hi && date > hi) date = hi;
         if (date == _focusDate) return;
+        GoTo(date);
+        FocusedDateMoved?.Invoke();
+    }
+
+    /// <summary>Puts the keyboard's cell on <paramref name="date"/>, in its month. Within the month shown a
+    /// reader is told the one move; another month is other days.</summary>
+    private void GoTo(DateOnly date)
+    {
         _focusDate = date;
-        _displayMonth = FirstOfMonth(date);
-        NotifyValueChanged();
+        var month = FirstOfMonth(date);
+        if (_displayMonth == month) NotifyAccessibilityPropertyChanged(AccessibilityProperties.CurrentItem);
+        else
+        {
+            _displayMonth = month;
+            NotifyValueChanged();
+        }
         MarkPaintDirty();
     }
 
@@ -408,11 +486,14 @@ public class CalendarElement : Element
 
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx)
     {
-        var pad = _theme.Padding;
-        return new Size(
-            pad.Left + Columns * _theme.CellWidth + pad.Right,
-            pad.Top + _theme.HeaderHeight + _theme.WeekdayHeight + Rows * _theme.CellHeight + pad.Bottom);
+        var whole = WholeSize;
+        return InPopup ? whole with { Width = _theme.Padding.Horizontal + Columns * CellWidthIn(availableWidth) } : whole;
     }
+
+    /// <summary>Its size with days as wide as the theme says.</summary>
+    internal Size WholeSize => new(
+        _theme.Padding.Horizontal + Columns * _theme.CellWidth,
+        _theme.Padding.Vertical + _theme.HeaderHeight + _theme.WeekdayHeight + Rows * _theme.CellHeight);
 
     /// <summary>Unbounded: laid out smaller than it measures, it draws its grid past the box.</summary>
     public override Rect? PaintBounds(IRenderContext ctx) => null;
@@ -420,12 +501,13 @@ public class CalendarElement : Element
     public override void Render(IRenderContext ctx)
     {
         var box = Layout.AbsoluteBorderBox;
-        ctx.DrawRoundedRect(box, new CornerRadius(_theme.CornerRadius), _theme.Background,
-            _theme.BorderColor, new Thickness(_theme.BorderWidth));
+        if (!InPopup)
+            ctx.DrawRoundedRect(box, new CornerRadius(_theme.CornerRadius), _theme.Background,
+                _theme.BorderColor, new Thickness(_theme.BorderWidth));
 
         var content = Layout.AbsoluteContentBox;
         var pad = _theme.Padding;
-        float gridWidth = Columns * _theme.CellWidth;
+        float gridWidth = Columns * CellWidth;
         // A calendar has one right size, but a flex parent will happily stretch it (a
         // column stretches its children by default). Centring the grid in whatever width
         // it ends up with means a stretched calendar still looks deliberate instead of
@@ -449,17 +531,17 @@ public class CalendarElement : Element
         };
 
         var title = _displayMonth.ToString(MonthFormat, Culture);
-        var titleRect = new Rect(left + _theme.CellWidth, top,
-            Math.Max(0, gridWidth - 2 * _theme.CellWidth), _theme.HeaderHeight);
+        var titleRect = new Rect(left + CellWidth, top,
+            Math.Max(0, gridWidth - 2 * CellWidth), _theme.HeaderHeight);
         ctx.DrawText(title, Centred(ctx, titleRect, style), style with { TextAlign = TextAlign.Center },
             TextOverflow.Ellipsis, 1);
 
         Arrow(PrevGlyph, left, _prevHot);
-        Arrow(NextGlyph, left + gridWidth - _theme.CellWidth, _nextHot);
+        Arrow(NextGlyph, left + gridWidth - CellWidth, _nextHot);
 
         void Arrow(string glyph, float x, bool hot)
         {
-            var rect = new Rect(x, top, _theme.CellWidth, _theme.HeaderHeight);
+            var rect = new Rect(x, top, CellWidth, _theme.HeaderHeight);
             if (hot)
                 ctx.DrawRoundedRect(rect, new CornerRadius(_theme.CellCornerRadius),
                     _theme.HoverBackground, Color.Transparent, default);
@@ -481,7 +563,7 @@ public class CalendarElement : Element
         for (int i = 0; i < Columns; i++)
         {
             int day = ((int)FirstDayOfWeek + i) % 7;
-            var rect = new Rect(left + i * _theme.CellWidth, top, _theme.CellWidth, _theme.WeekdayHeight);
+            var rect = new Rect(left + i * CellWidth, top, CellWidth, _theme.WeekdayHeight);
             ctx.DrawText(names[day], Centred(ctx, rect, style), style, TextOverflow.Clip, 1);
         }
     }
@@ -513,8 +595,8 @@ public class CalendarElement : Element
         for (int col = 0; col < Columns; col++)
         {
             var date = DateAt(row, col);
-            var cell = new Rect(left + col * _theme.CellWidth, top + row * _theme.CellHeight,
-                _theme.CellWidth, _theme.CellHeight);
+            var cell = new Rect(left + col * CellWidth, top + row * _theme.CellHeight,
+                CellWidth, _theme.CellHeight);
             // A pip of margin so adjacent selected days don't merge into a bar.
             var pill = new Rect(cell.X + 1f, cell.Y + 1f, cell.Width - 2f, cell.Height - 2f);
 
@@ -532,8 +614,17 @@ public class CalendarElement : Element
             if (date == _today && !selected)
                 ctx.DrawRoundedRect(pill, radius, Color.Transparent, _theme.TodayColor, new Thickness(1f));
 
+            // On the chosen day the ring is inside the fill and in the colour of its text: the theme's
+            // ring is a blue much like the fill.
             if (_focused && date == _focusDate)
-                ctx.DrawRoundedRect(pill, radius, Color.Transparent, _theme.FocusRingColor, new Thickness(1.5f));
+            {
+                const float inset = 2f;
+                if (selected)
+                    ctx.DrawRoundedRect(new Rect(pill.X + inset, pill.Y + inset, pill.Width - 2 * inset, pill.Height - 2 * inset),
+                        new CornerRadius(Math.Max(0f, _theme.CellCornerRadius - inset)), Color.Transparent, _theme.SelectedTextColor, new Thickness(1.5f));
+                else
+                    ctx.DrawRoundedRect(pill, radius, Color.Transparent, _theme.FocusRingColor, new Thickness(1.5f));
+            }
 
             var color = !enabled ? _theme.DisabledTextColor
                 : selected ? _theme.SelectedTextColor
@@ -548,11 +639,12 @@ public class CalendarElement : Element
     {
         base.PatchFrom(source);
         if (source is not CalendarElement c) return;
+        var was = (_today, _min, _max, _firstDay, _culture, _displayMonth, _focusDate);
         _today = c._today;
         _min = c._min;
         _max = c._max;
-        FirstDayOfWeek = c.FirstDayOfWeek;
-        Culture = c.Culture;
+        _firstDay = c._firstDay;
+        _culture = c._culture;
         MonthFormat = c.MonthFormat;
         OnDateSelected = c.OnDateSelected;
         // Selection last: it moves the displayed month and the focus cell, and the
@@ -560,6 +652,7 @@ public class CalendarElement : Element
         SelectedDate = c._selected;
         _displayMonth = c._displayMonth;
         _focusDate = c._focusDate;
-        NotifyValueChanged();
+        // The setter told a new choice. A rebuild that changed nothing makes no node again.
+        if (was != (_today, _min, _max, _firstDay, _culture, _displayMonth, _focusDate)) NotifyValueChanged();
     }
 }

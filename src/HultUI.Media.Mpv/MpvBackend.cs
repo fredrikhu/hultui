@@ -659,8 +659,7 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
             string? lang = GetString(_mpv, prefix + "lang");
             // Both halves, not whichever exists: a release with an English and a Japanese
             // track both titled "Stereo" is otherwise a menu of two identical entries.
-            string title = MediaTrack.Describe(GetString(_mpv, prefix + "title"), lang, id);
-            (type == "audio" ? audio : subtitles).Add(new MediaTrack(id, title, lang));
+            (type == "audio" ? audio : subtitles).Add(MediaTrack.FromMedia(id, GetString(_mpv, prefix + "title"), lang));
         }
         Raise(new BackendEvent.TracksChanged(audio, subtitles, ReadSelected("aid"), ReadSelected("sid")));
     }
@@ -1107,6 +1106,9 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
 
     // ──── Teardown ────
 
+    /// <summary>The most <see cref="Dispose"/> waits for each of the threads, which it has woken to end.</summary>
+    internal static readonly TimeSpan MostForAThread = TimeSpan.FromSeconds(5);
+
     public void Dispose()
     {
         if (_mpv == 0) return;
@@ -1114,8 +1116,8 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
         _swStopping = true;
         _swWake.Set();
         mpv_wakeup(_mpv);
-        _eventThread.Join(TimeSpan.FromSeconds(5));
-        _swThread?.Join(TimeSpan.FromSeconds(5));
+        _eventThread.Join(MostForAThread);
+        _swThread?.Join(MostForAThread);
 
         // The render context goes before the core — mpv requires the order — and a GL
         // one needs the context current, which is why the sink calls ReleaseGL from the

@@ -3,6 +3,7 @@ using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
+using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -88,7 +89,21 @@ public sealed class MenuBar : Component
     public IReadOnlyList<MenuBarItem> Menus
     {
         get => _menus;
-        set { _menus = value ?? throw new ArgumentNullException(nameof(value)); Close(); MarkDirty(); }
+        set { _menus = value ?? throw new ArgumentNullException(nameof(value)); _accessKeys = null; Close(); MarkDirty(); }
+    }
+
+    /// <summary>Each title's AccessKey ("Alt+f", or "" for none), made once for a set of menus and the
+    /// app's word for Alt: the bar is built on every open and close, and a title's mnemonic is a parse of
+    /// its title.</summary>
+    private string?[]? _accessKeys;
+    private string _alt = "";
+
+    private string? AccessKeyOf(int index)
+    {
+        string alt = HultUIStrings.Current.KeyAlt;
+        if (_accessKeys is null || _accessKeys.Length != _menus.Count || _alt != alt) (_accessKeys, _alt) = (new string?[_menus.Count], alt);
+        var key = _accessKeys[index] ??= _menus[index].Mnemonic is var m and not '\0' ? $"{alt}+{m}" : "";
+        return key.Length > 0 ? key : null;
     }
 
     /// <summary>The index of the menu that is open, or -1.</summary>
@@ -112,7 +127,13 @@ public sealed class MenuBar : Component
             || (e.Key == KeyCode.AltRight && e.ModifierKeys == ModifierKeys.None);   // unknown side
         if (leftAlt && (e.ModifierKeys & ModifierKeys.AltGr) == 0)
         {
-            if (!e.IsRepeat) { _altAlone = true; SetAltHeld(true); }
+            if (!e.IsRepeat)
+            {
+                // Not after Ctrl, Shift or the Windows key: Narrator takes the last key of its own
+                // Ctrl+Shift+Alt+Up, and the app sees its modifiers come and go.
+                _altAlone = (e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Shift | KeyModifiers.Super)) == 0;
+                SetAltHeld(true);
+            }
             return false;
         }
         _altAlone = false;
@@ -291,9 +312,11 @@ public sealed class MenuBar : Component
         bar.Flex.Direction = FlexDirection.Row;
         bar.Flex.AlignItems = AlignItems.Center;
         bar.IsFocusable = true;
+        bar.ShowsFocusVisual = false;   // the ring is on the title
         bar.TabIndex = -1;   // reached with F10 or Alt, not Tab
+        // No name of its own: a name that says the role again was read twice ("Menu bar menu bar"). UI
+        // Automation names it as a Win32 menu bar is named ("Application"); AT-SPI, as GTK's, leaves it none.
         bar.Role = AccessibilityRole.MenuBar;
-        bar.AccessibleName = "Menu bar";
         bar.On<KeyDownEvent>(OnBarKey);
         // The keyboard went elsewhere — a click into the document — so the bar is done with it.
         bar.On<BlurEvent>(_ => { if (_keyboard && _open < 0) { _keyboard = false; _highlight = -1; _restoreFocus = null; MarkDirty(); } });
@@ -310,6 +333,8 @@ public sealed class MenuBar : Component
                 AccessibleName = menu.Label,
                 AccessibleExpanded = i == _open,
                 AutomationId = $"menubar-{i}",
+                // Its mnemonic, as a Win32 menu bar's title gives it: "menu key alt + f".
+                AccessKey = AccessKeyOf(i),
             };
             title.Key = $"menu|{i}|{menu.Title}";
             title.Cursor(CursorType.Default);
@@ -361,6 +386,9 @@ public sealed class MenuBarElement : BoxElement
     /// reader is told has the focus while the bar holds it.</summary>
     internal int CurrentTitle { get; set; } = -1;
 
+    /// <summary>Alt (or F10) goes to the bar, as a Win32 menu bar's AccessKey says.</summary>
+    internal override string? AccessibleAccessKey => HultUIStrings.Current.KeyAlt;
+
     internal override void PatchFrom(Element source)
     {
         base.PatchFrom(source);
@@ -371,6 +399,8 @@ public sealed class MenuBarElement : BoxElement
             NotifyAccessibilityPropertyChanged(Accessibility.AccessibilityProperties.CurrentItem);
         }
     }
+
+    private const float KeyRingWidth = 1.5f;
 
     protected internal override void ApplyTheme(Theme theme)
     {
@@ -399,6 +429,8 @@ public sealed class MenuBarElement : BoxElement
             title.BackgroundColor = title.IsOpen ? t.OpenBackground ?? hover
                 : title.IsHighlighted ? hover
                 : Color.Transparent;
+            // The keyboard's title: its fill alone is hard to tell from the bar.
+            title.Outline = title.IsHighlighted && !title.IsOpen ? new Outline(KeyRingWidth, theme.FocusRing, -KeyRingWidth) : Outline.None;
             title.CornerRadius = new CornerRadius(t.TitleCornerRadius);
             if (title.BoxRead.Padding != t.TitlePadding || title.FlexRead.AlignItems != AlignItems.Center
                 || title.BoxRead.Height != Dimension.Percent(100))
@@ -427,6 +459,11 @@ public sealed class MenuTitleElement : BoxElement
     internal bool IsHighlighted { get; set; }
     internal Color HoverColor { get; set; }
 
+    /// <summary>The key that opens its menu from anywhere ("Alt+f"), or null for a title with no mnemonic.</summary>
+    internal string? AccessKey { get; set; }
+
+    internal override string? AccessibleAccessKey => AccessKey;
+
     public MenuTitleElement()
     {
         Flex.Direction = FlexDirection.Row;
@@ -445,6 +482,8 @@ public sealed class MenuTitleElement : BoxElement
         {
             IsOpen = title.IsOpen;
             IsHighlighted = title.IsHighlighted;
+            // Its key holds its title, mnemonic and all, so a title patched from another has the same.
+            AccessKey = title.AccessKey;
         }
     }
 }

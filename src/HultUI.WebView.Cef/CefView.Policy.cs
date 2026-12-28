@@ -536,11 +536,11 @@ internal sealed unsafe partial class CefView
         {
             var message = status switch
             {
-                cef_termination_status_t.TS_PROCESS_WAS_KILLED => "The page's process was killed.",
-                cef_termination_status_t.TS_PROCESS_CRASHED => "The page's process crashed.",
-                cef_termination_status_t.TS_PROCESS_OOM => "The page's process ran out of memory.",
-                cef_termination_status_t.TS_LAUNCH_FAILED => "The page's process could not be started.",
-                _ => "The page's process exited.",
+                cef_termination_status_t.TS_PROCESS_WAS_KILLED => WebViewStrings.Current.PageKilled,
+                cef_termination_status_t.TS_PROCESS_CRASHED => WebViewStrings.Current.PageCrashed,
+                cef_termination_status_t.TS_PROCESS_OOM => WebViewStrings.Current.PageOutOfMemory,
+                cef_termination_status_t.TS_LAUNCH_FAILED => WebViewStrings.Current.PageNotStarted,
+                _ => WebViewStrings.Current.PageExited,
             };
             Of(s)?.Raise(new WebEngineEvent.ProcessFailed(message, CanReload: true));
         }
