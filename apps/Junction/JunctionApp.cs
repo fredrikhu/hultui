@@ -187,7 +187,7 @@ public partial class JunctionApp : Component, IDisposable
     /// <summary>Bumped by every change to which of the Commit tree's folders are open.</summary>
     private int _commitTreeGen;
     private string? _commitCursorPath;
-    private string? _commitTreeKey;       // the commit (or range) the expansion belongs to
+    private (string? Head, string? Base) _commitTreeOf;   // the commit (or range) the expansion belongs to
 
     // Changes (staging) state. Multi-selection à la Windows lists, the same model as
     // the History list above: the three _changeSel* fields are the FOCUS caret — the
@@ -796,6 +796,11 @@ public partial class JunctionApp : Component, IDisposable
     {
         await Task.Delay(delay);
         if (!_retryPending.Remove(path)) return;   // disposed meanwhile
+        if (!HoldReload(path, HeldReload.Retry)) RetryLoads(path);
+    }
+
+    private void RetryLoads(string path)
+    {
         Invalidate(path);
         // Rerender, not MarkDirty — the same reason as OnExternalChange.
         Rerender();
@@ -887,6 +892,7 @@ public partial class JunctionApp : Component, IDisposable
     /// marshals the callback).</summary>
     private void OnExternalChange(string path)
     {
+        if (HoldReload(path, HeldReload.Refs)) return;   // runs when the reload under way ends
         BumpDataGen(path);
         Reload(path, refs: true);
     }
@@ -899,7 +905,7 @@ public partial class JunctionApp : Component, IDisposable
     /// branches, the tags and the remotes that it cannot have changed.</summary>
     private void OnWorkingTreeChange(string path)
     {
-        if (string.IsNullOrEmpty(path)) return;
+        if (string.IsNullOrEmpty(path) || HoldReload(path, HeldReload.WorkTree)) return;
         _dataGen[path] = _dataGen.GetValueOrDefault(path) + 1;
         ShareStatus(path);
         _loadRetries.Remove(path);
@@ -1563,9 +1569,11 @@ public partial class JunctionApp : Component, IDisposable
         // Everything the watcher heard of this repository so far (the action's own writes, and
         // anyone else's made while it ran) was made before the loads this reload starts read it,
         // so its event 300 ms from now would read it all a second time. What it hears from here
-        // on is told as before. The preload is the one that event's reload asked for.
-        if (HasActiveRepo && _watchers.TryGetValue(_activeRepoPath, out var watcher) && watcher.Forget())
-            RequestPreload(_activeRepoPath, full: false);
+        // on is told as before, and so with a change it told that waits for a reload to end. The
+        // preload is the one that event's reload asked for.
+        bool heard = DropHeldReload(_activeRepoPath);
+        if (HasActiveRepo && _watchers.TryGetValue(_activeRepoPath, out var watcher)) heard |= watcher.Forget();
+        if (heard) RequestPreload(_activeRepoPath, full: false);
     }
 
     private void Persist()
@@ -2027,6 +2035,7 @@ public partial class JunctionApp : Component, IDisposable
         foreach (var w in _watchers.Values) w.Dispose();
         _watchers.Clear();
         _retryPending.Clear();   // a pending retry finds nothing to do
+        foreach (var path in _heldReloads.Keys.ToList()) DropHeldReload(path);
         _highlightNext = null;
         _highlightCancel?.Cancel();
         _collectWhenIdle = false;   // an idle collection on its way finds nothing to do

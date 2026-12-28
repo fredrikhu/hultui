@@ -105,7 +105,7 @@ public partial class JunctionApp
         // cursor fell back to the open file and the folders closed — for a commit whose
         // tree cannot change.
         var browsed = $"{_activeRepoPath}|{reference}";
-        SyncFilesTree(browsed);
+        SyncFilesTree(reference);
 
         var loader = _treeLoaders.For(browsed);
         var repoPath = _activeRepoPath;
@@ -113,6 +113,10 @@ public partial class JunctionApp
             () => LoadOrRetry(repoPath, () => RepoFor(repoPath).GetTreeFiles(reference)),
             onLoaded: PickInitialTreeFile);
         var paths = loader.Value;
+        // What the selection was before it moved here on its own, until this one is read.
+        if (paths.Count == 0 && loader.IsLoading)
+            paths = EarlierSelections(reference).Select(h => _treeLoaders.For($"{repoPath}|{h}").Value)
+                .FirstOrDefault(p => p.Count > 0) ?? paths;
 
         var col = Flex.Column(gap: 0).FlexGrow(1);
         col.AddChild(BuildFilesHeader(paths.Count));
@@ -125,11 +129,14 @@ public partial class JunctionApp
         return col;
     }
 
-    /// <summary>Resets expansion/selection when the browsed commit changes.</summary>
-    private void SyncFilesTree(string key)
+    /// <summary>Resets expansion/selection when the browsed commit changes to another one.</summary>
+    private void SyncFilesTree(string reference)
     {
+        var key = $"{_activeRepoPath}|{reference}";
         if (_filesTreeKey == key) return;
+        bool moved = EarlierSelections(reference).Any(h => _filesTreeKey == $"{_activeRepoPath}|{h}");
         _filesTreeKey = key;
+        if (moved) return;   // the same commit, rewritten: its folders stay as they are
         _filesTree.ClearOverrides();
         // Keep the selected path across commits when it still exists — checked in
         // PickInitialTreeFile once the new tree lands, which also opens the way to it.
@@ -708,6 +715,9 @@ public partial class JunctionApp
         // The colours come with the text, so another scheme loads it again, the old one up till then.
         loader.Load($"{key}|{Nocturne.Theme.Id}", () => LoadFileContent(repoPath, reference, path));
         var content = loader.Value;
+        if (ReferenceEquals(content, FileContent.Empty) && loader.IsLoading)   // as the tree above
+            content = EarlierSelections(reference).Select(h => _fileContentLoaders.For($"{repoPath}|{h}|{path}").Value)
+                .FirstOrDefault(c => !ReferenceEquals(c, FileContent.Empty)) ?? content;
 
         var header = Flex.Row(gap: 10).AlignItems(AlignItems.Center).FlexShrink(0)
             .Padding(new Thickness(8, 12, 8, 12))

@@ -432,6 +432,7 @@ public partial class JunctionApp
         if (data.Commits.Count == 0) { SetCommitSelection(null); return; }
         if (_selectedCommitHash != null && data.Commits.Any(c => c.Hash == _selectedCommitHash)) return;
         if (_selectedCommitHash != null && FollowRewrite(previous, data)) return;
+        if (_selectedCommitHash == null) _selectionWas[data.Commits[0].Hash] = "HEAD";
         SetCommitSelection(data.Commits[0].Hash);
     }
 
@@ -456,11 +457,14 @@ public partial class JunctionApp
         var appeared = data.Commits.Where(c => !before.ContainsKey(c.Hash)).ToList();
         if (appeared.Count == 0) return false;
 
+        if (_selectionWas.Count > 256) _selectionWas.Clear();   // what is on screen is added again below
         string? Follow(string? hash)
         {
             if (hash == null) return null;
             if (present.Contains(hash)) return hash;
-            return before.TryGetValue(hash, out var was) ? RewrittenAs(was, appeared) : null;
+            if (!before.TryGetValue(hash, out var was) || RewrittenAs(was, appeared) is not { } copy) return null;
+            _selectionWas[copy] = hash;
+            return copy;
         }
 
         var lead = Follow(_selectedCommitHash);
@@ -474,6 +478,31 @@ public partial class JunctionApp
         PrefetchCommitDetail(lead);
         return true;
     }
+
+    /// <summary>What was selected before the selection moved on its own to a commit, by that
+    /// commit: the copy an amend or a rebase replaced (<see cref="FollowRewrite"/>), or HEAD, which
+    /// the Files view browses until the log has said what to select.</summary>
+    private readonly Dictionary<string, string> _selectionWas = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What was selected before the selection moved to <paramref name="hash"/> on its own, the last
+    /// first. The Commit and Files views show what they have of it until the commit's own is read:
+    /// the reader has gone nowhere, and the text is mostly the same. An amend or a rebase of the
+    /// commit on screen blanked the pane to "Loading…", dropped its scroll place and its open
+    /// folders, and drew the code plain before its colours came back. A few steps back, for rewrites
+    /// that come faster than they are read; a reset back to an earlier copy makes the walk go round,
+    /// and it ends there too.
+    /// </summary>
+    private IEnumerable<string> EarlierSelections(string hash)
+    {
+        for (int i = 0; i < 8 && _selectionWas.TryGetValue(hash, out var was); i++)
+            yield return hash = was;
+    }
+
+    /// <summary>Whether what is shown for <paramref name="shown"/> stands for <paramref name="hash"/>:
+    /// it is that commit, or an earlier copy of it.</summary>
+    private bool StandsFor(string? shown, string hash) =>
+        shown == hash || (shown is not null && EarlierSelections(hash).Contains(shown));
 
     /// <summary>The commit among <paramref name="appeared"/> that <paramref name="was"/>
     /// became, or null when none — or more than one — can be it.</summary>
