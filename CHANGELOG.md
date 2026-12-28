@@ -29,6 +29,18 @@ C++ grammar is much bigger than C's; about 16 MB of it stays until the theme cha
 **Why.** Oniguruma, which Onigwrap wraps, ended on 2025-04-24 and gets no more security fixes. See `docs/DECISIONS.md`, "The
 highlighter's regex engine is managed".
 
+### Long lines are coloured further
+
+**Changed.** `SyntaxHighlighter` colours a line on its first 20,000 characters, where it stopped at 2,000 (8,000 in JSON and XML). C++,
+CUDA and shell scripts still stop at 2,000, and so does a text that can hold them, such as a Markdown file with a C++ fence.
+
+**Faster.** A line in several colours that runs past the edge of its box draws only the colours inside it.
+
+**What to do.** Nothing. A long line has up to ten times as many `TextSpan`s as before: code that walks them all on every frame may want
+to skip those off screen.
+
+**Why.** See `docs/DECISIONS.md`, "A long line is coloured on its first 20,000 characters".
+
 ## 0.1.0-preview.3 (2026-12-27)
 
 ### HultUI in Godot games
