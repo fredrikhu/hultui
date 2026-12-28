@@ -291,6 +291,12 @@ public sealed partial class ApertureApp
                 ? "The file as it is: the server sends it untouched and spends no CPU."
                 : "A ceiling makes the server re-encode anything bigger — for a link that can't carry the original.")
             .FontSize(11.5f).TextColor(Halide.TextFaint));
+        playback.AddChild(SettingRow("Intros and recaps", SkipChip("Intros and recaps", "settings-skip-intros",
+            () => _settings.Data.SkipIntros, mode => _settings.Data.SkipIntros = mode)));
+        playback.AddChild(SettingRow("Credits and previews", SkipChip("Credits and previews", "settings-skip-credits",
+            () => _settings.Data.SkipCredits, mode => _settings.Data.SkipCredits = mode)));
+        playback.AddChild(Text.New("Where the server has marked them, or the file has chapters named for them.")
+            .FontSize(11.5f).TextColor(Halide.TextFaint));
         page.AddChild(playback);
 
         scroll.AddChild(page);
@@ -338,17 +344,22 @@ public sealed partial class ApertureApp
 
     private Element QualityChip()
     {
-        var current = _settings.Data.MaxStreamingKbps;
+        return ChoiceChip("Quality", QualityLabel(_settings.Data.MaxStreamingKbps), "settings-quality", QualityMenu);
+    }
+
+    /// <summary>A setting's value, which opens a menu of the others.</summary>
+    private Element ChoiceChip(string label, string value, string automationId, Func<IReadOnlyList<ContextMenuItem>> menu)
+    {
         var chip = Box.New()
             .Padding(new Thickness(5, Halide.S3, 5, Halide.S3))
             .CornerRadius(Halide.Radius1)
             .BorderColor(Halide.Border).BorderWidth(1f)
             .Cursor(CursorType.Pointer)
             .AccessibleRole(HultUI.Core.Accessibility.AccessibilityRole.ComboBox)
-            .AccessibleName($"Quality: {QualityLabel(current)}")
-            .AutomationId("settings-quality")
-            .ContextMenu(QualityMenu)
-            .Children(Ui.Line(QualityLabel(current), 11.5f, Halide.TextDim));
+            .AccessibleName($"{label}: {value}")
+            .AutomationId(automationId)
+            .ContextMenu(menu)
+            .Children(Ui.Line(value, 11.5f, Halide.TextDim));
         chip.Pressable(e => _window.OpenContextMenu(e.CurrentTarget, e.Position));
         return chip.HoverBg(Halide.Raised);
     }

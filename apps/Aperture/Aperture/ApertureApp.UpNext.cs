@@ -121,12 +121,24 @@ public sealed partial class ApertureApp
         // Quarter-second ticks: the number on screen only changes once a second, but a
         // tick that lands just after a second boundary would show it a beat late.
         _upNextTimer = new System.Threading.Timer(
-            _ => _app.Post(UpNextTick), null, 250, 250);
+            _ => _app.Post(UpNextTick), null, UpNextTickMs, UpNextTickMs);
     }
+
+    private const int UpNextTickMs = 250;
+    private long? _upNextLeftWhenPaused;
 
     private void UpNextTick()
     {
         if (_upNext is null || _upNextDeadline is null) { StopUpNextTimer(); return; }
+        // Over the credits the film can be paused, and one that is starts no other by itself: what was left
+        // when it was paused is left when it goes on. By the clock, as ticks come late.
+        if (_upNextOver is not null && _player is { State: PlaybackState.Paused })
+        {
+            _upNextLeftWhenPaused ??= _upNextDeadline - Environment.TickCount64;
+            _upNextDeadline = Environment.TickCount64 + _upNextLeftWhenPaused;
+            return;
+        }
+        _upNextLeftWhenPaused = null;
         if (UpNextSecondsLeft <= 0) PlayUpNext();
         else Rerender();
     }
@@ -144,6 +156,7 @@ public sealed partial class ApertureApp
     {
         if (_upNext is not { } next) return;
         _autoPlayedInARow = deliberate ? 0 : _autoPlayedInARow + 1;
+        _watchedToTheEnd = true;
         DismissUpNext();
 
         // Inside a queue, "next" means the next row — advancing keeps the place, where
@@ -156,8 +169,16 @@ public sealed partial class ApertureApp
         Play(next, next.ResumePosition ?? TimeSpan.Zero, countsAsDeliberate: false);
     }
 
+    /// <summary>The next one starts because this one is over, though its credits may be running
+    /// (ApertureApp.Skip.cs): <see cref="StopPlayback"/> tells the server it stopped at its end.</summary>
+    private bool _watchedToTheEnd;
+
     /// <summary>A new file is opening, so the last one's ending is history.</summary>
-    private void ForgetPlaybackEnding() => _endHandledFor = null;
+    private void ForgetPlaybackEnding()
+    {
+        _endHandledFor = null;
+        _watchedToTheEnd = false;
+    }
 
     /// <summary>Takes the prompt down without playing anything. The picture stays where it
     /// ended; Escape still stops.</summary>
@@ -165,6 +186,8 @@ public sealed partial class ApertureApp
     {
         _upNext = null;
         _upNextDeadline = null;
+        _upNextOver = null;
+        _upNextLeftWhenPaused = null;
         StopUpNextTimer();
         Rerender();
     }

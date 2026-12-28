@@ -203,6 +203,21 @@ for Back, and up to two more while all of them fit 12 MB of pixels: the cache bo
 count, and a hero is held twice, its pixels and its texture on the GPU. A hero let go is dropped at
 once (`PosterCache.Drop`), and fetched again if its page comes back.
 
+**Skip intro.** As an intro, a recap, an advert, the credits or a preview starts, a button to skip it stands
+over the picture for eight seconds, and after that for as long as it lasts whenever the bar is up. S does the
+same. On a TV the button takes the focus as it comes, so OK skips. Credits that run to the end of the file have
+nothing after them but the next episode, so there the button is **Next episode**, and the one it leaves counts
+as watched.
+
+Where they are is the server's to say, once it has a plugin that marks them (Jellyfin calls them *media
+segments*; Intro Skipper is one that finds them). Without one, a file with chapters named for them ("Opening",
+"ED", "End Credits", "Preview") is read by those names. A name can be wrong, so each kind has a length it does
+not pass, and a film's "Ending" is left alone: that is as often its last act. A download keeps both.
+
+In Settings, *Intros and recaps* and *Credits and previews* each show a button (the default), skip
+automatically, or do neither. An automatic skip says what it skipped, with **Go back**, and is done once: going
+back to an intro plays it. Credits at the end bring the card that counts down to the next episode instead.
+
 **The scrubber is cut into chapters** when the file has marks, and fills to the pointer as
 it crosses, so where you would land reads differently from where you are.
 

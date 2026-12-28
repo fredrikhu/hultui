@@ -387,13 +387,13 @@ public partial class ApertureAppHostTests
     private static Element? TitleStrip(HeadlessSession session) => session.Window.FindByAutomationId("player-back")?.Element.Parent;
 
     /// <summary>What lies over the film and on something else there: the title strip, the player's timing
-    /// strip, the card for what is up next, and the bar.</summary>
+    /// strip, the card for what is up next, the skip button, and the bar.</summary>
     private static IEnumerable<string> OverlapsOverTheFilm(HeadlessSession session)
     {
         var over = new List<(string What, Rect Box)>();
         var sheet = session.Window.FindByAutomationId("video-player")!.Element.WindowBorderBox;
         if (TitleStrip(session) is { } title) over.Add(("the title strip", title.WindowBorderBox));
-        foreach (var id in new[] { "video-timing-strip", "up-next", "video-controls" })
+        foreach (var id in new[] { "video-timing-strip", "up-next", "player-skip", "video-controls" })
             if (session.Window.FindByAutomationId(id) is { } found) over.Add((id, found.Element.WindowBorderBox));
         foreach (var (what, box) in over)
         {
@@ -498,6 +498,16 @@ public partial class ApertureAppHostTests
         }),
         ("The chapters", (session, app, _) => { session.Window.PressKey(KeyCode.Escape); app.ToggleChapters(); }),
         ("A report from the player", (_, app, _) => { app.CloseChapters(); app.ToggleReport(); }),
+        ("An intro to skip", (session, app, _) =>
+        {
+            app.ToggleReport();
+            app.StopPlayback(report: false);
+            var library = (FakeMediaLibrary)app.Library!;
+            library.Segments["m3"] = [new MediaSegment(SegmentKind.Intro, TimeSpan.Zero, TimeSpan.FromMinutes(1))];
+            app.Play(library.Item("m3")!, TimeSpan.Zero);
+            PumpAWhile(session);
+            Assert.NotNull(session.Window.FindByAutomationId("player-skip"));
+        }),
         ("The queue", (session, app, _) =>
         {
             app.StopPlayback(report: false);

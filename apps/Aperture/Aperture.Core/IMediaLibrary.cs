@@ -237,4 +237,9 @@ public interface IMediaLibrary : IDisposable
     Task<ApertureResult<bool>> WriteUserDataAsync(string itemId, TimeSpan position, bool played,
         DateTimeOffset lastPlayed, CancellationToken ct = default) =>
         Task.FromResult(ApertureResult<bool>.Fail(ApertureFailureKind.Forbidden, "This library keeps no watch state"));
+
+    /// <summary>The stretches of an item its server has marked: intro, recap, credits and so on. None from a
+    /// server without a plugin that marks them, which is most (<see cref="MediaSegments"/>).</summary>
+    Task<ApertureResult<IReadOnlyList<MediaSegment>>> GetSegmentsAsync(string itemId, CancellationToken ct = default) =>
+        Task.FromResult(ApertureResult<IReadOnlyList<MediaSegment>>.Success([]));
 }

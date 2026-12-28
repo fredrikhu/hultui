@@ -526,6 +526,9 @@ public sealed partial class DownloadQueue : IDisposable
         var full = await source.GetItemAsync(record.ItemId, ct).ConfigureAwait(false);
         if (!full.Ok) return;
         var item = DownloadedItem.From(full.Value);
+        var segments = await source.GetSegmentsAsync(record.ItemId, ct).ConfigureAwait(false);
+        if (segments.Ok)
+            item.Segments = [.. segments.Value.Select(s => new DownloadedSegment { Kind = s.Kind, StartTicks = s.Start.Ticks, EndTicks = s.End.Ticks })];
         Catalog.Update(record.ItemId, r => { r.Item = item; r.Detailed = true; }, save: false);
     }
 

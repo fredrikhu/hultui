@@ -124,6 +124,20 @@ public class LiveServerTests
         Assert.Equal(stamp.Value, (await library.GetMetadataStampAsync(item.Id, Ct)).Value);
     }
 
+    /// <summary>What there is to skip in the item: the server's marks, or none and no failure from one with
+    /// nothing that marks them. Only read.</summary>
+    [LiveServerFact]
+    public async Task TheSegments_AreAnswered_WhetherOrNotThereAreAny()
+    {
+        using var library = await LiveServer.ConnectAsync(Ct);
+        var item = await FirstPlayableAsync(library);
+        if (Absent(item is null, "The server has nothing playable.")) return;
+
+        var segments = await library.GetSegmentsAsync(item!.Id, Ct);
+        Assert.True(segments.Ok, segments.Failure?.Message);
+        Assert.All(segments.Value, s => Assert.True(s.End > s.Start));
+    }
+
     [LiveServerFact]
     public async Task PlaybackYieldsAStreamTheServerWillActuallySend()
     {
