@@ -334,6 +334,7 @@ still cover every character.
 | IRenderContext abstraction | Backend-swappable. Core doesn't depend on SkiaSharp |
 | SKPaint pooling | Avoid per-draw-call allocation. Reuse paint objects |
 | **No damage rects** (2026-08-16) | Measured, not assumed — see below |
+| **An animating page or video redraws the window; it gets no surface of its own** (2026-12-28) | Measured and declined — see "Animating pages and video" below |
 | **A frame keeps its extra GPU submits** (2026-10-10) | Measured and declined — see "One submit per frame" below |
 | **Text blobs are native handles: the renderer calls SkiaSharp's C API directly** (2026-10-11) | A run's text blob was an `SKTextBlob`, a managed wrapper SkiaSharp also registers in its handle table: 80 B per new blob, all a new blob still cost, and a scrolled list makes one for each row it shows for the first time. `NativeTextBlob` calls the four functions of libSkiaSharp's C API the wrapper calls — `sk_textblob_builder_make` (Build), `sk_canvas_draw_text_blob` (DrawText), `sk_textblob_get_bounds` (Bounds), `sk_textblob_unref` (Dispose) — and the render context keeps the handles. The same native calls, so the same pixels (headless frames, the goldens, and GL and Vulkan readbacks in a real window, byte for byte) and the same lifetimes: a blob is made with one reference, the context's, released once, when its map lets it go (since 2026-10-26 a full map keeps what the last two frames drew; see below), when the context is disposed, or by the context's finalizer if nobody disposed it (as the wrappers' finalizers did); a draw takes what it needs before the context lets go (a raster canvas draws before it returns, a recording canvas refs the blob, Skia's GPU text keeps glyphs of its own and is told when the blob dies). This ties HultUI.Rendering.Skia to SkiaSharp's C API at the pinned 3.119.2 (3.119.4 since 2026-11-16: its `SkiaApi.generated.cs`, the bindings the four signatures come from, is byte-identical to 3.119.2's; 4.156.1 since 2026-11-17, whose bindings declare the four with the same signatures; 4.158.1 since 2026-12-12, the same signatures, but its bindings now name the convention, cdecl, with `[UnmanagedCallConv]`, so the function pointers are `delegate* unmanaged[Cdecl]` too: the only convention on x64 and arm64, so the same code there), as SkiaSharp's own bindings are; the user approved it on 2026-10-11 on condition that headless still works (it does: Headless, Rendering.Skia and the goldens on Windows, the Linux suite in WSL Fedora). The exports are looked up in the library SkiaSharp itself loaded when the first render context is made, which fails there naming any that is missing; `NativeTextBlobTests` fails if an export goes, if SkiaSharp's own binding of one changes signature, if its convention stops being cdecl, or on any SkiaSharp but the pinned one — check the four against the new headers before moving the pin. `scroll/jump 5,000-row list` 6.3 → 2.4 KB a step (−62 %, JIT and NativeAOT), the other scroll rows −33…−45 %, the selectable viewer wheel −33 %, the rich text wheel −67 %; time unchanged |
 | **Pooled paths are drawn through SkiaSharp's C API too** (2026-11-17) | SkiaSharp 4 builds paths with `SKPathBuilder`: `SKPath` sits on an immutable native path, and its `MoveTo`/`LineTo`/`Rewind` are obsolete shims that make a new `SKPathBuilder` (80 B, with a finalizer) whenever a path that was drawn is changed again, and `SKPathBuilder.Detach` makes a new `SKPath` wrapper instead. The render context's pooled path, redrawn every frame for polygons, polylines, Bezier connectors and a rounded per-side border's corner clips, cost 80 B a shape (20 shapes 1,600 B a frame; ticked tasks 1,440 B). It is now one `SKPathBuilder`, and `NativePath` draws or clips its path through four functions of libSkiaSharp's C API, the ones the wrappers call: `sk_pathbuilder_detach_path` (Detach, which also empties the builder), `sk_canvas_draw_path`, `sk_canvas_clip_path_with_operation` and `sk_path_delete`. The same calls, so the same pixels (`NativePathTests` compares a fill, a stroke and a clip with SkiaSharp's own); 0 B a frame again (`PolygonTests`, `TextDrawAllocationTests`, `FrameAllocationTests`). Pinned with the text blobs, under the same condition: the exports are looked up in the library SkiaSharp loaded, the render context fails at once, by name, when one is missing, and a SkiaSharp other than the pinned one is checked again |
@@ -393,6 +394,62 @@ Three reasons partial repaints don't pay here:
 
 Revisit only if a workload appears where frames are frequent, small-change, and
 expensive — the probe stays in the tree to make that check cheap.
+
+### Animating pages and video: a surface of their own, measured and declined
+
+A web page that animates, or a playing video, brings a frame up to 60 times a second, and each
+one redraws the whole window. The alternative is to hand the page or the video to the
+compositor as a surface of its own (a DirectComposition visual on Windows, a `wl_subsurface` on
+Wayland), so that HultUI draws nothing while only the page changes.
+
+**What one frame repaints** (`DamageProbe`, real CEF pages at 60 frames a second, and the fake
+media backend; real windows on OpenGL):
+
+| Window | Damage union, every steady frame | Drawing everything but the page or picture |
+|---|---:|---:|
+| WebView sample, 1100×760 (19 elements) | 89% | 0.10–0.12 ms |
+| Meridian, an HTML response in the web preview, 1440×900 (471 elements) | 33% | 0.74–0.84 ms |
+| `VideoPlayer` filling 1280×720, its bar up or gone | 100% | 0.11 ms with the bar up |
+
+The last column is the UI thread's time in the render pass outside the page's element, from a
+trace (median a frame, Release JIT, a 4-core cloud container). It is work a GPU does not take
+over, so it holds as a size, not to the digit, on other machines. The container has no GPU: its
+flush and present times were a software driver's and are not recorded here. The split of those
+two on a real GPU, and the GPU's own time and power, are **not measured**.
+
+**What there is to win**, from the real-GPU figures already recorded:
+
+- An animating 1650×1072 page costs this process 62–106 ms of CPU a second on GL and 19–94 on
+  Vulkan on Windows, and the same page in a child window of the browser's own about 5
+  (design/WEBVIEW.md). So the most a surface of its own could save there is about a tenth of one
+  core, and only while a page animates. Linux with zero-copy is much the same, 95–119.
+- A 4K HDR film costs 43–51 ms a second in all (design/HDR.md).
+- Drawing the rest of the window, before the flush, comes to 6–7 ms a second in the sample and
+  44–50 in Meridian, at 60 frames a second.
+
+Declined, for four reasons:
+
+1. **No app here has the workload.** Meridian's preview runs no scripts, so only a response with
+   a CSS animation or an animated `data:` image moves. Aperture's and Reel's video fills the
+   window, where there is next to nothing else to draw.
+2. **The fix is a second way to present a window, not a flag on an element.** Menus, tooltips and
+   dialogs are drawn in the window's surface and must stay over the page, so that surface would
+   have to be see-through where the page is and lie above it, on GL and on Vulkan. X11 would keep
+   today's path, so both would have to be kept. HDR video turned DirectComposition down for the
+   same kind of reason (design/HDR.md).
+3. **It gives back what "composited" was chosen for** (design/WEBVIEW.md): a page that clips,
+   scrolls and fades like any element, and is in `Window.SaveFrame`.
+4. **Damage rects do not help instead.** The union is the page's whole element even when the page
+   changes less: for a 24 px spinner on a still page CEF reported 0.1–0.2% of the page as changed
+   and the probe still read 89%. The engines' own dirty rects would have to be carried through to
+   use that.
+
+Revisit when an app keeps a page or a video moving beside a dense window for minutes at a time,
+and a trace on a real GPU shows more than 1 ms a frame outside the page. Try the smaller step
+first: keep the rest of the window from the last frame when only the page is dirty and nothing
+lies over it, which needs no second surface. The sample measures a machine without any code:
+set `HULTUI_FRAME_TIMES` and `HULTUI_TRACE` to file paths and run it with `--bench`; the trace
+has each frame's damage and each element's time, the CSV the flush and the present.
 
 ### One submit per frame: measured and declined
 
