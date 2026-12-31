@@ -27,13 +27,14 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
   document costs a screenful. Opening 5,000 blocks takes 15.5 ms, about one frame.
 - **A page that follows the caret of a `TextArea` that grows** — `GrowsWithContent` leaves the page where it is as
   the text grows out of sight. The rich text editor's way fits it: `ICaretFollower`, docs/FOCUS.md, "Scrolled into view".
-- **Right-to-left layout** — a mirrored window for apps in Hebrew or Arabic. Designed and tried. To be built
-  when an app needs it, not before (decided 2026-12-31): docs/design/RIGHT-TO-LEFT.md.
-- **Spell-check in text fields** — designed and tried, not built: docs/design/SPELL-CHECK.md.
+- **Spell-check in text fields** — being built, in the stages of docs/design/SPELL-CHECK.md, §6. The checkers are there; no field uses
+  them yet.
 - **AT-SPI `EditableText`** — an assistive tool cannot set a field's text on Linux, as it can on Windows
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for
   SCREEN as for WINDOW. Wayland tells a client no more than that; on X11 the window's place could be added.
+- **Right-to-left layout** — a mirrored window for apps in Hebrew or Arabic. Designed and tried. To be built
+  when an app needs it, not before (decided 2026-12-31): docs/design/RIGHT-TO-LEFT.md.
 - **Graphite**, Skia's newer GPU backend — measured and declined on SkiaSharp 4.156 (2026-11-18,
   docs/design/GRAPHITE-SPIKE.md). Look again when SkiaSharp binds what the report lists as missing.
 - **Checks that wait for a machine** — KDE on Wayland with HDR since SDL 3.5 (plan 18), and Orca by ear on a real

@@ -10,6 +10,7 @@ using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Reactivity;
 using HultUI.Core.Rendering;
+using HultUI.Core.Spelling;
 using HultUI.Core.Styling;
 using HultUI.Core.Threading;
 using HultUI.DevTools;
@@ -268,6 +269,43 @@ public sealed class Application : IDisposable
     /// (<see cref="FollowsDesktopTextScale"/>).
     /// </summary>
     public float DesktopTextScale => (_platform as IDesktopSettingsSource)?.TextScale ?? 1f;
+
+    private SpellingService? _spelling;
+    private bool _choseSpellChecker;
+
+    /// <summary>
+    /// Who says whether a word is spelled right, in the fields that ask for it. The system's own unless set:
+    /// Windows' spell-checker, Enchant on Linux where it is installed. Null marks nothing, which is
+    /// also what a system without a spell-checker does, and one without a dictionary for the language. A headless
+    /// session starts with null, so no test depends on the machine's dictionaries; give it a <see cref="WordListSpellChecker"/>.
+    /// </summary>
+    public ISpellChecker? SpellChecker
+    {
+        get => Spelling.Checker;
+        set
+        {
+            UIThread.VerifyAccess("Application.SpellChecker");
+            _choseSpellChecker = true;
+            Spelling.Checker = value;
+        }
+    }
+
+    /// <summary>What is known of the words in this application's fields. Made when the first one asks.</summary>
+    internal SpellingService Spelling
+    {
+        get
+        {
+            if (_spelling is not null) return _spelling;
+            // A headless session runs background work at a fixed place in its frame, and a test may wait for
+            // the suggestions for as long as a busy machine takes.
+            _spelling = new SpellingService(
+                work => { if (AsyncScheduler is { } scheduler) scheduler(() => { work(); return null; }); else _ = Task.Run(work); },
+                Post,
+                AsyncScheduler is null ? TimeSpan.FromMilliseconds(150) : Timeout.InfiniteTimeSpan);
+            if (!_choseSpellChecker && _platform is not ISideBySidePlatform) _spelling.Checker = new SystemSpellChecker();
+            return _spelling;
+        }
+    }
 
     private bool _followsDesktopTextScale = true;
 
