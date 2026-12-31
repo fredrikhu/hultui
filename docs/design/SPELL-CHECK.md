@@ -200,7 +200,7 @@ Windows' checker was tried by itself, in a small program on a Windows 11 PC.
 
 | Question | Answer |
 |---|---|
-| Do marks, menu and correcting work? | Yes, in all three elements, by eye. The correction undoes in one step. In Junction the menu opens with the Menu key as well |
+| Do marks, menu and correcting work? | Yes, in all three elements, by eye. In Junction also that a correction undoes in one step, and that the Menu key opens the menu |
 | Can Windows' checker be used without WPF or WinUI? | Yes, from an ordinary background thread, with the COM code the compiler generates, as our notifications have it |
 | What does Windows' checker cost? | About 11 ms to start with one language, then 0.02 to 0.05 ms a word |
 | What does Enchant cost? | Loading: 3 ms for English, 29 ms for German, 61 ms for Swedish. Then 0.02 ms a word at most. So it belongs on a worker |
@@ -235,4 +235,4 @@ Nothing gets harder by waiting. It is an addition to three elements, and no API 
 - **Keep the design.** Right if other work matters more now. The document stays, and nothing is lost by waiting.
 - **Drop it.** Right if marks in commit messages would annoy you more than they help. `docs/DECISIONS.md` then says declined.
 
-The two choices in §3 worth a second look before stage 1 are the system's checker rather than our own (§3.1), and off by default (§4).
+The two choices worth a second look before stage 1 are the system's checker rather than our own (§3.1), and off by default (§4).
