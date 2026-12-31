@@ -147,6 +147,7 @@ public class CreateMergeRequestTests
             session.PumpFrames(2);   // found in the tree is a frame short of laid out
 
             var editor = (RichTextEditorElement)ById(session, "create-mr-description")!;
+            Assert.True(editor.SpellCheck);
             session.Window.Click(editor);
             session.Window.PressKey(KeyCode.A, KeyModifiers.Ctrl);
             session.Window.PressKey(KeyCode.Delete);

@@ -5,8 +5,8 @@ using Junction.Git;
 namespace Junction;
 
 /// <summary>
-/// Spell-checking in what is written here for other people to read: commit messages and a merge request's
-/// title. A repository has a language of its own, which no dictionary knows, and its file names hold much of
+/// Spell-checking in what is written here for other people to read: commit messages, merge requests, and
+/// review comments. A repository has a language of its own, which no dictionary knows, and its file names hold much of
 /// it: with their words taken as right, 81 % of this repository's own commit messages are without a mark, and
 /// 65 % without them (docs/design/SPELL-CHECK.md §3.3).
 /// </summary>

@@ -5,6 +5,7 @@ using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.RichText;
+using HultUI.Core.Spelling;
 using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
@@ -54,6 +55,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         OnOwn<BlurEvent>(_ =>
         {
             _focused = false;
+            _spelling?.DoneTyping();
             CancelComposition();
             MarkPaintDirty();
         });
@@ -141,6 +143,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
     protected override void OnUnmounted()
     {
         base.OnUnmounted();
+        _spelling?.Leave();
         CallOffImages();
     }
 
@@ -153,6 +156,30 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     // As a TextArea's: the caret shows the focus, and a viewer has none.
     private protected override bool NeedsFocusVisual => ReadOnly;
+
+    /// <summary>
+    /// Misspelled words get a wavy line, and the menu on one offers what it may have been meant to be,
+    /// "Add to dictionary" and "Ignore"; as <see cref="TextAreaElement.SpellCheck"/>. Never in the viewer, in a
+    /// code block or in inline code. The builder is <c>.SpellCheck()</c>.
+    /// </summary>
+    public bool SpellCheck
+    {
+        get => _spelling is not null;
+        set => FieldSpelling.Turn(ref _spelling, this, value);
+    }
+
+    /// <summary>Words that are right here whatever a dictionary says; as
+    /// <see cref="TextAreaElement.SpellCheckWords"/>. Setting them turns <see cref="SpellCheck"/> on.</summary>
+    public IReadOnlySet<string>? SpellCheckWords
+    {
+        get => _spelling?.Right;
+        set
+        {
+            if (value is not null) SpellCheck = true;
+            if (_spelling is { } spelling) spelling.Right = value;
+        }
+    }
+    private FieldSpelling? _spelling;
 
     /// <summary>The text shown in the empty field. When the app gives the field no other name, it is
     /// the field's accessible name too, and a change of it is told as one.</summary>
@@ -250,6 +277,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         PlaceholderColor = s?.Placeholder ?? ti.PlaceholderColor ?? theme.Secondary;
         SelectionColor = s?.Selection ?? ti.SelectionColor ?? theme.Selection;
         CursorColor = s?.Cursor ?? ti.CursorColor ?? theme.TextColor;
+        if (_spelling is { } spelling) spelling.Color = theme.ErrorColor;
         ApplyRichTheme(theme);
     }
 
@@ -261,6 +289,8 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         _preferredX = -1;
         _upstream = false;
         _pressedLink = -1;
+        // What types tells it so afterwards (Typed).
+        _spelling?.Edited(TextUndoHistory.EditKind.Other, 0);
         MoveImagesToCome();
         if (_links is { Current: >= 0 }) FindLinks(_state.Document);   // the keyboard stays on its link
         if (_autoHeight is not null) MarkLayoutDirty();
@@ -304,6 +334,8 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         Placeholder = e.Placeholder;
         Style = e.Style;
         Features = e.Features;
+        SpellCheck = e.SpellCheck;
+        SpellCheckWords = e.SpellCheckWords;
         AutoHeight = e.AutoHeight;
         DocumentChanged = e.DocumentChanged;
         SelectionChanged = e.SelectionChanged;

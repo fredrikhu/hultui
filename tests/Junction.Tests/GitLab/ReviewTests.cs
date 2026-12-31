@@ -358,6 +358,7 @@ public class ReviewTests
             session.PumpUntil(() => Focused(session) is RichTextEditorElement { AutomationId: "review-composer-text" }, TimeSpan.FromSeconds(10));
             Assert.True(TreeHas(session, "New comment on lines 19–21 (new)"));
             var editor = (RichTextEditorElement)Focused(session)!;
+            Assert.True(editor.SpellCheck);
             AssertCardFitsItsRow(editor);
 
             // Written as rich text: Markdown's own shortcut makes the word bold.
@@ -607,6 +608,7 @@ public class ReviewTests
             session.PumpUntil(() => Focused(session) is RichTextEditorElement { AutomationId: "review-reply-text" }, TimeSpan.FromSeconds(10));
             session.PumpFrames(2);
             var editor = (RichTextEditorElement)Focused(session)!;
+            Assert.True(editor.SpellCheck);
 
             PastePicture(session);
             Assert.True(TreeHas(session, "Uploading picture…"));

@@ -92,6 +92,7 @@ public partial class RichTextEditorElement
 
         var selection = _state.Selection;
         TableLayout? drawnTable = null;
+        bool spelling = ShowsSpelling && _spelling!.Begin();
         for (int i = first; i < _blocks.Count; i++)
         {
             var bl = _blocks[i];
@@ -106,6 +107,7 @@ public partial class RichTextEditorElement
             if (!selection.IsCollapsed) DrawSelection(ctx, i, bl, selection, originX, originY, content.Width);
             if (bl.Paragraph is { } para)
                 ctx.DrawParagraph(para, new Point(originX + bl.TextX, originY + bl.Top + bl.TextY));
+            if (spelling) DrawSpellingMarks(ctx, i, bl, originX, originY);
         }
 
         DrawImagesToCome(ctx, originX, originY, content.Width, top, bottom);
@@ -123,6 +125,26 @@ public partial class RichTextEditorElement
 
         ctx.Pop();
         _bar.Paint(ctx, content, _documentHeight, _scrollY, vertical: true);
+    }
+
+    private bool ShowsSpelling => _spelling is not null && TakesEdits && !_composition.IsActive;
+
+    /// <summary>Whether the block's text is the writer's own words: no code, and no picture.</summary>
+    private static bool IsProse(RichBlock block) => !block.IsPreformatted && !block.IsVoid;
+
+    // A block is checked whole, though only some of its lines may show.
+    private void DrawSpellingMarks(IRenderContext ctx, int index, BlockLayout bl, float ox, float oy)
+    {
+        if (bl.Paragraph is not { } para || bl.Block.Text.Length == 0 || !IsProse(bl.Block)) return;
+        var focus = _state.Selection.Focus;
+        foreach (var (start, length) in _spelling!.MarksOf(bl.Block, index, _focused && focus.Block == index ? focus.Offset : -1))
+        {
+            _boxes.Clear();
+            para.SelectionBoxes(start, start + length, _boxes);
+            float x = ox + bl.TextX, y = oy + bl.Top + bl.TextY;
+            foreach (var r in _boxes)
+                _spelling.Draw(ctx, x + r.X, x + r.Right, y + para.Baseline(para.LineAt(r.Y + r.Height / 2)), bl.Style.FontSize);
+        }
     }
 
     /// <summary>One empty paragraph: nothing typed yet.</summary>

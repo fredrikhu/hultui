@@ -824,7 +824,7 @@ show the limit beside the field. `TextArea` has it too, where a line break is on
 
 **`SpellCheck`** puts a wavy line, in the theme's `ErrorColor`, under misspelled words, and starts the menu on one with up to five
 suggestions, "Add to dictionary" and "Ignore". It is for text the user writes in their own words, so turn it on there: a
-message, a title, a description. `TextArea` has it too.
+message, a title, a description. `TextArea` and `RichTextEditor` have it too.
 
 ```csharp
 TextInput.New(summary).SpellCheck()
@@ -836,9 +836,10 @@ TextArea.New(answer).SpellCheck().Language("fr")    // held to French, not to th
   the language, nothing is marked. `Application.SpellChecker` holds it: set your own `ISpellChecker`, or null for none.
 - **The languages are the user's own,** as they told the system. A word is right when one of them has it.
 - **Left alone:** the word being typed until the caret leaves it, names and code (`HultUI`, `Foo.Bar`, `--flag`, a path, anything between
-  backticks), and a line that is mostly wrong, which is in another language.
+  backticks), and a line that is mostly wrong, which is in another language. In a rich text also code blocks and inline code.
 - **`words`** is your set, and may grow while the field shows. Its comparer says whether letter case counts. Hand the same set on each build.
 - **"Add to dictionary"** adds to the user's words in the system, so other apps know the word too. "Ignore" lasts until the app closes.
+- **A correction** is one undo step, and in a rich text it keeps the word's format.
 - A masked, read-only or disabled field is never checked, nor one of another `InputKind` than text, nor one that shows `AtomicRuns`.
 - A headless session starts without a checker, so a test does not depend on the machine: give it a `WordListSpellChecker`.
 

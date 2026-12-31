@@ -299,6 +299,18 @@ public sealed partial class RichEditState
         return (sb.ToString(), RichSpans.Normalize(spans, sb.Length));
     }
 
+    /// <summary>Puts <paramref name="word"/> in the place of the <paramref name="length"/> characters at
+    /// <paramref name="at"/>, in the marks of the first of them, wherever the selection is: a correction, and a
+    /// step of its own. The caret goes after it.</summary>
+    internal void ReplaceWord(RichPosition at, int length, string word)
+    {
+        var block = Document[at.Block];
+        var marks = block.MarksAt(at.Offset);
+        var edited = InsertInline(Remove(block, at.Offset, at.Offset + length), at.Offset, word,
+            marks.IsNone ? [] : [new RichSpan(0, word.Length, marks)]);
+        Commit(at.Block, 1, [edited], RichSelection.Caret(at.Block, at.Offset + word.Length), EditKind.Other);
+    }
+
     // ── Deleting ──
 
     public bool DeleteSelection()

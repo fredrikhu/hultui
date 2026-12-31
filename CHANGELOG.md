@@ -7,7 +7,7 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ### Text fields can check spelling
 
-**New.** `.SpellCheck()` on a `TextInput` or a `TextArea` underlines misspelled words and offers corrections in the field's menu. The
+**New.** `.SpellCheck()` on a `TextInput`, a `TextArea` or a `RichTextEditor` underlines misspelled words and offers corrections in the field's menu. The
 system's own spell-checker is asked, in the user's languages: Windows', or Enchant on Linux where it is installed.
 `.SpellCheck(words)` takes words that are right in that field. `Application.SpellChecker` holds the checker. Set an `ISpellChecker` of your
 own, or null for none. `WordListSpellChecker` is one for tests.

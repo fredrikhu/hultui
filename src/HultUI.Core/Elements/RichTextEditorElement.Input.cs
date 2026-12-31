@@ -56,7 +56,17 @@ public partial class RichTextEditorElement
     {
         if (!_focused || ReadOnly) return;
         _composition.Clear();
+        var before = _state.Document;
         _state.InsertText(evt.Text);
+        Typed(TextUndoHistory.EditKind.Typing, before);
+    }
+
+    // The document was edited at the caret by hand: the word there is not marked until the caret leaves it.
+    private void Typed(TextUndoHistory.EditKind kind, RichDocument before)
+    {
+        if (_spelling is null || ReferenceEquals(before, _state.Document)) return;
+        var caret = _state.Selection.Focus;
+        _spelling.Edited(kind, caret.Offset, caret.Block);
     }
 
     private void OnTextEditing(TextEditingEvent evt)
@@ -132,11 +142,11 @@ public partial class RichTextEditorElement
                 break;
             case KeyCode.Backspace:
                 if (ReadOnly) return;
-                _state.DeleteBackward(word: ctrl);
+                Delete(TextUndoHistory.EditKind.DeleteBackward, word: ctrl);
                 break;
             case KeyCode.Delete:
                 if (ReadOnly) return;
-                _state.DeleteForward(word: ctrl);
+                Delete(TextUndoHistory.EditKind.DeleteForward, word: ctrl);
                 break;
 
             // Tab nests a list item and indents code; anywhere else it moves focus on, so a form
@@ -150,6 +160,15 @@ public partial class RichTextEditorElement
         }
         evt.StopPropagation = true;
         MarkPaintDirty();
+    }
+
+    private void Delete(TextUndoHistory.EditKind kind, bool word)
+    {
+        var before = _state.Document;
+        bool selected = !_state.Selection.IsCollapsed;
+        if (kind == TextUndoHistory.EditKind.DeleteBackward) _state.DeleteBackward(word);
+        else _state.DeleteForward(word);
+        if (!selected) Typed(kind, before);
     }
 
     private bool TabEdits(bool shift)
@@ -299,6 +318,7 @@ public partial class RichTextEditorElement
                 _preferredX = -1;
                 MoveInPlace(p, extend: false);
             }
+            _spelling?.DoneTyping();
             return;
         }
         if (evt.Button != 0 || !EnsureFreshLayout()) return;
@@ -355,6 +375,7 @@ public partial class RichTextEditorElement
         }
         _upstream = upstream;
         _preferredX = -1;
+        _spelling?.DoneTyping();
         MarkPaintDirty();
         return true;
     }
@@ -614,6 +635,7 @@ public partial class RichTextEditorElement
         string? link = LinksNow()?.CurrentTarget ?? _state.LinkRangeAt(_state.Selection.Focus)?.Target;
         var items = new List<ContextMenuItem>();
         var s = HultUIStrings.Current;
+        AddSpellingItems(items);
 
         if (link is not null && LinkActivated is not null)
         {
@@ -669,5 +691,20 @@ public partial class RichTextEditorElement
         items.Add(ContextMenuItem.Separator());
         items.Add(ContextMenuItem.Edit(EditCommand.SelectAll, SelectAll));
         return items;
+    }
+
+    // On a misspelled word the menu begins with what it may be, and the ways to say it is right.
+    private void AddSpellingItems(List<ContextMenuItem> items)
+    {
+        var (start, end) = (_state.Selection.Start, _state.Selection.End);
+        var block = _state.Document[start.Block];
+        if (!ShowsSpelling || start.Block != end.Block || !IsProse(block)) return;
+        items.AddRange(_spelling!.MenuItems(block, start.Offset, end.Offset, (at, word, correction) =>
+        {
+            // The menu was open for a while: only if the word is still there.
+            if (start.Block < _state.Document.BlockCount
+                && string.CompareOrdinal(_state.Document[start.Block].Text, at, word, 0, word.Length) == 0)
+                _state.ReplaceWord(new RichPosition(start.Block, at), word.Length, correction);
+        }));
     }
 }

@@ -1,7 +1,9 @@
+using System.Collections.Immutable;
 using HultUI.Core.Elements;
 using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using HultUI.Core.RichText;
 
 namespace HultUI.Core.Spelling;
 
@@ -26,6 +28,8 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
         // Of the field's text it was last seen in: the field's own string, not a copy.
         public string Text = "";
         public int Start, Length;
+        /// <summary>A rich text block's formats, which say what in it is code.</summary>
+        public ImmutableArray<RichSpan> Spans = [];
         public readonly List<(int Start, int Length)> Marks = [];
         /// <summary>All its words were known, and none was being typed: good for as long as the line reads so.</summary>
         public bool Settled;
@@ -38,10 +42,12 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     // Where the last edit by hand was, until the caret leaves the word there: the character typed, or the
     // place of the one deleted. -1 for nowhere.
     private int _typedAt = -1;
+    private int _typedIn;
     // The lines of the last drawing and of this one, in their order, and those to use again.
     private List<Line> _before = [], _now = [];
     private readonly Stack<Line> _spare = new();
     private Point[] _wave = [];
+    private char[] _prose = [];
 
     /// <summary>A field's <c>SpellCheck</c> is set.</summary>
     public static void Turn(ref FieldSpelling? spelling, Element field, bool on)
@@ -73,13 +79,20 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
 
     /// <summary>The field's text was edited. A word being typed, or shortened, is not marked until the caret
     /// leaves it; a paste, an undo or a correction is marked at once.</summary>
-    public void Edited(TextUndoHistory.EditKind kind, int caret) => _typedAt = kind switch
+    /// <param name="kind">What the edit was.</param>
+    /// <param name="caret">Where it left the caret.</param>
+    /// <param name="block">In which block, in a rich text.</param>
+    public void Edited(TextUndoHistory.EditKind kind, int caret, int block = 0)
     {
-        TextUndoHistory.EditKind.Other => -1,
-        // The character, not the place after it: a space typed before a word is not in that word.
-        TextUndoHistory.EditKind.Typing => caret - 1,
-        _ => caret,
-    };
+        _typedIn = block;
+        _typedAt = kind switch
+        {
+            TextUndoHistory.EditKind.Other => -1,
+            // The character, not the place after it: a space typed before a word is not in that word.
+            TextUndoHistory.EditKind.Typing => caret - 1,
+            _ => caret,
+        };
+    }
 
     /// <summary>Nothing is being typed any more: the field lost the focus, or a press went elsewhere.</summary>
     public void DoneTyping()
@@ -119,7 +132,7 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
         }
         foreach (var line in _before)
         {
-            line.Text = "";   // or a text long gone would stay
+            (line.Text, line.Spans) = ("", []);   // or a text long gone would stay
             _spare.Push(line);
         }
         _before.Clear();
@@ -135,11 +148,22 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     /// <param name="text">The field's text.</param>
     /// <param name="start">Where the line starts.</param>
     /// <param name="end">Where it ends, before its line break.</param>
-    /// <param name="caret">Where the caret is in the text; -1 in a field without the focus.</param>
-    public List<(int Start, int Length)> MarksOf(string text, int start, int end, int caret)
+    /// <param name="caret">Where the caret is in the text; -1 in a field without the focus, or when it is in
+    /// another block.</param>
+    public List<(int Start, int Length)> MarksOf(string text, int start, int end, int caret) =>
+        MarksOf(text, start, end, caret, 0, []);
+
+    /// <summary>The misspelled words of a rich text's block; as for a line of a plain one.</summary>
+    /// <param name="block">The block, whole.</param>
+    /// <param name="index">Which one it is.</param>
+    /// <param name="caret">Where the caret is in it; -1 when it is not.</param>
+    public List<(int Start, int Length)> MarksOf(RichBlock block, int index, int caret) =>
+        MarksOf(block.Text, 0, block.Text.Length, caret, index, block.Spans);
+
+    private List<(int Start, int Length)> MarksOf(string text, int start, int end, int caret, int block, ImmutableArray<RichSpan> spans)
     {
-        bool typedHere = _typedAt >= start && _typedAt <= end;
-        var line = typedHere ? null : TakeSame(text, start, end - start);
+        bool typedHere = _typedIn == block && _typedAt >= start && _typedAt <= end;
+        var line = typedHere ? null : TakeSame(text, start, end - start, spans);
         if (line is null)
         {
             line = _spare.TryPop(out var spare) ? spare : new Line();
@@ -147,19 +171,19 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
             line.Settled = true;
             if (end - start <= LongestLine)
             {
-                line.Settled = _service!.FindMarks(text.AsSpan(start, end - start), _language, _right,
+                line.Settled = _service!.FindMarks(Prose(text.AsSpan(start, end - start), spans), _language, _right,
                     typedHere ? _typedAt - start : -1, caret - start, line.Marks, out bool typing);
                 if (typing) line.Settled = false;
                 else if (typedHere) _typedAt = -1;   // the caret has left the word
             }
         }
-        (line.Text, line.Start, line.Length) = (text, start, end - start);
+        (line.Text, line.Start, line.Length, line.Spans) = (text, start, end - start, spans);
         _now.Add(line);
         return line.Marks;
     }
 
     // Most lines are where they were, or as far from it as the lines above grew. A drawing has a few dozen.
-    private Line? TakeSame(string text, int start, int length)
+    private Line? TakeSame(string text, int start, int length, ImmutableArray<RichSpan> spans)
     {
         var wanted = text.AsSpan(start, length);
         for (int i = 0; i < _before.Count; i++)
@@ -168,10 +192,30 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
             if (line.Length != length || !line.Settled) continue;
             if (!(ReferenceEquals(line.Text, text) && line.Start == start)
                 && !line.Text.AsSpan(line.Start, line.Length).SequenceEqual(wanted)) continue;
+            if (line.Spans != spans && !line.Spans.AsSpan().SequenceEqual(spans.AsSpan())) continue;
             _before.RemoveAt(i);
             return line;
         }
         return null;
+    }
+
+    // Inline code is no prose. Digits stand for it: what has one in it is not looked at, nor is what is joined to
+    // it, and every other word stays where it was. A block's spans are its own, from its start.
+    private ReadOnlySpan<char> Prose(ReadOnlySpan<char> text, ImmutableArray<RichSpan> spans)
+    {
+        bool copied = false;
+        foreach (var span in spans)
+        {
+            if (!span.Marks.Has(InlineStyle.Code)) continue;
+            if (!copied)
+            {
+                if (_prose.Length < text.Length) _prose = new char[text.Length + 64];
+                text.CopyTo(_prose);
+                copied = true;
+            }
+            _prose.AsSpan(span.Start, span.Length).Fill('0');
+        }
+        return copied ? _prose.AsSpan(0, text.Length) : text;
     }
 
     /// <summary>A wavy line under a mark, from <paramref name="x0"/> to <paramref name="x1"/>, for text of
@@ -198,11 +242,18 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     /// <param name="selectionEnd">The selection's end; with nothing selected, the caret.</param>
     /// <param name="replace">Puts the last in the place of the word that starts at the first, as one edit.</param>
     public IReadOnlyList<ContextMenuItem> MenuItems(string text, int lineStart, int lineEnd, int selectionStart, int selectionEnd,
-        Action<int, string, string> replace)
+        Action<int, string, string> replace) => MenuItems(text, lineStart, lineEnd, selectionStart, selectionEnd, replace, []);
+
+    /// <summary>The same in a rich text's block.</summary>
+    public IReadOnlyList<ContextMenuItem> MenuItems(RichBlock block, int selectionStart, int selectionEnd, Action<int, string, string> replace) =>
+        MenuItems(block.Text, 0, block.Text.Length, selectionStart, selectionEnd, replace, block.Spans);
+
+    private IReadOnlyList<ContextMenuItem> MenuItems(string text, int lineStart, int lineEnd, int selectionStart, int selectionEnd,
+        Action<int, string, string> replace, ImmutableArray<RichSpan> spans)
     {
         if (selectionStart < lineStart || selectionEnd > lineEnd || lineEnd - lineStart > LongestLine || !Begin()) return [];
         var service = _service!;
-        var line = text.AsSpan(lineStart, lineEnd - lineStart);
+        var line = Prose(text.AsSpan(lineStart, lineEnd - lineStart), spans);
         var marks = new List<(int Start, int Length)>();
         // A word just typed has not been asked about: now it is.
         if (!service.FindMarks(line, _language, _right, -1, -1, marks, out _))

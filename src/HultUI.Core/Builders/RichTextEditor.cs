@@ -64,6 +64,11 @@ public static class RichTextEditorExtensions
     public static RichTextEditorElement PlaceholderText(this RichTextEditorElement el, string text)
     { el.Placeholder = text; return el; }
 
+    /// <summary>Marks misspelled words, but not the <paramref name="right"/> ones; see <see cref="RichTextEditorElement.SpellCheck"/>
+    /// and <see cref="RichTextEditorElement.SpellCheckWords"/>.</summary>
+    public static RichTextEditorElement SpellCheck(this RichTextEditorElement el, IReadOnlySet<string>? right = null)
+    { el.SpellCheck = true; el.SpellCheckWords = right; return el; }
+
     /// <summary>As tall as the document between <paramref name="min"/> and <paramref name="max"/>
     /// — the editor's height, padding and border included; it scrolls past the maximum.</summary>
     public static RichTextEditorElement AutoHeight(this RichTextEditorElement el, float min, float max = float.PositiveInfinity)
