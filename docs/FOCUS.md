@@ -259,11 +259,29 @@ the bottom edge of Organizer's own-food editor, a dialog whose body is a scroll 
 | An overlay closing and giving the focus back | No: the user is back at the scroll they left, as with a browser's dialog |
 | A screen reader's focus request | No: it arrives as `Focus()`. A reader asks for the scroll itself (UIA's ScrollItem, TalkBack's show on screen), which `ScrollElementIntoView` makes |
 | Any focus move to a field while a soft keyboard is up | Yes, above the keyboard (docs/design/SOFT-KEYBOARD.md §3) |
+| No focus move: typing, or a key that moves the caret, in a rich text editor | The caret, not the editor: see below |
 
 A key's reveal follows the focus to where the move left it, so a focus handler that hands the
 focus on is followed. A press before the frame lays out puts the focus on what was pressed, and
 the Tab's reveal is dropped. With a soft keyboard up, the keyboard's reveal runs after the
 key's, and its viewport, less what the keyboard covers, is the one that holds.
+
+**The caret of a rich text editor is followed.** An editor that is as tall as its text (`AutoHeight`)
+leaves the scrolling to the page, so the page keeps the caret in view, as a browser does for a text
+field that grows. It is done after the layout of the frame, by the least scroll, in each scroll view
+round the editor; with the first or the last line comes the editor's own edge. PageUp and PageDown
+move by what is seen of the editor, not by its height.
+
+| What moved the caret | Does the page follow? |
+|---|---|
+| Typing, an input method's text, a paste, Undo and Redo, a toolbar's or a menu's command, the arrows and the other caret keys | Yes, when the editor has the focus |
+| A find bar's match (`RevealSearchMatch`) | Yes, though the bar has the focus |
+| A press or a drag, touch handles, Select all, ticking a task's box | No: the user is looking at where they pressed. A drag past the edge still scrolls |
+| A picture arriving, pasted or loaded, above the caret | Yes if the caret was in view, so that it stays there; no if the user had scrolled on |
+| A document the app hands in | No |
+
+`TextArea` with `GrowsWithContent` does not do this yet: the page shows it when it takes the focus,
+and stays there as the text grows.
 
 To show an element the app focused, scroll it in yourself after the frame that laid it out:
 `ScrollViewElement.ScrollIntoView(child)` for the view it is in.

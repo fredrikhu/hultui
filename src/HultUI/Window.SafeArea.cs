@@ -140,11 +140,17 @@ public sealed partial class Window
         if (keyboardChanged) UnhandledExceptions.Call(KeyboardInsetChanged);
     }
 
+    /// <summary>How much of the bottom of <paramref name="view"/> the soft keyboard covers: 0 with none up, and
+    /// where the root is laid out above it (the default).</summary>
+    private float CoveredByKeyboard(ScrollViewElement view) => _keyboardInset <= 0 ? 0
+        : Math.Clamp(view.WindowContentBox.Bottom - (PlatformWindow.LayoutHeight - _keyboardInset), 0,
+            view.Layout.AbsoluteContentBox.Height);
+
     /// <summary>
     /// Scrolls the focused element above the keyboard in each scroll view it is in, innermost
     /// first, with the part of each view the keyboard covers taken out of its viewport. Where the
     /// root is laid out above the keyboard (the default) no view reaches under it, and this is a
-    /// plain scroll into view. A field taller than what is left shows its top.
+    /// plain scroll into view. A field taller than what is left shows its top, or its caret, where it can say.
     /// </summary>
     private void RevealFocusAboveKeyboard()
     {
@@ -160,6 +166,7 @@ public sealed partial class Window
             var content = view.Layout.AbsoluteContentBox;
             float hidden = Math.Max(0, view.WindowContentBox.Bottom - keyboardTop);
             float shown = content.Height - hidden;
+            if (box.Height > shown && focused is IFollowedCaret field && field.CaretToFollow() is { } caret) box = caret;
             if (shown > 0 && !view.InHeader(focused))
                 view.ScrollRangeIntoView(box.Y - innerOffset - content.Y, Math.Min(box.Height, shown) + hidden);
             innerOffset += view.ScrollOffsetY;

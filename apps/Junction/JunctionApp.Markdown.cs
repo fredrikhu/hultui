@@ -535,9 +535,16 @@ public partial class JunctionApp
         // that last read it, and the heights are read only when the row shape changes. A build
         // in between (a spinner's frame, a hover) dropped it, the picture landed into nobody,
         // and the row then drew it inside the height it had without it.
-        loader.Load(url, () => LoadPicture(uri, remote), onLoaded: _ => { _mdLayoutGen++; MarkDirty(); });
+        loader.Load(url, () => LoadPicture(uri, remote), onLoaded: PictureLanded);
         return loader.Value;
     }
+
+    private void PictureLanded(MdPicture _) { _mdLayoutGen++; MarkDirty(); }
+
+    /// <summary>Shows a picture just uploaded from here from its own bytes: nothing is fetched back,
+    /// and it shows on an instance that serves no upload to a token (before 17.4).</summary>
+    private void KeepPicture(string url, byte[] bytes) =>
+        _mdPictures.For(url).Load(url, () => DecodePicture(bytes), onLoaded: PictureLanded);
 
     /// <summary>How long a picture may take to arrive, its body included. The clients' 20 s
     /// timeouts cover a request up to its headers only, and the fetch blocks a pool thread on the
@@ -552,7 +559,18 @@ public partial class JunctionApp
         try
         {
             using var deadline = new CancellationTokenSource(MdPictureDeadline);
-            var bytes = FetchUpload(uri, remote, deadline.Token) ?? FetchPlain(uri, deadline.Token);
+            return DecodePicture(FetchUpload(uri, remote, deadline.Token) ?? FetchPlain(uri, deadline.Token));
+        }
+        catch (Exception)
+        {
+            return MdPicture.Broken;   // unreachable or refused
+        }
+    }
+
+    private static MdPicture DecodePicture(byte[]? bytes)
+    {
+        try
+        {
             if (bytes is not { Length: > 0 } || SkiaSharp.SKBitmap.Decode(bytes) is not { } decoded) return MdPicture.Broken;
             int longest = Math.Max(decoded.Width, decoded.Height);
             if (longest <= MdPictureMaxPixels) return new MdPicture(new SkiaImageSource(decoded), false);
@@ -566,7 +584,7 @@ public partial class JunctionApp
         }
         catch (Exception)
         {
-            return MdPicture.Broken;   // unreachable, refused, or not a picture after all
+            return MdPicture.Broken;   // not a picture after all
         }
     }
 

@@ -436,6 +436,16 @@ public sealed class GlDraftNote
     public GlPosition? Position { get; set; }
 }
 
+/// <summary>A file uploaded to a project (<c>POST /projects/:id/uploads</c>), to be linked in a
+/// description or a note.</summary>
+public sealed class GlUpload
+{
+    /// <summary>The file's name without its extension.</summary>
+    public string? Alt { get; set; }
+    /// <summary>What markdown in the project links: <c>/uploads/&lt;secret&gt;/&lt;file&gt;</c>.</summary>
+    public string? Url { get; set; }
+}
+
 /// <summary><c>POST /oauth/token</c>.</summary>
 public sealed class GlTokenResponse
 {
@@ -490,6 +500,7 @@ public sealed class GlErrorBody
 [JsonSerializable(typeof(GlDraftNote))]
 [JsonSerializable(typeof(List<GlDraftNote>))]
 [JsonSerializable(typeof(GlPosition))]
+[JsonSerializable(typeof(GlUpload))]
 [JsonSerializable(typeof(GlTokenResponse))]
 [JsonSerializable(typeof(GlErrorBody))]
 internal partial class GitLabJson : JsonSerializerContext;

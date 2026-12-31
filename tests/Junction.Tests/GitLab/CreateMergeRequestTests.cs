@@ -283,6 +283,112 @@ public class CreateMergeRequestTests
         });
     }
 
+    /// <summary>A pasted picture is uploaded to the project and linked in the description, and is drawn
+    /// from what was pasted. The request is not made while the description is without it.</summary>
+    [Fact]
+    public void APastedPictureIsUploaded_AndTheRequestWaitsForIt()
+    {
+        using var arrives = new ManualResetEventSlim();
+        var handler = Routes().Map(UploadRoute, _ => { arrives.Wait(TimeSpan.FromSeconds(30)); return Uploaded(); });
+        Hosted((repo, session, app) =>
+        {
+            var editor = PastePicture(session, app);
+            Assert.True(editor.IsAddingImages);
+            Assert.True(TreeHas(session, "Uploading picture…"));
+            Assert.False(PrimaryOn(session));
+            Assert.Same(editor, session.Window.Window.FocusedElement);
+
+            // Typed on, and submitted too early: nothing is sent.
+            session.Window.TypeText("after");
+            session.Window.PressKey(KeyCode.Enter, KeyModifiers.Ctrl);
+            session.PumpFrames(3);
+            Assert.True(app.CreateMergeRequestOpen);
+            Assert.True(TreeHas(session, "The picture is still uploading"));
+            Assert.DoesNotContain(handler.Seen, Creates);
+
+            arrives.Set();
+            session.PumpUntil(() => PrimaryOn(session), TimeSpan.FromSeconds(10));
+            Assert.False(editor.IsAddingImages);
+            Assert.Same(editor, session.Window.Window.FocusedElement);
+            session.PumpUntil(() => editor.ImageResolver!("/uploads/0a1b2c/image.png") is { IsLoaded: true, IntrinsicSize.Width: 40 }, TimeSpan.FromSeconds(10));
+            Assert.DoesNotContain(handler.Seen, s => s.Request.Method == System.Net.Http.HttpMethod.Get
+                && s.Request.RequestUri!.AbsolutePath.Contains("/uploads/", StringComparison.Ordinal));
+
+            session.Window.PressKey(KeyCode.Enter, KeyModifiers.Ctrl);
+            session.PumpUntil(() => !app.CreateMergeRequestOpen, TimeSpan.FromSeconds(10));
+            var form = HttpUtility.ParseQueryString(handler.Seen.Single(Creates).Body!);
+            Assert.Equal("![image](/uploads/0a1b2c/image.png)\n\nafter", form["description"]);
+        }, handler);
+
+        static bool Creates((System.Net.Http.HttpRequestMessage Request, string? Body) s) =>
+            s.Request.Method == System.Net.Http.HttpMethod.Post && s.Request.RequestUri!.AbsolutePath.EndsWith("/merge_requests", StringComparison.Ordinal);
+    }
+
+    /// <summary>A refused upload says why in the card, puts nothing in the description, and lets the
+    /// request be made without it. The next picture pasted takes the message away.</summary>
+    [Fact]
+    public void AFailedUploadSaysWhy_UntilTheNextPicture()
+    {
+        var handler = Routes().MapJson(UploadRoute, "<html></html>", 413);
+        Hosted((repo, session, app) =>
+        {
+            var editor = PastePicture(session, app);
+            session.PumpUntil(() => ById(session, "create-mr-error") is not null, TimeSpan.FromSeconds(10));
+            Assert.True(TreeHas(session, "Could not upload the picture: it is larger than gitlab.com allows"));
+            Assert.True(PrimaryOn(session));
+            Assert.DoesNotContain(editor.Document.Blocks, b => b.Image is not null);
+
+            handler.Map(UploadRoute, _ => Uploaded());
+            session.Window.PressKey(KeyCode.V, KeyModifiers.Ctrl);
+            session.PumpUntil(() => PrimaryOn(session) && editor.Document.Blocks.Any(b => b.Image is not null), TimeSpan.FromSeconds(10));
+            Assert.Null(ById(session, "create-mr-error"));
+        }, handler);
+    }
+
+    /// <summary>Closing the card calls the upload off.</summary>
+    [Fact]
+    public void ClosingTheCardCallsTheUploadOff()
+    {
+        using var arrives = new ManualResetEventSlim();
+        var handler = Routes().Map(UploadRoute, _ => { arrives.Wait(TimeSpan.FromSeconds(30)); return Uploaded(); });
+        Hosted((repo, session, app) =>
+        {
+            var editor = PastePicture(session, app);
+            session.Window.PressKey(KeyCode.Escape);
+            session.PumpUntil(() => !app.CreateMergeRequestOpen, TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            Assert.False(editor.IsAddingImages);
+            arrives.Set();
+            session.PumpFrames(3);
+            Assert.DoesNotContain(editor.Document.Blocks, b => b.Image is not null);
+
+            // The card opened next knows nothing of it.
+            app.OpenCreateMergeRequest(Feature);
+            session.PumpUntil(() => PrimaryOn(session), TimeSpan.FromSeconds(10));
+        }, handler);
+    }
+
+    private const string UploadRoute = $"POST {Api}/projects/7781/uploads";
+
+    private static System.Net.Http.HttpResponseMessage Uploaded() => FakeGitLabHandler.Json(
+        """{"id":5,"alt":"image","url":"/uploads/0a1b2c/image.png","markdown":"![image](/uploads/0a1b2c/image.png)"}""", 201);
+
+    /// <summary>Opens the card, empties the description and pastes a screenshot there.</summary>
+    private static RichTextEditorElement PastePicture(HeadlessSession session, JunctionApp app)
+    {
+        app.OpenCreateMergeRequest(Feature);
+        session.PumpUntil(() => ById(session, "create-mr") is not null && DescriptionHas(session, "Closes #1042"), TimeSpan.FromSeconds(15));
+        session.PumpFrames(2);
+        var editor = (RichTextEditorElement)ById(session, "create-mr-description")!;
+        session.Window.Click(editor);
+        session.Window.PressKey(KeyCode.A, KeyModifiers.Ctrl);
+        session.Window.PressKey(KeyCode.Delete);
+        session.Window.Clipboard.SetData(new Dictionary<string, byte[]> { [ClipboardFormats.Png] = FakeGitLabHandler.Png(40, 30) });
+        session.Window.PressKey(KeyCode.V, KeyModifiers.Ctrl);
+        session.PumpFrames(2);
+        return editor;
+    }
+
     /// <summary>A character in the title builds nothing: the field holds its text, and only the
     /// primary button reads the title, for whether there is one. Emptied, the button is off, and
     /// the first character that is not a space puts it back. It built the window and its chrome on

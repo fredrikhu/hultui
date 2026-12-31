@@ -400,6 +400,12 @@ public partial class RichTextEditorElement
             changed = true;
         }
         if (!changed) return;
+        // One that has come takes more room than its line did: a caret after it stays in view, if it was.
+        if (_focused && TakesEdits && CaretIsInView())
+        {
+            _needsScrollToCaret = true;
+            FollowCaret();
+        }
         _laidOutDocument = null;
         if (_autoHeight is not null) MarkLayoutDirty();
         MarkPaintDirty();

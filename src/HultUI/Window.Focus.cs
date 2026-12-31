@@ -182,12 +182,16 @@ public sealed partial class Window
     /// would otherwise take a long form back to its start. An <see cref="IRevealHost"/> on the way (a
     /// diagram that pans its camera) brings it into view its own way, and the walk goes on for the host.
     /// </summary>
-    private static void RevealInScrollViews(Element element)
+    private void RevealInScrollViews(Element element) =>
+        // Of a text with links, the one the keyboard is on.
+        RevealInScrollViews(element, LinkNodes.Of(element) is { } links && links.BoxOf(links.Current) is { } link
+            ? link : element.Layout.AbsoluteBorderBox);
+
+    /// <param name="element">What to show, or what holds it.</param>
+    /// <param name="box">What of <paramref name="element"/> to show, in its layout space. The walk keeps in it
+    /// where that is drawn, in the space of the element the walk is at.</param>
+    private void RevealInScrollViews(Element element, Rect box)
     {
-        // Where the element is drawn, in the layout space of the element the walk is at: of a text with
-        // links, the one the keyboard is on.
-        var box = LinkNodes.Of(element) is { } links && links.BoxOf(links.Current) is { } link
-            ? link : element.Layout.AbsoluteBorderBox;
         bool heldX = false, heldY = false;
         for (Element? e = element; e is not null; e = e.Parent)
         {
@@ -203,7 +207,11 @@ public sealed partial class Window
                     var content = view.Layout.AbsoluteContentBox;
                     // A list's header is at the top of its viewport already: across only.
                     if (!heldY && !view.InHeader(element))
-                        view.ScrollRangeIntoView(box.Y - content.Y, Math.Min(box.Height, content.Height));
+                    {
+                        // The part of the view a soft keyboard covers shows nothing.
+                        float covered = CoveredByKeyboard(view);
+                        view.ScrollRangeIntoView(box.Y - content.Y, Math.Min(box.Height, content.Height - covered) + covered);
+                    }
                     if (!heldX && view.ContentWidth > content.Width)
                         view.ScrollRangeIntoViewHorizontal(box.X - content.X, Math.Min(box.Width, content.Width));
                     box = box.Translate(-view.ScrollOffsetX, -view.ScrollOffsetY);
@@ -242,6 +250,34 @@ public sealed partial class Window
         // A key's move is followed only while the focus is where it went: a press since then put it
         // on what the user pressed, which they can see.
         if (any || ReferenceEquals(focused, movedTo)) RevealInScrollViews(focused);
+    }
+
+    // The text control whose caret moved since the last layout, to be shown after the next (RevealCaret), and
+    // whether it is without the focus too.
+    private Element? _followCaretOf;
+    private bool _followCaretUnfocused;
+
+    void ICaretFollower.FollowCaret(Element control, bool unfocused)
+    {
+        // One without the focus (a log an app writes to) does not take the place of the one typed in.
+        if (_followCaretOf is not null && !unfocused && !ReferenceEquals(control, FocusedElement)) return;
+        _followCaretOf = control;
+        _followCaretUnfocused = unfocused;
+    }
+
+    /// <summary>
+    /// After the layout, the caret an edit or a key moved, in view in each scroll view round its control, by
+    /// the least scroll: a page follows the text typed into a field that grows with it, as a browser's does.
+    /// The focus is asked for here and not at the edit, as one made from a menu or a toolbar comes before the
+    /// field has the focus back.
+    /// </summary>
+    private void RevealCaret()
+    {
+        if (_followCaretOf is not { } control) return;
+        _followCaretOf = null;
+        if (!_followCaretUnfocused && !ReferenceEquals(control, FocusedElement)) return;
+        if (OverlayIndexOf(control) == -2) return;
+        if (((IFollowedCaret)control).CaretToFollow() is { } caret) RevealInScrollViews(control, caret);
     }
 
     /// <summary>

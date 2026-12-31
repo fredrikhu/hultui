@@ -111,6 +111,8 @@ public partial class JunctionApp
         public RichDocument Doc = RichDocument.Empty;
         public readonly Ref<RichTextEditorElement> Editor = new();
         public RichTextToolbar? Bar;
+        /// <summary>Whether its card on screen shows a picture being uploaded.</summary>
+        public bool Uploading;
         /// <summary>What GitLab is sent.</summary>
         public string Markdown => RichMarkdown.Write(Doc).Trim();
     }
@@ -168,16 +170,16 @@ public partial class JunctionApp
     /// A comment being written — the composer's or a reply's — changed its text, its caret or
     /// its selection, and nothing else did. The editor holds all of that itself, and its card is
     /// the height measured for it whatever it holds (the editor scrolls), so only its formatting
-    /// bar can show the change. While the bar is what it was nothing builds: the row is kept, with
-    /// the editor's focus, caret and undo. When a button moves, the next build keeps the woven
-    /// rows (the weave reads no draft) and makes again only the row holding that editor; the
-    /// chrome stays as it is.
+    /// bar can show the change, and its send button that a picture's upload starts or ends. While
+    /// both are what they were nothing builds: the row is kept, with the editor's focus, caret and
+    /// undo. When one moves, the next build keeps the woven rows (the weave reads no draft) and
+    /// makes again only the row holding that editor; the chrome stays as it is.
     /// <para>A typed character raises the editor's DocumentChanged and SelectionChanged in one
     /// event: through the revision signal the two writes come to one build at the end of it.</para>
     /// </summary>
     private void DraftEdited(ReviewDraft draft)
     {
-        if (draft.Bar is { IsStale: false }) return;
+        if (draft.Bar is { IsStale: false } && draft.Uploading == AddingPicture(draft.Editor)) return;
         _reviewDraftEdited = draft;
         RerenderView();
     }
@@ -958,7 +960,8 @@ public partial class JunctionApp
                 // composer tall.
                 if (rv.Replies.TryGetValue(did, out var draft))
                 {
-                    var block = DraftBlock(rv, draft, "Write a reply…", "review-reply-text", "Reply to thread");
+                    var block = DraftBlock(rv, draft, "Write a reply…", "review-reply-text", "Reply to thread",
+                        failure => { if (failure is not null && rv.Replies.GetValueOrDefault(did) == draft) Flash(failure); });
                     // Esc and Ctrl+Enter ahead of the editor's own handling of them.
                     block.On<KeyDownEvent>(EventPhase.Capture, e =>
                     {
@@ -967,8 +970,9 @@ public partial class JunctionApp
                     });
                     card.AddChild(block);
 
-                    var send = Ui.PrimaryButton(rv.ReviewMode ? "Add to review" : "Reply", null, () => PostReply(rv, t), 11.5f)
-                        .Tooltip(Shortcuts.Keys("review.post"));
+                    var send = draft.Uploading ? BusyButton(UploadingPicture)
+                        : Ui.PrimaryButton(rv.ReviewMode ? "Add to review" : "Reply", null, () => PostReply(rv, t), 11.5f)
+                            .Tooltip(Shortcuts.Keys("review.post"));
                     send.AccessibleName = "Reply";
                     footer.AddChild(send.FlexShrink(0));
                 }
@@ -1042,10 +1046,17 @@ public partial class JunctionApp
         if (c.Stopped) head.AddChild(Text.New("· range stops at the side boundary").FontSize(11.5f).TextColor(Nocturne.On(0.5)));
         card.AddChild(head);
 
-        card.AddChild(DraftBlock(rv, c.Draft, "Write a comment…", "review-composer-text", "Comment"));
+        card.AddChild(DraftBlock(rv, c.Draft, "Write a comment…", "review-composer-text", "Comment", failure =>
+        {
+            // A new range has another composer, with what was being written.
+            if (rv.Composer is not { } now || now.Draft != c.Draft || (failure is null && !IsPictureFailure(now.Failure))) return;
+            now.Failure = failure;
+            rv.HeightVersion++;
+            Rerender();
+        }));
 
         var buttons = Flex.Row(gap: 8).AlignItems(AlignItems.Center).Height(ComposerButtonsHeight);
-        if (rv.Busy is { } busy)
+        if ((rv.Busy ?? (c.Draft.Uploading ? UploadingPicture : null)) is { } busy)
             buttons.AddChild(BusyButton(busy));
         else
         {
@@ -1085,19 +1096,21 @@ public partial class JunctionApp
     /// <summary>The formatting bar over the editor of <paramref name="draft"/>, the two
     /// <see cref="DraftHeight"/> tall together. What of the bar does not fit the card's width
     /// is cut off rather than wrapped onto a line nobody measured.</summary>
-    private Element DraftBlock(ReviewSession rv, ReviewDraft draft, string placeholder, string automationId, string name)
+    private Element DraftBlock(ReviewSession rv, ReviewDraft draft, string placeholder, string automationId, string name,
+        Action<string?> pictureFailed)
     {
+        draft.Uploading = AddingPicture(draft.Editor);
         var bar = (draft.Bar ??= MarkdownBar(draft.Editor)).Build()
             .FlexWrap(FlexWrap.NoWrap).Height(DraftBarHeight).Overflow(Overflow.Hidden);
-        var editor = MarkdownEditor(draft.Doc, draft.Bar, rv.Path, d => { draft.Doc = d; DraftEdited(draft); },
-                () => DraftEdited(draft))
+        var editor = MarkdownEditor(draft.Doc, draft.Bar, draft.Editor, rv.Path, d => { draft.Doc = d; DraftEdited(draft); },
+                () => DraftEdited(draft), pictureFailed)
             .PlaceholderText(placeholder)
             .Height(Dimension.Px(ComposerAreaHeight))
             .Style(Ui.Field(verticalPadding: 6f));
         editor.AutomationId = automationId;
         editor.AccessibleName = name;
-        // The bar reads the editor on screen through the ref: built before the ref moves to
-        // this freshly built one.
+        // The bar reads the editor on screen through the ref, as Uploading above: built before
+        // the ref moves to this freshly built one.
         editor.WithRef(draft.Editor);
         return Flex.Column(gap: DraftBarGap).Children(bar, editor);
     }
@@ -1190,7 +1203,7 @@ public partial class JunctionApp
 
     private async void SubmitComposer(ReviewSession rv)
     {
-        if (rv.Composer is not { } c || rv.Busy != null) return;
+        if (rv.Composer is not { } c || rv.Busy != null || WaitsForPicture(c.Draft.Editor)) return;
         var body = c.Draft.Markdown;
         if (body.Length == 0) { Flash("Write a comment first"); return; }
         if (ComposerPosition(rv, c) is not { } position) { Flash("This line has no position GitLab knows"); return; }
@@ -1243,7 +1256,8 @@ public partial class JunctionApp
 
     private async void PostReply(ReviewSession rv, ThreadView t)
     {
-        if (t.DiscussionId is not { } did || rv.Busy != null || !rv.Replies.TryGetValue(did, out var draft)) return;
+        if (t.DiscussionId is not { } did || rv.Busy != null || !rv.Replies.TryGetValue(did, out var draft)
+            || WaitsForPicture(draft.Editor)) return;
         var body = draft.Markdown;
         if (body.Length == 0) { Flash("Write a reply first"); return; }
         if (GitLabRemoteFor(rv.Path) is not { } remote || _gitlab.ClientFor(remote.Host) is not { } client) return;

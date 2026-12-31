@@ -65,6 +65,11 @@ public partial class RichTextEditorElement
         if (!_composition.IsActive && evt.Text.Length > 0 && !_state.Selection.IsCollapsed)
             _state.DeleteSelection();
         _composition.Set(evt.Text, evt.SegmentStart, evt.SegmentLength);
+        if (evt.Text.Length > 0)
+        {
+            _needsScrollToCaret = true;   // it is written at the caret
+            FollowCaret();
+        }
         MarkPaintDirty();
     }
 
@@ -169,7 +174,7 @@ public partial class RichTextEditorElement
     {
         switch (evt.ShortcutLetter)
         {
-            case 'a': _state.SelectAll(); return true;
+            case 'a': SelectAll(); return true;
             case 'c': Copy(); return true;
             case 'x' when shift: if (!ReadOnly && _state.ToggleStyle(InlineStyle.Strike)) AnnounceStyle(InlineStyle.Strike, HultUIStrings.Current.Strikethrough); return true;
             case 'x': if (!ReadOnly) Cut(); return true;
@@ -195,7 +200,17 @@ public partial class RichTextEditorElement
     }
 
     private float LineScroll() => ResolvedInherited.FontSize * 1.5f;
-    private float PageScroll() => Math.Max(LineScroll(), Layout.AbsoluteContentBox.Height - LineScroll());
+
+    // A page is what is seen of the editor at once: one as tall as its document shows no more of it than the
+    // scroll views round it do.
+    private float PageScroll()
+    {
+        float page = Layout.AbsoluteContentBox.Height;
+        for (var e = Parent; e is not null; e = e.Parent)
+            if (e is ScrollViewElement view && view.ContentHeight > view.Layout.AbsoluteContentBox.Height)
+                page = Math.Min(page, view.Layout.AbsoluteContentBox.Height);
+        return Math.Max(LineScroll(), page - LineScroll());
+    }
 
     private void MoveHorizontal(int direction, bool word, bool extend)
     {
@@ -282,7 +297,7 @@ public partial class RichTextEditorElement
             {
                 _upstream = up;
                 _preferredX = -1;
-                _state.MoveTo(p, extend: false);
+                MoveInPlace(p, extend: false);
             }
             return;
         }
@@ -319,7 +334,9 @@ public partial class RichTextEditorElement
 
         if (!ReadOnly && TaskBoxAt(at) is int task)
         {
-            _state.ToggleChecked(task);
+            _pageStays = true;   // the box is what the user looks at, wherever the caret is
+            try { _state.ToggleChecked(task); }
+            finally { _pageStays = false; }
             return false;
         }
 
@@ -330,11 +347,11 @@ public partial class RichTextEditorElement
 
         _dragUnit = DragSelection.UnitFor(clickCount);
         if (modifiers.HasFlag(KeyModifiers.Shift) && _dragUnit == SelectionUnit.Character)
-            _state.MoveTo(pos, extend: true);
+            MoveInPlace(pos, extend: true);
         else
         {
             _dragAnchor = UnitRange(pos);
-            _state.Select(_dragAnchor.Start, _dragAnchor.End);
+            SelectInPlace(_dragAnchor.Start, _dragAnchor.End);
         }
         _upstream = upstream;
         _preferredX = -1;
@@ -353,12 +370,12 @@ public partial class RichTextEditorElement
         var (pos, upstream) = PositionAt(at.X, at.Y);
         _upstream = upstream;
         if (_dragUnit == SelectionUnit.Character)
-            _state.MoveTo(pos, extend: true);
+            MoveInPlace(pos, extend: true);
         else
         {
             var hit = UnitRange(pos);
-            if (hit.Start < _dragAnchor.Start) _state.Select(_dragAnchor.End, hit.Start);
-            else _state.Select(_dragAnchor.Start, hit.End);
+            if (hit.Start < _dragAnchor.Start) SelectInPlace(_dragAnchor.End, hit.Start);
+            else SelectInPlace(_dragAnchor.Start, hit.End);
         }
     }
 
@@ -465,13 +482,13 @@ public partial class RichTextEditorElement
         if (PastParagraphEnd(pos, upstream, at))
         {
             _dragUnit = SelectionUnit.Character;
-            _state.Select(pos, pos);
+            SelectInPlace(pos, pos);
         }
         else
         {
             _dragUnit = SelectionUnit.Word;
             _dragAnchor = UnitRange(pos);
-            _state.Select(_dragAnchor.Start, _dragAnchor.End);
+            SelectInPlace(_dragAnchor.Start, _dragAnchor.End);
         }
         _upstream = upstream;
         _preferredX = -1;
@@ -496,8 +513,8 @@ public partial class RichTextEditorElement
         var at = ToDocument(position);
         var (pos, upstream) = PositionAt(at.X, at.Y);
         var hit = UnitRange(pos);
-        if (hit.Start < _dragAnchor.Start) _state.Select(_dragAnchor.End, hit.Start);
-        else _state.Select(_dragAnchor.Start, hit.End);
+        if (hit.Start < _dragAnchor.Start) SelectInPlace(_dragAnchor.End, hit.Start);
+        else SelectInPlace(_dragAnchor.Start, hit.End);
         _upstream = upstream;
         _preferredX = -1;
         MarkPaintDirty();
@@ -508,7 +525,7 @@ public partial class RichTextEditorElement
         var selection = _state.Selection;
         _touchCaretOnly = selection.IsCollapsed;
         if (!_touchCaretOnly)
-            _state.Select(movesEnd ? selection.Start : selection.End, movesEnd ? selection.End : selection.Start);
+            SelectInPlace(movesEnd ? selection.Start : selection.End, movesEnd ? selection.End : selection.Start);
     }
 
     void ITouchTextEditing.TouchBeginCaretDrag()
@@ -516,7 +533,7 @@ public partial class RichTextEditorElement
         _touchCaretOnly = true;
         var selection = _state.Selection;
         if (selection.IsCollapsed) return;
-        _state.Select(selection.Focus, selection.Focus);
+        SelectInPlace(selection.Focus, selection.Focus);
         MarkPaintDirty();
     }
 
@@ -527,7 +544,7 @@ public partial class RichTextEditorElement
         var (pos, upstream) = PositionAt(at.X, at.Y);
         var selection = _state.Selection;
         if (pos == selection.Focus || (!_touchCaretOnly && pos == selection.Anchor)) return;
-        _state.MoveTo(pos, extend: !_touchCaretOnly);
+        MoveInPlace(pos, extend: !_touchCaretOnly);
         _upstream = upstream;
         _preferredX = -1;
         MarkPaintDirty();
@@ -650,7 +667,7 @@ public partial class RichTextEditorElement
                 disabled: Clipboard?.GetText() is null && Clipboard?.HasFormat(RichClipboard.MimeType) != true
                     && ImageFormatToPaste is null));
         items.Add(ContextMenuItem.Separator());
-        items.Add(ContextMenuItem.Edit(EditCommand.SelectAll, _state.SelectAll));
+        items.Add(ContextMenuItem.Edit(EditCommand.SelectAll, SelectAll));
         return items;
     }
 }
