@@ -1,6 +1,6 @@
 # Spell-check in text fields — design
 
-**Status (2026-12-31): decided, and being built in the stages of §6. Stages 1 to 4 are done: the three text fields have it, and tell a screen reader.**
+**Status (2026-12-31): built, in the stages of §6, and heard in NVDA, Narrator and Orca.**
 
 A field where people write prose should underline misspelled words and offer corrections in its menu. In our apps
 that is above all Junction's commit messages and merge request descriptions. This note says how, and what was tried.
@@ -140,7 +140,7 @@ These messages are long, on average 145 checked words.
 On a marked word the menu starts with up to five suggestions, then "Add to dictionary" and "Ignore", then the usual items.
 
 - **A right-click moves the caret to the word,** unless it is inside the selection. The rich text editor does that today, and `TextInput` and `TextArea`
-  will do it too. The Menu key and Shift+F10 open the same menu for the word at the caret.
+  will do it too. The Menu key and Shift+F10 open the same menu under the word at the caret.
 - **Correcting is one undo step.**
 - **"Add to dictionary"** adds to the system's dictionary for that user, and other apps then know the word as well.
 - **"Ignore"** lasts until the app closes and covers all its fields. HultUI keeps the list itself: Windows' own "ignore" reaches only the one checker
@@ -198,7 +198,7 @@ search or a branch name. A forgotten field the other way only lacks something.
 | 2 (done) | Marks and menu in `TextInput` and `TextArea`; Junction's commit message and title; Aperture's two fields | M |
 | 3 (done) | The same in `RichTextEditor`; Junction's descriptions and comments | S |
 | 4 (done) | Screen readers, heard in NVDA, Narrator and Orca | M |
-| 5 | A setting in Junction to turn it off, docs, the RPMs' recommendation | S |
+| 5 (done) | A setting in Junction to turn it off, docs, the RPMs' recommendation | S |
 
 Each stage is a pull request of its own. After stage 2 it is useful in Junction.
 
@@ -252,8 +252,8 @@ Five traps:
 - **Marks that are mostly wrong get ignored, or turned off.** That is the real risk in a developer's tool, and why §3.3 was measured before anything else.
   The numbers are from one repository, written in careful English. Another team's messages can do worse.
 - **The same text can look different on two machines.** The dictionaries are the system's, and on Linux two to three times as many words were marked as on Windows.
-- **A missing dictionary is silent.** Someone who writes Swedish sees no marks and may take it that all is right. Junction's setting should say which
-  languages are checked.
+- **A missing dictionary is silent.** Someone who writes Swedish sees no marks and may take it that all is right. Junction's setting, "Check spelling" under
+  General, therefore says which languages are checked (`Application.GetSpellingDictionariesAsync`), and how to add one.
 
 ## 9. If it is not built
 

@@ -477,6 +477,10 @@ public partial class RichTextEditorElement
 
     bool ITouchTextEditing.HasTouchSelection => !_state.Selection.IsCollapsed;
 
+    /// <inheritdoc/>
+    /// <remarks>The caret, or what is selected.</remarks>
+    public override Rect ContextMenuAnchor => ITouchTextEditing.MenuAnchor(this);
+
     (Rect Start, Rect End)? ITouchTextEditing.TouchCaretBoxes()
     {
         if (!EnsureFreshLayout()) return null;

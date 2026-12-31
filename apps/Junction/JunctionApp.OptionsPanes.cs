@@ -86,6 +86,9 @@ public partial class JunctionApp
             "Ask before discarding changes or deleting a merged branch. A branch with unmerged work always asks.",
             OptionToggle(g.ConfirmDestructive, () => { g.ConfirmDestructive = !g.ConfirmDestructive; Persist(); MarkDirty(); }, "Confirm destructive actions")));
 
+        col.AddChild(OptionRow("Check spelling", SpellingDescription(),
+            OptionToggle(g.CheckSpelling, ToggleCheckSpelling, "Check spelling")));
+
         // Todos: which kinds ring the bell, and from where.
         var kinds = Flex.Row(gap: 6).AlignItems(AlignItems.Center);
         kinds.FlexWrap(FlexWrap.Wrap);

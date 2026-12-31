@@ -1091,7 +1091,8 @@ public abstract partial class Element
     /// The box, in window coordinates, that a context menu opened from the keyboard (the Menu
     /// key, Shift+F10) is placed against: below its bottom-left corner, or above its top-left
     /// corner when there is no room below. <see cref="WindowBorderBox"/> by default; a list
-    /// answers the row of the item the keyboard is on (its current item, else its selected one).
+    /// answers the row of the item the keyboard is on (its current item, else its selected one), and a text
+    /// field its caret.
     /// </summary>
     public virtual Rect ContextMenuAnchor => WindowBorderBox;
 

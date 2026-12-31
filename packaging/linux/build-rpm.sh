@@ -32,7 +32,10 @@ case $app in
   junction)
     pkg=junction; id=org.hultui.Junction; exe=Junction; command=junction
     project=apps/Junction/Junction.csproj; ico=apps/Junction/Assets/junction.ico
-    requires="/usr/bin/git" ;;
+    requires="/usr/bin/git"
+    # Checks the spelling of commit messages and merge requests, with the dictionaries of the
+    # languages installed. Without it nothing is marked.
+    recommends="enchant2" ;;
   reel)
     pkg=reel; id=org.hultui.Reel; exe=Reel; command=reel
     project=apps/Reel/Reel.csproj; ico=apps/Reel/Assets/reel.ico
@@ -42,7 +45,9 @@ case $app in
   aperture)
     pkg=aperture; id=org.hultui.Aperture; exe=Aperture; command=aperture
     project=apps/Aperture/Aperture/Aperture.csproj; ico=apps/Aperture/Aperture/Assets/aperture.ico
-    requires="libmpv.so.2()(64bit)" ;;
+    requires="libmpv.so.2()(64bit)"
+    # Checks the spelling of a report and of a reply to one.
+    recommends="enchant2" ;;
   meridian)
     # /usr/bin/meridian is the command-line runner, as meridian.exe is on Windows; the window
     # is started from the desktop entry.

@@ -10,7 +10,8 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 **New.** `.SpellCheck()` on a `TextInput`, a `TextArea` or a `RichTextEditor` underlines misspelled words and offers corrections in the field's menu. The
 system's own spell-checker is asked, in the user's languages: Windows', or Enchant on Linux where it is installed.
 `.SpellCheck(words)` takes words that are right in that field. `Application.SpellChecker` holds the checker. Set an `ISpellChecker` of your
-own, or null for none. `WordListSpellChecker` is one for tests.
+own, or null for none. `WordListSpellChecker` is one for tests. `Application.GetSpellingDictionariesAsync()` tells which languages
+are checked, for a setting. NVDA says "spelling error" at a marked word, and Orca "misspelled".
 
 **What to do.** Turn it on for the fields where people write prose. It is off elsewhere. If you translate HultUI, there are three new
 strings: `AddToDictionary`, `IgnoreSpelling` and `NoSpellingSuggestions`.
@@ -23,6 +24,15 @@ strings: `AddToDictionary`, `IgnoreSpelling` and `NoSpellingSuggestions`.
 is about what was clicked. Paste goes there. It went to where the caret was. The rich text editor did this already.
 
 **What to do.** Nothing.
+
+### The Menu key opens a text field's menu at the caret
+
+**Changed.** The Menu key and Shift+F10 in a `TextInput`, a `TextArea` or a `RichTextEditor` open the menu under the caret, or under what is
+selected. It opened under the field's left corner. In a `TextInput` it is still under the field, at the caret's column.
+
+**What to do.** Nothing.
+
+**Why.** The menu starts with the corrections of the word at the caret, and in a tall field the corner is far from it.
 
 ### The page follows the caret of a rich text editor that grows
 

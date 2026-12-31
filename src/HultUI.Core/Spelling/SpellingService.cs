@@ -171,6 +171,20 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
         return done.Wait(suggestionWait) ? found : [];
     }
 
+    /// <summary>The dictionaries a text with no language of its own is held to. Asked between the other questions:
+    /// a checker answers one thread at a time.</summary>
+    public Task<IReadOnlyList<string>> Dictionaries()
+    {
+        if (_checker is not { } checker) return Task.FromResult<IReadOnlyList<string>>([]);
+        var told = new TaskCompletionSource<IReadOnlyList<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Do(() =>
+        {
+            try { told.SetResult(DictionariesFor(checker, "")); }
+            catch (Exception e) { told.SetException(e); }
+        });
+        return told.Task;
+    }
+
     /// <summary>Adds the word to the user's dictionary.</summary>
     public void Learn(string word, string? language)
     {

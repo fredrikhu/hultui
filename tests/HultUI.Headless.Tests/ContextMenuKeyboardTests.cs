@@ -3,6 +3,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using Xunit;
 using TextB = HultUI.Core.Builders.Text;
 
@@ -49,6 +50,78 @@ public class ContextMenuKeyboardTests
         box.Focus();
         session.PumpFrame();
         return new Scene { Session = session, Box = box, Field = field, Chosen = chosen };
+    }
+
+    /// <summary>A text field's menu is about the word at the caret, so it opens there: it opened at the field's corner,
+    /// which in a tall field is far from what was written.</summary>
+    [Theory, InlineData("input"), InlineData("area"), InlineData("rich")]
+    public void InATextField_TheMenuOpensUnderTheCaret(string which)
+    {
+        using var session = HeadlessSession.Create(600, 800);
+        const string text = "one two\nthree four\nfive six";
+        Element field = which switch
+        {
+            "input" => TextInput.New("one two three").Width(300),
+            "area" => TextArea.New(text).Width(300).Height(200),
+            _ => RichTextEditor.New(RichDocument.FromPlainText(text)).Width(300).Height(200),
+        };
+        // Down the page, so where it is laid out is not where it is.
+        var page = ScrollView.New().Height(500).Children(Flex.Column().Padding(20).Children(
+            Box.New().Height(300), field, Box.New().Height(900)));
+        session.Window.SetRoot(page);
+        session.PumpFrames(2);
+        page.ScrollOffsetY = 200;
+        field.Focus();
+        session.PumpFrames(2);
+
+        session.Window.PressKey(KeyCode.Home, KeyModifiers.Ctrl);
+        session.PumpFrames(2);
+        var atStart = Open();
+        var box = field.WindowBorderBox;
+        Assert.InRange(atStart.X, box.X, box.X + 14);
+        // In an area a line below its top; one line of text has it under the whole field.
+        if (which == "input") Assert.Equal(box.Bottom, atStart.Y, 1f);
+        else Assert.InRange(atStart.Y, box.Y + 10, box.Y + 36);
+
+        for (int i = 0; i < 2; i++) session.Window.PressKey(KeyCode.Down);
+        for (int i = 0; i < 4; i++) session.Window.PressKey(KeyCode.Right);
+        session.PumpFrames(2);
+        var further = Open();
+        Assert.True(further.X > atStart.X + 15);
+        if (which != "input") Assert.True(further.Y > atStart.Y + 25);
+
+        // All of it selected: under its last line, over none of it.
+        session.Window.PressKey(KeyCode.A, KeyModifiers.Ctrl);
+        session.PumpFrames(2);
+        var ofAll = Open();
+        Assert.Equal(atStart.X, ofAll.X, 1f);
+        Assert.Equal(further.Y, ofAll.Y, 1f);
+
+        Point Open()
+        {
+            session.Window.PressKey(KeyCode.F10, KeyModifiers.Shift);
+            session.PumpFrames(2);
+            var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single().WindowBorderBox;
+            session.Window.PressKey(KeyCode.Escape);
+            session.PumpFrames(2);
+            return new Point(menu.X, menu.Y);
+        }
+    }
+
+    [Fact]
+    public void ACaretScrolledOutOfItsField_HasTheMenuAtTheFieldsEdge()
+    {
+        using var session = HeadlessSession.Create(600, 800);
+        var area = TextArea.New(string.Join('\n', Enumerable.Range(1, 100))).Width(300).Height(100);
+        session.Window.SetRoot(Flex.Column().Padding(20).Children(area));
+        session.PumpFrame();
+        area.Focus();
+        session.Window.PressKey(KeyCode.Home, KeyModifiers.Ctrl);
+        session.PumpFrames(2);
+        session.Window.Wheel(100, 60, 0, -50);
+        session.PumpFrames(30);
+        Assert.Equal(area.WindowBorderBox.Y, area.ContextMenuAnchor.Y);
+        Assert.Equal(0, area.ContextMenuAnchor.Height);
     }
 
     private static readonly ContextMenuItem[] Words =
