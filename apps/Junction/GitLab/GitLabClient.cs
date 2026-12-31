@@ -76,6 +76,8 @@ public sealed class GitLabClient : IDisposable
     // Downloads: no automatic redirects and no token on the client, so the token is added
     // per hop and only to this host. See GetBytesAsync.
     private readonly HttpClient _raw;
+    // Uploads: the timeout covers the sending of the body as well as the answer.
+    private readonly HttpClient _sending;
     private readonly string? _token;
     private readonly GitLabTokenKind _kind;
     private readonly string _apiBase;
@@ -94,15 +96,8 @@ public sealed class GitLabClient : IDisposable
     {
         _apiBase = NormalizeApiBase(apiBaseUrl);
         Host = new Uri(_apiBase).Host;
-        _http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
-        _http.Timeout = timeout ?? TimeSpan.FromSeconds(20);
-        _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Junction/1.0 (+https://github.com/fredrikhu/hultui)");
-        if (!string.IsNullOrEmpty(token))
-        {
-            if (kind == GitLabTokenKind.Pat) _http.DefaultRequestHeaders.Add("PRIVATE-TOKEN", token);
-            else _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
+        _http = ForTheApi(timeout ?? TimeSpan.FromSeconds(20));
+        _sending = ForTheApi(timeout ?? TimeSpan.FromMinutes(2));
         _token = token;
         _kind = kind;
         _raw = handler is null
@@ -110,6 +105,18 @@ public sealed class GitLabClient : IDisposable
             : new HttpClient(handler, disposeHandler: false);
         _raw.Timeout = _http.Timeout;
         _raw.DefaultRequestHeaders.UserAgent.ParseAdd("Junction/1.0 (+https://github.com/fredrikhu/hultui)");
+
+        HttpClient ForTheApi(TimeSpan within)
+        {
+            var http = handler is null ? new HttpClient() : new HttpClient(handler, disposeHandler: false);
+            http.Timeout = within;
+            http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Junction/1.0 (+https://github.com/fredrikhu/hultui)");
+            if (string.IsNullOrEmpty(token)) return http;
+            if (kind == GitLabTokenKind.Pat) http.DefaultRequestHeaders.Add("PRIVATE-TOKEN", token);
+            else http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return http;
+        }
     }
 
     /// <summary>
@@ -418,6 +425,27 @@ public sealed class GitLabClient : IDisposable
         GetBytesAsync($"projects/{projectId}/uploads/{Uri.EscapeDataString(secret)}/{filename}", MaxUploadBytes, ct);
 
     /// <summary>
+    /// Uploads a file to the project, for a description or a note to link as
+    /// <see cref="GlUpload.Url"/>. Takes the <c>api</c> scope. A file larger than the instance
+    /// allows is answered with 413, and one past gitlab.com's daily amount with 429.
+    /// </summary>
+    public async Task<GitLabResult<GlUpload>> UploadFileAsync(long projectId, byte[] bytes, string fileName, string mimeType,
+        CancellationToken ct = default)
+    {
+        var file = new ByteArrayContent(bytes);
+        file.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+        // Quoted, and without the filename* that Add(content, name, fileName) writes as well: the
+        // form a browser sends.
+        file.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data") { Name = "\"file\"", FileName = $"\"{fileName}\"" };
+        using var form = new MultipartFormDataContent { file };
+        var res = await SendAsync(HttpMethod.Post, $"projects/{projectId}/uploads", form, GitLabJson.Default.GlUpload, ct, _sending).ConfigureAwait(false);
+        if (!res.Ok) return res.As<GlUpload>();
+        return res.Value.Body is { Url.Length: > 0 } upload
+            ? GitLabResult<GlUpload>.Success(upload)
+            : GitLabResult<GlUpload>.Fail(GitLabFailureKind.Invalid, $"{Host} did not say where it put the file");
+    }
+
+    /// <summary>
     /// A file's bytes. Redirects are followed here, not by the handler: an instance with
     /// object storage answers a download with a 302 to the bucket, and an automatic redirect
     /// carries every header but <c>Authorization</c> along — <c>PRIVATE-TOKEN</c> included — to
@@ -559,18 +587,19 @@ public sealed class GitLabClient : IDisposable
     internal readonly record struct Response<T>(T Body, int? NextPage);
 
     internal async Task<GitLabResult<Response<T>>> SendAsync<T>(HttpMethod method, string pathAndQuery, HttpContent? content,
-        JsonTypeInfo<T> type, CancellationToken ct)
+        JsonTypeInfo<T> type, CancellationToken ct, HttpClient? through = null)
     {
+        var http = through ?? _http;
         var url = pathAndQuery.StartsWith('?') ? _apiBase + pathAndQuery : _apiBase + "/" + pathAndQuery;
         using var request = new HttpRequestMessage(method, url) { Content = content };
         HttpResponseMessage response;
         try
         {
-            response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            return GitLabResult<Response<T>>.Fail(Classify(ex));
+            return GitLabResult<Response<T>>.Fail(Classify(ex, http.Timeout));
         }
 
         using (response)
@@ -602,10 +631,12 @@ public sealed class GitLabClient : IDisposable
         return null;
     }
 
-    private GitLabFailure Classify(Exception ex)
+    private GitLabFailure Classify(Exception ex) => Classify(ex, _http.Timeout);
+
+    private GitLabFailure Classify(Exception ex, TimeSpan timeout)
     {
         if (ex is TaskCanceledException or OperationCanceledException)
-            return new GitLabFailure(GitLabFailureKind.Timeout, $"{Host} did not answer within {_http.Timeout.TotalSeconds:0} s");
+            return new GitLabFailure(GitLabFailureKind.Timeout, $"{Host} did not answer within {timeout.TotalSeconds:0} s");
         if (ex is HttpRequestException hre)
         {
             var reason = hre.HttpRequestError switch
@@ -685,6 +716,7 @@ public sealed class GitLabClient : IDisposable
     {
         _http.Dispose();
         _raw.Dispose();
+        _sending.Dispose();
     }
 
     /// <summary>Builds <c>?a=1&amp;b=2</c>, skipping nulls, escaping values.</summary>
