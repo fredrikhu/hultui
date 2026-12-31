@@ -2049,6 +2049,10 @@ that stays left-to-right. That is what an LTR application showing user content
 needs. A fully mirrored interface is what an application *localized into* Hebrew
 or Arabic needs, and nothing in the tree asks for that yet.
 
+**2026-12-31:** it is designed and was tried, and is not built ([design/RIGHT-TO-LEFT.md](design/RIGHT-TO-LEFT.md)). It turned out not to
+need new names across the layout API: `Left` can mean the side a line starts on, and apps then mirror as they are. Most of the work is in
+the controls that draw themselves.
+
 ---
 
 ## Future Considerations
@@ -2062,4 +2066,4 @@ or Arabic needs, and nothing in the tree asks for that yet.
 - **Units for measurements** - points, percentage, etc. What makes sense; cm/inches do not.
 - **Theme improvements** - Color.Themed(light, dark) or something like that. We need to make some design decisions here.
 - **Keyboard navigation** - E.g. tab to focus next element (and possibility to decide what is next), arrows to change between radiobox selection.
-- **Right-to-left interface mirroring** - Logical (start/end) box sides through the layout API, mirrored flex/grid/absolute placement, scrollbar and gutter on the other edge. Distinct from right-to-left *text*, which is done; see the note above.
+- **Right-to-left interface mirroring** - Designed, not built: [design/RIGHT-TO-LEFT.md](design/RIGHT-TO-LEFT.md). Distinct from right-to-left *text*, which is done; see the note above.
