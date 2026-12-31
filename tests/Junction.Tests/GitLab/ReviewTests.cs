@@ -648,9 +648,11 @@ public class ReviewTests
             PastePicture(session);
             Assert.True(TreeHas(session, "Uploading picture…"));
 
+            // Beside the card: over the editor the wheel is the editor's, once its text is taller than it.
+            var row = ById(session, "review-composer")!.WindowBorderBox;
             void Wheel(int by, Func<bool> until)
             {
-                for (int i = 0; i < 60 && !until(); i++) { session.Window.Wheel(900, 380, 0, by); session.PumpFrames(2); }
+                for (int i = 0; i < 60 && !until(); i++) { session.Window.Wheel(row.X + 20, row.Y + 20, 0, by); session.PumpFrames(2); }
                 Assert.True(until());
             }
             Wheel(-1, () => ById(session, "review-composer") is null);
