@@ -84,6 +84,7 @@ public partial class JunctionApp
             onLoaded: data =>
             {
                 _changesHeadRead[path] = (refsGen, data.HeadMessage);
+                TakeWordsOfNewFiles(path, data);
                 if (PathEquals(path, _activeRepoPath)) OnChangesLoaded(data);
             });
     }
@@ -1642,6 +1643,7 @@ public partial class JunctionApp
         summary.PlaceholderText("Summary (required)")
             .OnTextChanged(q => { _commitSummary = q; ComposerTyped(summary: true, _summaryRef.Current?.CursorPosition ?? q.Length); })
             .Height(Dimension.Px(34)).FlexShrink(0)
+            .SpellCheck(RepoWords(_activeRepoPath))
             .TextColor(Nocturne.Text).WithRef(_summaryRef);
         // Every child of the composer is keyed, and that is all-or-nothing: a keyed child
         // among unkeyed siblings makes the reconciler match the whole list by key, and the
@@ -1656,6 +1658,7 @@ public partial class JunctionApp
         desc.PlaceholderText("Description")
             .OnTextChanged(q => { _commitDescription = q; ComposerTyped(summary: false, _descRef.Current?.CursorPosition ?? q.Length); })
             .Height(Dimension.Px(82))
+            .SpellCheck(RepoWords(_activeRepoPath))
             .TextColor(Nocturne.Text).WithRef(_descRef);
         desc.Key = "composer-description";
         box.AddChild(desc);

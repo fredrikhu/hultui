@@ -3,6 +3,7 @@ using Aperture.Core;
 using Aperture.Core.Requests;
 using Aperture.Core.Testing;
 using HultUI.Core.Accessibility;
+using HultUI.Core.Elements;
 using HultUI.Core.Platform;
 using HultUI.Headless;
 using Xunit;
@@ -979,6 +980,7 @@ public class RequestServerHostTests
             app.ToggleReport();
             PumpUntilShown(session, "What's wrong with Stonereach?");
             Click(session, "report-type-audio");
+            Assert.True(((TextAreaElement)session.Window.FindByAutomationId("report-message")!.Element).SpellCheck);
             session.Window.FindByAutomationId("report-message")!.Element.Focus();
             session.Window.TypeText("No sound after the first reel");
             Pump(session, 2);
@@ -1353,6 +1355,7 @@ public class RequestServerHostTests
             PumpUntilShown(session, "Your reports");
             app.Navigate(new Route(ApertureView.Issue, blocky.Id.ToString(), "The Lattice"));
             PumpUntilShown(session, "Blocky picture");
+            Assert.True(((TextAreaElement)session.Window.FindByAutomationId("issue-reply")!.Element).SpellCheck);
             session.Window.FindByAutomationId("issue-reply")!.Element.Focus();
             session.Window.TypeText("Only in the dark scenes");
             Pump(session, 2);

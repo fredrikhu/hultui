@@ -5,6 +5,7 @@ using HultUI.Core.Layout;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using HultUI.Core.Spelling;
 using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
@@ -185,6 +186,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     private void AfterHistoryStep()
     {
+        _spelling?.Edited(TextUndoHistory.EditKind.Other, _cursorPos);
         _preferredX = -1;
         _needsScrollToCursor = true;
         InvalidateLines();
@@ -272,6 +274,33 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// edited (no typing / Enter / Backspace / Delete / Cut / Paste), and no caret is
     /// drawn — a selectable read-only viewer (e.g. a code preview).</summary>
     public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
+
+    /// <summary>
+    /// Misspelled words get a wavy line, and the menu on one offers what it may have been meant to be,
+    /// "Add to dictionary" and "Ignore". For text the user writes in their own words, so off until asked
+    /// for. The system's checker is asked, in the user's languages, or in the field's own
+    /// (<see cref="Element.Language"/>). Never in a read-only area.
+    /// The builder is <c>.SpellCheck()</c>.
+    /// </summary>
+    public bool SpellCheck
+    {
+        get => _spelling is not null;
+        set => FieldSpelling.Turn(ref _spelling, this, value);
+    }
+
+    /// <summary>Words that are right in this area whatever a dictionary says: names of the app's, or of what the
+    /// text is about. Letter case counts as the set's own comparer says. A set that grows while the area
+    /// shows is taken up when the area is next drawn. Setting one turns <see cref="SpellCheck"/> on.</summary>
+    public IReadOnlySet<string>? SpellCheckWords
+    {
+        get => _spelling?.Right;
+        set
+        {
+            if (value is not null) SpellCheck = true;
+            if (_spelling is { } spelling) spelling.Right = value;
+        }
+    }
+    private FieldSpelling? _spelling;
 
     /// <summary>The most characters the user can put in the area, a line break counting as one; null,
     /// the default, for no limit. As <see cref="TextInputElement.MaxLength"/>.</summary>
@@ -450,6 +479,13 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         PlaceholderColor = s?.Placeholder ?? ti.PlaceholderColor ?? theme.Secondary;
         SelectionColor = s?.Selection ?? ti.SelectionColor ?? theme.Selection;
         CursorColor = s?.Cursor ?? ti.CursorColor ?? theme.TextColor;
+        if (_spelling is { } spelling) spelling.Color = theme.ErrorColor;
+    }
+
+    protected override void OnUnmounted()
+    {
+        _spelling?.Leave();
+        base.OnUnmounted();
     }
 
     public TextAreaElement()
@@ -465,6 +501,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         {
             _focused = false;
             _history.Seal();
+            _spelling?.DoneTyping();
             CancelComposition();
             MarkPaintDirty();
         });
@@ -495,6 +532,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
         return
         [
+            .. SpellingItems(),
             ContextMenuItem.Edit(EditCommand.Undo, () => Undo(), disabled: !CanUndo),
             ContextMenuItem.Edit(EditCommand.Redo, () => Redo(), disabled: !CanRedo),
             ContextMenuItem.Separator(),
@@ -505,6 +543,24 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             ContextMenuItem.Edit(EditCommand.SelectAll, () => { SelectAll(); MarkPaintDirty(); }, disabled: _text.Length == 0),
         ];
     }
+
+    /// <summary>What the menu begins with on a misspelled word: suggestions, and the ways to say it is right.</summary>
+    private IReadOnlyList<ContextMenuItem> SpellingItems() =>
+        !ShowsSpelling ? [] : _spelling!.MenuItems(_text, HardLineStart(_cursorPos), HardLineEnd(_cursorPos), SelectionStart, SelectionEnd, Correct);
+
+    // The menu was open for a while: only if the word is still there.
+    private void Correct(int start, string word, string correction)
+    {
+        if (string.CompareOrdinal(_text, start, word, 0, word.Length) != 0) return;
+        if (Replace(start, start + word.Length, correction, TextUndoHistory.EditKind.Other)) NotifyChanged();
+        MarkPaintDirty();
+    }
+
+    private bool ShowsSpelling => _spelling is not null && !ReadOnly && !_composition.IsActive;
+
+    // The line of the text itself, between its line breaks, whatever it wraps to.
+    private int HardLineStart(int pos) => pos == 0 ? 0 : _text.LastIndexOf('\n', pos - 1) + 1;
+    private int HardLineEnd(int pos) => _text.IndexOf('\n', pos) is var end and >= 0 ? end : _text.Length;
 
     public static TextAreaElement New(string text = "", [OriginFile] string? file = null, [OriginLine] int line = 0) =>
         new TextAreaElement { _text = text, _cursorPos = text.Length, _selectionStart = text.Length }
@@ -1862,6 +1918,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         _history.Record(kind, start, _text[start..end], inserted, _cursorPos, _selectionStart);
         _text = string.Concat(_text.AsSpan(0, start), inserted, _text.AsSpan(end));
         _cursorPos = _selectionStart = start + inserted.Length;
+        _spelling?.Edited(kind, _cursorPos);
         _preferredX = -1;
         _needsScrollToCursor = true;
         InvalidateLines();
@@ -2047,6 +2104,16 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     private void OnPointerDown(PointerDownEvent evt)
     {
+        if (evt.Button == PointerEvent.RightButton)
+        {
+            // The menu that opens next is about what is under the pointer: a press outside the selection
+            // moves the caret there first, as the rich text editor's does.
+            int pressed = PositionFromPoint(PointerToLayout(evt.Position));
+            if (!HasSelection || pressed < SelectionStart || pressed > SelectionEnd)
+                PlaceCaretAt(evt.Position, 1, KeyModifiers.None);
+            else _spelling?.DoneTyping();
+            return;
+        }
         if (evt.Button != 0) return;
         _touchPress = null;
         // A finger's press may be a scroll starting, which must leave the caret where it is, and the
@@ -2090,6 +2157,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             (_selectionStart, _cursorPos) = _dragAnchor;
         }
         _history.Seal();
+        _spelling?.DoneTyping();
         _preferredX = -1;
         _needsScrollToCursor = true;
         MarkPaintDirty();
@@ -2311,7 +2379,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     /// <summary>The caret's box before character <paramref name="index"/>, as the area draws it:
     /// on its visual line, under the area's own scroll.</summary>
-    private Rect CaretBoxAt(int index)
+    internal Rect CaretBoxAt(int index)
     {
         var contentBox = Layout.AbsoluteContentBox;
         var style = ResolvedInherited;
@@ -2784,6 +2852,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                         ctx.DrawText(lineText, lineRect, style, TextOverflow.Clip, 1);
                 }
             }
+            if (ShowsSpelling && IsEffectivelyEnabled && _text.Length > 0)
+                DrawSpellingMarks(ctx, contentBox, style, starts, lh, firstVisible, lastVisible);
         }
 
         // Draw cursor + preedit (a read-only viewer shows selection only, no caret).
@@ -2845,6 +2915,32 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         ctx.Pop(); // clip
 
         _bar.Paint(ctx, contentBox, totalHeight, _scrollOffsetY, vertical: true);
+    }
+
+    // A line of the text is checked whole, though only some of its rows may show: a word's own marks are
+    // drawn on the rows that hold it.
+    private void DrawSpellingMarks(IRenderContext ctx, Rect contentBox, ResolvedInheritedStyle style, IReadOnlyList<int> starts,
+        float lh, int firstVisible, int lastVisible)
+    {
+        var spelling = _spelling!;
+        if (!spelling.Begin()) return;
+        float baseline = ctx.MeasureFont(style).FirstBaseline(style.LineHeight);
+        int row = firstVisible;
+        while (row <= lastVisible)
+        {
+            int start = HardLineStart(starts[row]), end = HardLineEnd(starts[row]);
+            var marks = spelling.MarksOf(_text, start, end, _focused ? _cursorPos : -1);
+            for (; row <= lastVisible && starts[row] <= end; row++)
+            {
+                if (marks.Count == 0) continue;
+                var (rowStart, rowEnd) = VisualLineRange(starts, row);
+                float y = contentBox.Y + row * lh - _scrollOffsetY + baseline;
+                foreach (var (markStart, length) in marks)
+                    foreach (var r in SelectionRangesOnLine(row, rowStart, rowEnd,
+                        Math.Max(rowStart, start + markStart), Math.Min(rowEnd, start + markStart + length), style))
+                        spelling.Draw(ctx, contentBox.X + r.X0, contentBox.X + r.X1, y, style.FontSize);
+            }
+        }
     }
 
     /// <summary>The subset of <see cref="Spans"/> overlapping the visible line
@@ -3079,6 +3175,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             CursorWidth = area.CursorWidth;
             TextChanged = area.TextChanged;
             _maxLength = area._maxLength;
+            SpellCheck = area.SpellCheck;
+            SpellCheckWords = area.SpellCheckWords;
             Spans = area.Spans;
             Highlights = area.Highlights;
             GrowsWithContent = area.GrowsWithContent;

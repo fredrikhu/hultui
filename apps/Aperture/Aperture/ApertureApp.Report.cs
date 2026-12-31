@@ -185,6 +185,7 @@ public sealed partial class ApertureApp
                     _reportMessage = v;
                     if (said != (v.Trim().Length > 0)) MarkViewDirty();
                 })
+                .SpellCheck()
                 .Height(Dimension.Px(110)).TextColor(Halide.Text);
             message.AutomationId = "report-message";
             message.AccessibleName = "What's wrong";

@@ -57,6 +57,7 @@ public class CreateMergeRequestTests
             // GitLab issue (PC-1042 is not one of the open iids), so no Closes line.
             var title = (TextInputElement)ById(session, "create-mr-title")!;
             Assert.Equal("PC-1042: split a refund across tenders", title.Text);
+            Assert.True(title.SpellCheck);
             Assert.Null(ById(session, "create-mr-push-note"));      // upstream set, nothing ahead
             // The protection rules load behind the card; the line appears when they land.
             session.PumpUntil(() => TreeHas(session, "main is protected — maintainers can merge; the request waits for one of them."), TimeSpan.FromSeconds(15));

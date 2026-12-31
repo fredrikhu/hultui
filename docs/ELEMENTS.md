@@ -780,6 +780,8 @@ TextInput.New("initial text") // Pre-filled
 | `Masked` | `.Password()` | `bool` | `false` |
 | `ReadOnly` | `.ReadOnly()` | `bool` | `false` |
 | `MaxLength` | `.MaxLength(50)` | `int?` | `null` (no limit) |
+| `SpellCheck` | `.SpellCheck()` | `bool` | `false` |
+| `SpellCheckWords` | `.SpellCheck(words)` | `IReadOnlySet<string>?` | `null` |
 | `Spans` | `.Spans(spans)` | `IReadOnlyList<TextSpan>?` | `null` |
 | `AtomicRuns` | `.FindAtomicRuns(fn)` | `Func<string, IReadOnlyList<AtomicRun>?>?` | `null` |
 | `TextChanged` | `.OnTextChanged(handler)` | `Action<string>?` | `null` |
@@ -819,6 +821,28 @@ or two, most emoji are two or more. What is typed or pasted, committed by an inp
 what fits, never inside a character, and an emoji that does not fit whole stays out. Text set from code is not cut, and neither is
 text that was too long already: the user can shorten it. Nothing tells the user why typing stopped, so
 show the limit beside the field. `TextArea` has it too, where a line break is one.
+
+**`SpellCheck`** puts a wavy line, in the theme's `ErrorColor`, under misspelled words, and starts the menu on one with up to five
+suggestions, "Add to dictionary" and "Ignore". It is for text the user writes in their own words, so turn it on there: a
+message, a title, a description. `TextArea` has it too.
+
+```csharp
+TextInput.New(summary).SpellCheck()
+TextArea.New(message).SpellCheck(projectWords)      // right here, whatever a dictionary says
+TextArea.New(answer).SpellCheck().Language("fr")    // held to French, not to the user's languages
+```
+
+- **The system's checker is asked:** Windows' own, or Enchant on Linux where it is installed. Where there is none, or no dictionary for
+  the language, nothing is marked. `Application.SpellChecker` holds it: set your own `ISpellChecker`, or null for none.
+- **The languages are the user's own,** as they told the system. A word is right when one of them has it.
+- **Left alone:** the word being typed until the caret leaves it, names and code (`HultUI`, `Foo.Bar`, `--flag`, a path, anything between
+  backticks), and a line that is mostly wrong, which is in another language.
+- **`words`** is your set, and may grow while the field shows. Its comparer says whether letter case counts. Hand the same set on each build.
+- **"Add to dictionary"** adds to the user's words in the system, so other apps know the word too. "Ignore" lasts until the app closes.
+- A masked, read-only or disabled field is never checked, nor one of another `InputKind` than text, nor one that shows `AtomicRuns`.
+- A headless session starts without a checker, so a test does not depend on the machine: give it a `WordListSpellChecker`.
+
+A screen reader is not told of the marks yet. [The design](design/SPELL-CHECK.md) says what is left.
 
 **`Spans`** colours ranges of the value without changing it (mask-token highlighting, say),
 the same `TextSpan` that `TextElement` and `TextAreaElement` take. They are not drawn while
@@ -883,7 +907,7 @@ composition first, and neither publishes the PRIMARY selection.
 - Ctrl+Z to undo, Ctrl+Y or Ctrl+Shift+Z to redo
 - Ctrl+Left/Right for word navigation, Ctrl+Backspace/Delete to erase a word
 - Horizontal scroll when text overflows the box
-- Right-click menu: Undo, Redo, Cut, Copy, Paste, Select All
+- Right-click menu: Undo, Redo, Cut, Copy, Paste, Select All. The press moves the caret there first, unless it is inside the selection
 
 The Ctrl+letter chords match the letter printed on the key (`KeyDownEvent.LayoutKey`), not
 its position: on a German keyboard Ctrl+Z is the key `KeyCode` calls `Y`, and on a French one
@@ -2593,7 +2617,7 @@ TextArea.New("initial text")       // pre-filled; caret at the end
     .GrowsWithContent();           // as tall as its wrapped text; the page scrolls, not the area
 ```
 
-Those six are the only fluent members; everything else is a property.
+`.MaxLength(...)`, `.SpellCheck(...)` and `.Style(...)` are a text input's. Everything else is a property.
 
 **Growing with its text.** By default an area is the size layout gives it and scrolls its
 rows inside that — an editor pane. `GrowsWithContent` makes it measure as its wrapped rows
@@ -2609,6 +2633,7 @@ around the page does the scrolling. An explicit height or a flex grow still wins
 | `CanUndo`, `CanRedo` | read-only | false while `ReadOnly` |
 | `ReadOnly` | `bool` | as [a text input's](#3-textinputelement), without a caret |
 | `MaxLength` | `int?` | as a text input's; a line break counts as one |
+| `SpellCheck`, `SpellCheckWords` | `bool`, `IReadOnlySet<string>?` | as [a text input's](#3-textinputelement); only the lines on screen are checked |
 
 Undo and redo work as in `TextInputElement` — Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, `Undo()`,
 `Redo()`, the right-click menu — and a line break typed with Enter counts as typing, so a new

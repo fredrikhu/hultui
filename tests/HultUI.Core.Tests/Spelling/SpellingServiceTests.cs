@@ -5,7 +5,7 @@ using Xunit;
 namespace HultUI.Core.Tests.Spelling;
 
 /// <summary>What is known of a text's words, and how it comes to be known (docs/design/SPELL-CHECK.md §3.2 and §3.4).</summary>
-public class SpellingServiceTests
+public class SpellingServiceTests : ISpellingFollower
 {
     private readonly Queue<Action> _work = new(), _posted = new();
     private readonly SpellingService _spelling;
@@ -17,8 +17,10 @@ public class SpellingServiceTests
         {
             Checker = new WordListSpellChecker("en-US", "the", "color", "of", "text", "and", "word", "receive", "relieve"),
         };
-        _spelling.Changed += () => _changed++;
+        _spelling.Follow(this);
     }
+
+    void ISpellingFollower.SpellingChanged() => _changed++;
 
     private void Settle()
     {
@@ -26,12 +28,15 @@ public class SpellingServiceTests
         while (_posted.TryDequeue(out var posted)) posted();
     }
 
+    private bool Find(string line, string? language, IReadOnlySet<string>? right, int typingAt, List<(int, int)> marks) =>
+        _spelling.FindMarks(line, language, right, typingAt, typingAt, marks, out _);
+
     private string Marked(string line, string? language = null, IReadOnlySet<string>? right = null, int typingAt = -1)
     {
         var marks = new List<(int Start, int Length)>();
-        _spelling.FindMarks(line, language, right, typingAt, marks);
+        Find(line, language, right, typingAt, marks);
         Settle();
-        Assert.True(_spelling.FindMarks(line, language, right, typingAt, marks));
+        Assert.True(Find(line, language, right, typingAt, marks));
         return string.Join(' ', marks.Select(m => line.Substring(m.Start, m.Length)));
     }
 
@@ -39,14 +44,14 @@ public class SpellingServiceTests
     public void AWordIsMarked_OnceTheAnswerIsThere()
     {
         var marks = new List<(int, int)>();
-        Assert.False(_spelling.FindMarks("the colr", null, null, -1, marks));
+        Assert.False(Find("the colr", null, null, -1, marks));
         Assert.Empty(marks);
         Assert.Equal(0, _changed);
 
         Settle();
 
         Assert.Equal(1, _changed);   // both answers in one go
-        Assert.True(_spelling.FindMarks("the colr", null, null, -1, marks));
+        Assert.True(Find("the colr", null, null, -1, marks));
         Assert.Equal([(4, 4)], marks);
         Assert.Empty(_work);         // and nobody is asked again
     }
@@ -57,7 +62,7 @@ public class SpellingServiceTests
         var checker = new Counting();
         _spelling.Checker = checker;
         var marks = new List<(int, int)>();
-        for (int i = 0; i < 5; i++) _spelling.FindMarks("word word word", null, null, -1, marks);
+        for (int i = 0; i < 5; i++) Find("word word word", null, null, -1, marks);
         Settle();
         Assert.Equal(["word"], checker.Asked);
     }
@@ -74,7 +79,7 @@ public class SpellingServiceTests
     public void WithoutADictionary_NothingIsWrong_AndNothingMoreIsAsked()
     {
         Assert.Equal("", Marked("teh colr", "fr"));
-        Assert.True(_spelling.FindMarks("autre chose", "fr", null, -1, []));
+        Assert.True(Find("autre chose", "fr", null, -1, []));
         Assert.Empty(_work);
     }
 
@@ -109,7 +114,7 @@ public class SpellingServiceTests
     {
         var checker = new Counting();
         _spelling.Checker = checker;
-        for (int i = 3; i <= 8; i++) _spelling.FindMarks("the receive"[..(i + 3)], null, null, i + 3, []);
+        for (int i = 3; i <= 8; i++) Find("the receive"[..(i + 3)], null, null, i + 3, []);
         Settle();
         Assert.Equal(["the"], checker.Asked);
     }
@@ -129,7 +134,7 @@ public class SpellingServiceTests
         var marks = new List<(int, int)>();
         Marked("den gamla");
         // Two known to be wrong, two not known yet.
-        Assert.False(_spelling.FindMarks("den gamla mannen och", null, null, -1, marks));
+        Assert.False(Find("den gamla mannen och", null, null, -1, marks));
         Assert.Empty(marks);
     }
 
@@ -188,7 +193,7 @@ public class SpellingServiceTests
     [Fact]
     public void AnotherChecker_StartsFromNothingKnown_AndLateAnswersAreDropped()
     {
-        _spelling.FindMarks("the colour", null, null, -1, []);
+        Find("the colour", null, null, -1, []);
         while (_work.TryDequeue(out var work)) work();   // answered, and not yet told
         _spelling.Checker = new WordListSpellChecker("en-GB", "colour");
         Assert.Equal("the", Marked("the colour"));
@@ -198,11 +203,11 @@ public class SpellingServiceTests
     public void ACheckerThatFails_TellsTheApp_AndMarksNothing()
     {
         _spelling.Checker = new Suggesting(new() { ["en"] = [] }) { Before = () => throw new InvalidOperationException("mine") };
-        _spelling.FindMarks("the colr", null, null, -1, []);
+        Find("the colr", null, null, -1, []);
         while (_work.TryDequeue(out var work)) work();
         Assert.Equal("mine", Assert.Throws<InvalidOperationException>(_posted.Dequeue()).Message);
         var marks = new List<(int, int)>();
-        _spelling.FindMarks("the colr", null, null, -1, marks);
+        Find("the colr", null, null, -1, marks);
         Assert.Empty(marks);
     }
 

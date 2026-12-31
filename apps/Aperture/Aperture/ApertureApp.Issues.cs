@@ -422,6 +422,7 @@ public sealed partial class ApertureApp
                 _issueReply = v;
                 if (said != (v.Trim().Length > 0)) MarkViewDirty();
             })
+            .SpellCheck()
             .Height(Dimension.Px(90)).FlexShrink(0).TextColor(Halide.Text);
         message.AutomationId = "issue-reply";
         message.AccessibleName = "Reply";

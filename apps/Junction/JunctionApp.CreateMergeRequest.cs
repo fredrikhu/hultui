@@ -322,7 +322,7 @@ public partial class JunctionApp
         col.AddChild(branches);
 
         // Title + description.
-        col.AddChild(CreateMrField("Title", CreateMrInput(f.Title, "What this change does", v => CreateMrTitleTyped(f, v), "create-mr-title")));
+        col.AddChild(CreateMrField("Title", CreateMrInput(f.Title, "What this change does", v => CreateMrTitleTyped(f, v), "create-mr-title", RepoWords(f.Path))));
         var toolbar = CreateMrToolbar();
         f.Uploading = AddingPicture(_createMrDescRef);
         var desc = MarkdownEditor(f.Description, toolbar, _createMrDescRef, f.Path,
@@ -460,12 +460,14 @@ public partial class JunctionApp
         return col;
     }
 
-    private static Element CreateMrInput(string value, string placeholder, Action<string> onChange, string automationId)
+    private static Element CreateMrInput(string value, string placeholder, Action<string> onChange, string automationId,
+        IReadOnlySet<string> right)
     {
         var input = TextInput.New(value).Style(Ui.Field())
             .PlaceholderText(placeholder)
             .OnTextChanged(onChange)
             .Height(Dimension.Px(36)).FlexShrink(0)
+            .SpellCheck(right)
             .FontSize(13f).TextColor(Nocturne.Text);
         input.AutomationId = automationId;
         return input;

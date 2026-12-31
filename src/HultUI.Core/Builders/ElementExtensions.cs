@@ -203,6 +203,9 @@ public static class ElementExtensions
     public static T ReadOnly<T>(this T el, bool value = true) where T : TextInputElement { el.ReadOnly = value; return el; }
     /// <summary>The most characters the user can put in the field; see <see cref="TextInputElement.MaxLength"/>.</summary>
     public static T MaxLength<T>(this T el, int? length) where T : TextInputElement { el.MaxLength = length; return el; }
+    /// <summary>Marks misspelled words, but not the <paramref name="right"/> ones; see <see cref="TextInputElement.SpellCheck"/>
+    /// and <see cref="TextInputElement.SpellCheckWords"/>.</summary>
+    public static T SpellCheck<T>(this T el, IReadOnlySet<string>? right = null) where T : TextInputElement { el.SpellCheck = true; el.SpellCheckWords = right; return el; }
     /// <summary>A reusable look for this field, layered over the theme's; see <see cref="TextInputStyle"/>.</summary>
     public static T Style<T>(this T el, TextInputStyle? style) where T : TextInputElement { el.Style = style; return el; }
 
@@ -214,6 +217,9 @@ public static class ElementExtensions
     public static TextAreaElement ReadOnly(this TextAreaElement el, bool value = true) { el.ReadOnly = value; return el; }
     /// <summary>The most characters the user can put in the area; see <see cref="TextAreaElement.MaxLength"/>.</summary>
     public static TextAreaElement MaxLength(this TextAreaElement el, int? length) { el.MaxLength = length; return el; }
+    /// <summary>Marks misspelled words, but not the <paramref name="right"/> ones; see <see cref="TextAreaElement.SpellCheck"/>
+    /// and <see cref="TextAreaElement.SpellCheckWords"/>.</summary>
+    public static TextAreaElement SpellCheck(this TextAreaElement el, IReadOnlySet<string>? right = null) { el.SpellCheck = true; el.SpellCheckWords = right; return el; }
     public static TextAreaElement Spans(this TextAreaElement el, IReadOnlyList<TextSpan>? spans) { el.Spans = spans; return el; }
     /// <summary>Sets <see cref="TextAreaElement.Highlights"/>: backgrounds over the spans, such as
     /// find matches.</summary>

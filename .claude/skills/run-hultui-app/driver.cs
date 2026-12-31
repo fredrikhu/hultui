@@ -46,6 +46,7 @@ string seerrServer = "", seerrKeyFile = "";
 bool seerrDemo = false;
 bool seerrReporter = false;
 bool gitlab = false;
+bool spell = false;
 string theme = "";
 var steps = new List<string>();
 
@@ -92,6 +93,7 @@ for (int i = 0; i < args.Length; i++)
             screens = [new MonitorInfo("screen", "screen", bounds, bounds, scale, IsPrimary: true)];
             break;
         case "--gitlab": gitlab = true; break;
+        case "--spell": spell = true; break;
         case "--theme": theme = args[++i]; break;
         default: steps.Add(args[i]); break;
     }
@@ -110,6 +112,10 @@ Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", scratchConfig);      // Ju
 Environment.SetEnvironmentVariable("VESPER_CONFIG_DIR", scratchConfig);    // Vesper Commander
 
 using var session = HeadlessSession.Create(width, height, scale, options: new HeadlessOptions { TextScale = textSize, Monitors = screens });
+// The machine's own, which a window has by itself and a headless session starts without.
+if (spell)
+    session.Application.SpellChecker = (ISpellChecker)Activator.CreateInstance(
+        typeof(HultUI.Application).Assembly.GetType("HultUI.SystemSpellChecker", throwOnError: true)!)!;
 IDisposable? instance = null;
 try
 {
@@ -566,6 +572,13 @@ void Run(string step)
         case "key": Key(arg); break;
         case "type": Type(arg); break;
         case "click": Click(arg); break;
+        case "rclick":
+        {
+            var (x, y) = Point(arg);
+            session.Window.RightClick(x, y);
+            session.PumpFrames(3);
+            break;
+        }
         case "drag": Drag(arg); break;
         case "autoscroll": AutoScroll(arg); break;
         case "wheel": Wheel(arg); break;

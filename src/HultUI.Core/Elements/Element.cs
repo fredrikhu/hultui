@@ -1382,7 +1382,8 @@ public abstract partial class Element
     /// "zh-Hant"), where it is not the app's (<see cref="Localization.Strings.Language"/>): a quotation, a
     /// message, a field for a translation. Null, the default, takes the one above. A screen reader can then
     /// speak it with a voice for it: UIA's Culture, AT-SPI's Locale and <c>language</c>, a locale on
-    /// Android's text. It changes nothing drawn. A change is told.
+    /// Android's text. A field that checks spelling is held to it, which is all that it changes of what is drawn.
+    /// A change is told.
     /// </summary>
     /// <exception cref="ArgumentException">Not a language tag: "fr_FR", for "fr-FR".</exception>
     public string? Language
@@ -1395,6 +1396,7 @@ public abstract partial class Element
             if (value is not null) s_languages = true;
             _semantics = (_semantics ?? new()) with { Language = value };
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Language);
+            MarkPaintDirty();
         }
     }
 
@@ -1553,6 +1555,7 @@ public abstract partial class Element
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.HeadingLevel);
         if (was?.Language != now?.Language)
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.Language);
+            MarkPaintDirty();
         if ((was?.Required ?? false) != (now?.Required ?? false))
             NotifyAccessibilityPropertyChanged(AccessibilityProperties.IsRequired);
         if (was?.Error != now?.Error)

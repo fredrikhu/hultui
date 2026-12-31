@@ -549,6 +549,7 @@ public partial class JunctionApp
         ta.OnTextChanged(v => _rbRewordText = v)
             .Height(Dimension.Px(140))
             .FontFamily(Fonts.Mono).FontSize(12.5f)
+            .SpellCheck(RepoWords(_activeRepoPath))
             .TextColor(Nocturne.Text).WithRef(_rbRewordRef);
         taBox.AddChild(ta);
         body.AddChild(taBox);
