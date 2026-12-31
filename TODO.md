@@ -6,8 +6,8 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
 
 ## Up Next (in order)
 - **Rich text editor** — docs/plans/16-rich-text-editor.md; all nine stages done, and Junction's Create
-  MR description, review comments and replies use it. Left: pasting picture data (an upload hook), and
-  formatting as text attributes for a screen reader (UIA `FontWeight` and `IsItalic`, AT-SPI attribute runs).
+  MR description, review comments and replies use it. Left: a page that follows the caret while an editor on it
+  grows, and pasted pictures in Junction, uploaded to GitLab (`RichTextEditorElement.ImagePasted` is not set there).
 
 ## Deferred
 - **The card fill is probably too dark, but the measurements disagree** — on one capture of the
