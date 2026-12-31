@@ -260,11 +260,13 @@ jobs:
       # ([HanFontsFact], [DevanagariFontsFact], [ColourEmojiFact]); Vesper's [SevenZipFact]
       # does the same for 7z. These make them run. Golden images bring their own DejaVu.
       # Vulkan and OpenGL with a card in software, and what checks Vulkan's use: SkiaCardRenderSurfaceTests.
-      - name: Install fonts, 7-Zip, Vulkan and OpenGL
+      # Enchant and three dictionaries: SpellCheckerTests' [SystemDictionaryFact].
+      - name: Install fonts, 7-Zip, dictionaries, Vulkan and OpenGL
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
             fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip \
+            libenchant-2-2 hunspell-en-us hunspell-en-gb hunspell-sv \
             libvulkan1 mesa-vulkan-drivers vulkan-validationlayers \
             libegl1 libgl1 libgles2 libgl1-mesa-dri
 
