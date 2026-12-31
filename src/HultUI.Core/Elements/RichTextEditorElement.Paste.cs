@@ -26,6 +26,14 @@ public partial class RichTextEditorElement
     /// <summary>Told the exception <see cref="ImagePasted"/> threw (other than a cancellation).</summary>
     public Action<Exception>? ImagePasteFailed { get; set; }
 
+    /// <summary>
+    /// Whether a pasted picture is still being stored (<see cref="ImagePasted"/>), so that the document is
+    /// without it: an app that sends or saves the document and closes waits, or says so. When it turns false
+    /// the picture has come (<see cref="DocumentChanged"/>) or will not (<see cref="ImagePasteFailed"/> for a
+    /// failure, and <see cref="SelectionChanged"/>).
+    /// </summary>
+    public bool IsAddingImages => _toCome is not null;
+
     /// <summary>A picture the app is storing, and where it goes.</summary>
     private sealed class ImageToCome(RichPosition at)
     {
@@ -78,6 +86,7 @@ public partial class RichTextEditorElement
             (_toCome ??= []).Add(coming);
             _toComeIn = _state.Document;
             _needsScrollToCaret = true;
+            FollowCaret();
             ImagesToComeChanged();
             Announce(HultUIStrings.Current.AddingPicture);
             SelectionChanged?.Invoke();   // a toolbar's Undo has something to take back
@@ -102,9 +111,11 @@ public partial class RichTextEditorElement
         {
             failure = ex;
         }
-        if (coming.Image is null) Forget(coming);
+        bool none = coming.Image is null && _toCome?.Contains(coming) == true;
+        if (none) Forget(coming);
         PutInImages();
         if (failure is not null) ImagePasteFailed?.Invoke(failure);
+        if (none) SelectionChanged?.Invoke();   // a toolbar's Undo has it no longer, and no edit says so
     }
 
     // Those that have come, each once none pasted before it at its place is still to come: two pasted one
@@ -117,17 +128,28 @@ public partial class RichTextEditorElement
             // The user may have scrolled on to read: then the picture does not bring the view back.
             bool follow = CaretIsInView();
             Forget(next);
-            if (!_state.InsertImage(next.Image!, next.At, out var after)) continue;
-            foreach (var c in behind) c.At = after;
+            _pageStays = !follow;
+            try
+            {
+                if (!_state.InsertImage(next.Image!, next.At, out var after)) continue;
+                foreach (var c in behind) c.At = after;
+            }
+            finally { _pageStays = false; }
             if (!follow) _needsScrollToCaret = false;
         }
     }
 
+    // As it was last drawn, in the editor's own view and in the scroll views round it.
     private bool CaretIsInView()
     {
         if (!EnsureFreshLayout()) return true;
         var caret = CaretRect(_state.Selection.Focus, _upstream);
-        return caret.Bottom > _scrollY && caret.Y < _scrollY + Layout.AbsoluteContentBox.Height;
+        if (caret.Bottom <= _scrollY || caret.Y >= _scrollY + Layout.AbsoluteContentBox.Height) return false;
+        float top = WindowContentBox.Y + caret.Y - _scrollY;
+        for (var e = Parent; e is not null; e = e.Parent)
+            if (e is ScrollViewElement { WindowContentBox: var view } && (top + caret.Height <= view.Y || top >= view.Bottom))
+                return false;
+        return true;
     }
 
     /// <summary>The picture Undo would call off: the last one pasted, when nothing was edited since.</summary>

@@ -15,7 +15,7 @@ namespace HultUI;
 // The window itself: what it is made of, its root, its place on the screen, its owner, and its opening and
 // closing. The rest is in the other Window.*.cs files, one concern each: a frame is drawn in Window.Frame.cs
 // and an input is routed in Window.Input.cs.
-public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAnnouncer, IPreFrameHost, IDisplayScaleHost, IWindowClaimHost
+public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAnnouncer, IPreFrameHost, IDisplayScaleHost, IWindowClaimHost, ICaretFollower
 {
     private readonly LayoutEngine _layoutEngine;
     private readonly FocusManager _focusManager = new();

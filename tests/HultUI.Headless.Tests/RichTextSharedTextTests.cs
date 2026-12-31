@@ -118,9 +118,9 @@ public sealed class RichTextSharedTextTests : IDisposable
         var text = MoveAndRead(session, editor, KeyCode.Right);
         Assert.Same(shared.Geometry, text.Geometry);
 
-        // A text made afresh now answers as the one read, but after a scroll: the key's frame then
-        // scrolls the caret back into view after the text was made, so the two show different parts.
-        void NotShared(string what, Action change, bool compare = true)
+        // A text made afresh now answers as the one read, also after a scroll: the key's frame has the caret
+        // in view before the text is made.
+        void NotShared(string what, Action change)
         {
             Read(editor);
             session.PumpFrame();
@@ -128,7 +128,7 @@ public sealed class RichTextSharedTextTests : IDisposable
             session.PumpFrame();
             var after = MoveAndRead(session, editor, KeyCode.Right);
             Assert.True(!ReferenceEquals(text.Geometry, after.Geometry), $"{what}: the tables were shared");
-            if (compare) AssertSameAnswers(Fresh(editor), after);
+            AssertSameAnswers(Fresh(editor), after);
             text = after;
         }
 
@@ -139,9 +139,14 @@ public sealed class RichTextSharedTextTests : IDisposable
         int visibleEnd = text.VisibleEnd;
         NotShared("a height change", () => { editor.Height(40); editor.MarkLayoutDirty(); });
         Assert.NotEqual(visibleEnd, text.VisibleEnd);
-        NotShared("a scroll", () => editor.ScrollOffsetY = 60, compare: false);
-        // And back to sharing once only the caret moves again (the move after the scroll brought
-        // the caret back into view, which is a scroll of its own).
+        // Scrolled away from the caret, which the key brings back: the part on screen is the one read before.
+        editor.ScrollOffsetY = 60;
+        session.PumpFrame();
+        var back = MoveAndRead(session, editor, KeyCode.Right);
+        Assert.Same(text.Geometry, back.Geometry);
+        AssertSameAnswers(Fresh(editor), back);
+        NotShared("a scroll", () => editor.State.Select(RichSelection.Caret(4, 0)));   // a caret out of sight
+        // And back to sharing once only the caret moves again.
         var settled = MoveAndRead(session, editor, KeyCode.Left);
         var again = MoveAndRead(session, editor, KeyCode.Right);
         Assert.Same(settled.Geometry, again.Geometry);

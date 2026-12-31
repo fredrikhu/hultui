@@ -398,6 +398,53 @@ public partial class RichTextEditorElement
         else if (caret.Bottom > _scrollY + viewport) _scrollY = caret.Bottom - viewport;
     }
 
+    // ── The page round the editor follows the caret ──
+
+    // While the caret is put where the user points, or everything is selected: the page stays where it is.
+    private bool _pageStays;
+
+    /// <summary>Has the scroll views round the editor show the caret after the next layout: an edit moved it, or
+    /// a key. Not a press, which goes where the user is looking, nor Select all, nor a document handed in.</summary>
+    private void FollowCaret(bool unfocused = false)
+    {
+        if (!_loading && !_pageStays) (OverlayHost as ICaretFollower)?.FollowCaret(this, unfocused);
+    }
+
+    /// <summary>Selects with the page left where it is.</summary>
+    private void SelectInPlace(RichPosition anchor, RichPosition focus)
+    {
+        _pageStays = true;
+        try { _state.Select(anchor, focus); }
+        finally { _pageStays = false; }
+    }
+
+    /// <summary><see cref="RichEditState.MoveTo"/>, with the page left where it is.</summary>
+    private void MoveInPlace(RichPosition to, bool extend) =>
+        SelectInPlace(extend ? _state.Selection.Anchor : to, to);
+
+    private void SelectAll() => SelectInPlace(_state.Document.Start, _state.Document.End);
+
+    Rect? IFollowedCaret.CaretToFollow()
+    {
+        if (_renderCtx is null) return null;
+        var content = Layout.AbsoluteContentBox;
+        if (!ReferenceEquals(_laidOutDocument, _state.Document) || _laidOutWidth != content.Width)
+            EnsureLayout(_renderCtx, content.Width);
+        if (_blocks.Count == 0) return null;
+        // The editor's own view first, as the paint after this does again, so the box is where the caret will be.
+        if (_needsScrollToCaret) ScrollCaretIntoView(content.Height);
+        _scrollY = Math.Clamp(_scrollY, 0, MaxScrollY());
+
+        var caret = FromDocument(CaretRect(_state.Selection.Focus, _upstream));
+        // With the first line comes the field's top edge, with the last its bottom one: a field that grows as
+        // it is typed in would otherwise run into the end of the view with its border and padding cut off.
+        // What the editor's own view hides of a caret, a picture taller than it, is not the page's to show.
+        var border = Layout.AbsoluteBorderBox;
+        float top = caret.Y <= content.Y + 0.5f ? border.Y : caret.Y;
+        float bottom = caret.Bottom >= content.Bottom - 0.5f ? border.Bottom : caret.Bottom;
+        return new Rect(caret.X, top, caret.Width, Math.Max(0, bottom - top));
+    }
+
     /// <inheritdoc cref="ScrollViewElement.MiddleClickAutoScroll"/>
     public bool MiddleClickAutoScroll { get; set; } = true;
 

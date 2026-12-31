@@ -5,9 +5,10 @@ Open work only. When something is done, its note goes in that month's file in
 goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Up Next (in order)
-- **Rich text editor** — docs/plans/16-rich-text-editor.md; all nine stages done, and Junction's Create
-  MR description, review comments and replies use it. Left: a page that follows the caret while an editor on it
-  grows, and pasted pictures in Junction, uploaded to GitLab (`RichTextEditorElement.ImagePasted` is not set there).
+- **Selectable labels as text for assistive technology** — text fields, text areas, the rich text editor,
+  the terminal and a canvas with a `TextSource` offer their text to be read by word and line (UIA's text
+  pattern, AT-SPI `Text`). A label (`TextElement.Selectable`) does not: a screen reader reads it as a whole
+  and cannot tell what the mouse or the keyboard selected in it.
 
 ## Deferred
 - **The card fill is probably too dark, but the measurements disagree** — on one capture of the
@@ -24,10 +25,8 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
 - **Rich text editor: dragging to resize pictures and columns** — the rest of plan 16's stage 9, for
   later (decided 2026-12-28). Not planned: estimated heights for blocks off screen, so that opening a long
   document costs a screenful. Opening 5,000 blocks takes 15.5 ms, about one frame.
-- **Selectable labels as text for assistive technology** — text fields, text areas, the rich text editor,
-  the terminal and a canvas with a `TextSource` offer their text to be read by word and line (UIA's text
-  pattern, AT-SPI `Text`). A label (`TextElement.Selectable`) does not: a screen reader reads it as a whole
-  and cannot tell what the mouse or the keyboard selected in it.
+- **A page that follows the caret of a `TextArea` that grows** — `GrowsWithContent` leaves the page where it is as
+  the text grows out of sight. The rich text editor's way fits it: `ICaretFollower`, docs/FOCUS.md, "Scrolled into view".
 - **AT-SPI `EditableText`** — an assistive tool cannot set a field's text on Linux, as it can on Windows
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for
