@@ -1089,6 +1089,10 @@ public class GitRepository
         return paths;
     }
 
+    /// <summary>The names of the files in the index, each with a NUL after it: empty where it cannot be read.
+    /// The index alone is read, not the working tree.</summary>
+    public string FileNames() => GitProcess.Run(Path, "ls-files", "-z") is { Success: true } result ? result.Stdout : "";
+
     // ── Commit ──
 
     public GitResult Commit(string message, bool sign = false)

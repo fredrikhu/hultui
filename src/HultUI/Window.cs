@@ -7,6 +7,7 @@ using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using HultUI.Core.Spelling;
 using HultUI.Core.Styling;
 using HultUI.Core.Threading;
 
@@ -15,7 +16,7 @@ namespace HultUI;
 // The window itself: what it is made of, its root, its place on the screen, its owner, and its opening and
 // closing. The rest is in the other Window.*.cs files, one concern each: a frame is drawn in Window.Frame.cs
 // and an input is routed in Window.Input.cs.
-public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAnnouncer, IPreFrameHost, IDisplayScaleHost, IWindowClaimHost, ICaretFollower
+public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAnnouncer, IPreFrameHost, IDisplayScaleHost, IWindowClaimHost, ICaretFollower, ISpellingHost
 {
     private readonly LayoutEngine _layoutEngine;
     private readonly FocusManager _focusManager = new();
@@ -29,6 +30,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     internal IPlatformWindow PlatformWindow { get; }
 
     internal Application Application { get; }
+
+    SpellingService ISpellingHost.Spelling => Application.Spelling;
 
     /// <summary>
     /// The native window title, live: assigning re-titles the window the OS already

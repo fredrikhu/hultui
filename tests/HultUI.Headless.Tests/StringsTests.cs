@@ -137,6 +137,11 @@ public sealed partial class StringsTests
                 scene.Key(KeyCode.Escape);
             }
         },
+        ["the menu on a misspelled word"] = scene =>
+        {
+            scene.Session.Application.SpellChecker = new WordListSpellChecker("en", "the");
+            scene.Menu(scene.Show(Box.New().Children(TextInput.New(App("wrod")).SpellCheck().Width(60))).Children[0]);
+        },
         ["the rich text editor's menus"] = scene =>
         {
             var link = RichBlock.Paragraph(App("text"), new RichSpan(0, 6, RichMarks.None with { Link = "https://a" }));

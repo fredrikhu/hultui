@@ -1,6 +1,6 @@
 # Spell-check in text fields — design
 
-**Status (2026-12-31): decided, and being built in the stages of §6. Stage 1 is done: no field shows marks yet.**
+**Status (2026-12-31): decided, and being built in the stages of §6. Stages 1 and 2 are done: `TextInput` and `TextArea` have it.**
 
 A field where people write prose should underline misspelled words and offer corrections in its menu. In our apps
 that is above all Junction's commit messages and merge request descriptions. This note says how, and what was tried.
@@ -131,7 +131,8 @@ These messages are long, on average 145 checked words.
 - **A wavy line in the theme's error colour,** drawn over the text. It moves nothing, so it costs no layout.
 - **Worked out from the text, never stored with it.** There is nothing to move along when text is inserted, undone or replaced. Only lines on screen are checked, and the
   result is kept per line until that line changes.
-- **Not under the word being typed.** The mark comes when the caret leaves the word.
+- **Not under the word being typed.** The mark comes when the caret leaves the word. A word is being typed when the last typed or
+  deleted character is in it and the caret is still there. So a mark stays when the caret comes back to its word, until something is typed.
 - **Never** in password fields, read-only fields, or a field whose `TextInputKind` is something other than ordinary text.
 
 ### 3.6 The menu
@@ -183,7 +184,7 @@ search or a branch name. A forgotten field the other way only lacks something.
 | Stage | What | Size (an estimate) |
 |---|---|---|
 | 1 (done) | The interface, the word rule, the Windows and Linux checkers, languages | M |
-| 2 | Marks and menu in `TextInput` and `TextArea`; Junction's commit message and title; Aperture's two fields | M |
+| 2 (done) | Marks and menu in `TextInput` and `TextArea`; Junction's commit message and title; Aperture's two fields | M |
 | 3 | The same in `RichTextEditor`; Junction's descriptions and comments | S |
 | 4 | Screen readers, heard in NVDA, Narrator and Orca | M |
 | 5 | A setting in Junction to turn it off, docs, the RPMs' recommendation | S |
@@ -206,12 +207,17 @@ Windows' checker was tried by itself, in a small program on a Windows 11 PC.
 | What does Enchant cost? | Loading: 3 ms for English, 29 ms for German, 61 ms for Swedish. Then 0.02 ms a word at most. So it belongs on a worker |
 | What does a typed key cost, with about 3,400 characters on screen? | `TextArea`: 0.55 → 0.63 ms and 15.5 → 21.6 KB. Rich text: 0.54 → 0.73 ms and 13.9 → 23.5 KB. That is with nothing kept per line, which the real build does |
 
-**Not tried:** the whole of it on Windows (only the checker was), "Add to dictionary" on either system, a NativeAOT build, any screen reader, and the
-rule for a paragraph in another language inside the build (it was measured on text files).
+Since then, in the build: a NativeAOT Junction on Linux marks a commit message and opens the menu on a word, and the build machines' tests add a word to
+the user's dictionary on both systems.
 
-Three traps:
+**Not tried:** the marks and the menu in a window on Windows, and any screen reader.
+
+Five traps:
 
 - **Asking Windows for a checker can give another language than you asked for,** and `IsSupported` says yes all the same. Go by `SupportedLanguages`.
+- **Windows answers `E_INVALIDARG` for a language that is not there,** which .NET makes an `ArgumentException`, not a `COMException`. So every answer is
+  read from its result code.
+- **Windows does not know an added word at once.** It reads the user's list from disk a moment later. HultUI therefore takes a learned word as right itself.
 - **Check a line of text whole, not row by row.** A path that wraps is otherwise two pieces, and the second no longer looks like a path.
 - **Enchant may list a plain "en" beside "en_US" and "en_GB".** It is Aspell's, and marks "colour". The other two go before it.
 

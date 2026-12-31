@@ -5,6 +5,25 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Text fields can check spelling
+
+**New.** `.SpellCheck()` on a `TextInput` or a `TextArea` underlines misspelled words and offers corrections in the field's menu. The
+system's own spell-checker is asked, in the user's languages: Windows', or Enchant on Linux where it is installed.
+`.SpellCheck(words)` takes words that are right in that field. `Application.SpellChecker` holds the checker. Set an `ISpellChecker` of your
+own, or null for none. `WordListSpellChecker` is one for tests.
+
+**What to do.** Turn it on for the fields where people write prose. It is off elsewhere. If you translate HultUI, there are three new
+strings: `AddToDictionary`, `IgnoreSpelling` and `NoSpellingSuggestions`.
+
+**Why.** See `docs/ELEMENTS.md`, "TextInputElement".
+
+### A right-click in a text field moves the caret
+
+**Changed.** The right button's press in a `TextInput` or a `TextArea` moves the caret to it, unless it is inside the selection, so the menu
+is about what was clicked. Paste goes there. It went to where the caret was. The rich text editor did this already.
+
+**What to do.** Nothing.
+
 ### The page follows the caret of a rich text editor that grows
 
 **Fixed.** An editor with `AutoHeight` in a scroll view grew out of sight as text was typed: the page stayed where it was. The

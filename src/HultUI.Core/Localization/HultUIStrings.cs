@@ -46,6 +46,12 @@ public class HultUIStrings : StringTable
     public virtual string Paste => "Paste";
     /// <summary>Menu item.</summary>
     public virtual string SelectAll => "Select All";
+    /// <summary>Menu item on a misspelled word: it is right, and goes to the user's own words.</summary>
+    public virtual string AddToDictionary => "Add to dictionary";
+    /// <summary>Menu item on a misspelled word: it is not marked any more until the application closes.</summary>
+    public virtual string IgnoreSpelling => "Ignore";
+    /// <summary>In the menu on a misspelled word, where the spell-checker has no word to suggest for it.</summary>
+    public virtual string NoSpellingSuggestions => "No suggestions";
     /// <summary>Spoken name of the "⋯" on the bar over a finger's selection, which opens the whole menu.</summary>
     public virtual string More => "More";
 

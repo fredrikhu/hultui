@@ -27,13 +27,13 @@ public class SpellCheckerTests
         var spelling = session.Application.Spelling;
         var marks = new List<(int Start, int Length)>();
 
-        Assert.False(spelling.FindMarks("teh text", null, null, -1, marks));
+        Assert.False(spelling.FindMarks("teh text", null, null, -1, -1, marks, out _));
         session.PumpFrame();
-        Assert.True(spelling.FindMarks("teh text", null, null, -1, marks));
+        Assert.True(spelling.FindMarks("teh text", null, null, -1, -1, marks, out _));
         Assert.Equal([(0, 3)], marks);
 
         // Suggestions are for a menu that opens now: no frame between, also with work waiting for one.
-        spelling.FindMarks("another", null, null, -1, marks);
+        spelling.FindMarks("another", null, null, -1, -1, marks, out _);
         Assert.Equal(["the"], spelling.Suggest("teh", null));
     }
 

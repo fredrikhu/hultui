@@ -3,6 +3,12 @@ using HultUI.Core.Platform;
 
 namespace HultUI.Core.Spelling;
 
+/// <summary>Told on the UI thread that more is known of the words, or that one became right.</summary>
+internal interface ISpellingFollower
+{
+    void SpellingChanged();
+}
+
 /// <summary>
 /// An application's spell-checking: what is known of each word so far, and the work off the UI thread that
 /// finds out about the rest. Everything here is called on the UI thread, and the
@@ -44,6 +50,10 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
     private readonly List<Question> _questions = [];
     private readonly Queue<Action> _jobs = new();
     private bool _scheduled;
+    private List<(ISpellChecker Checker, string Language, string Word, bool Right, bool NoDictionary)> _answered = [];
+
+    // How many words were asked about and not told yet.
+    private int _open;
 
     // Held for as long as the checker is asked: one thread at a time.
     private readonly Lock _asking = new();
@@ -60,27 +70,50 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
             if (ReferenceEquals(_checker, value)) return;
             _checker = value;
             _answers.Clear();
+            _open = 0;
             lock (_gate) _questions.Clear();
-            Changed?.Invoke();
+            Changed();
         }
     }
 
-    /// <summary>More is known, or a word became right: a field that shows marks looks again.</summary>
-    public event Action? Changed;
+    // Weakly: a window that closes, or gets another root, unmounts nothing, and its fields would stay with it.
+    private readonly List<WeakReference<ISpellingFollower>> _followers = [];
+
+    /// <summary>The fields that are told, for tests.</summary>
+    internal int FollowerCount => _followers.Count(f => f.TryGetTarget(out _));
+
+    /// <summary>Tells the follower of what changes from now on, for as long as something else holds it.</summary>
+    public void Follow(ISpellingFollower follower) => _followers.Add(new(follower));
+
+    /// <summary>Tells it no more.</summary>
+    public void Unfollow(ISpellingFollower follower) =>
+        _followers.RemoveAll(f => !f.TryGetTarget(out var other) || other == follower);
+
+    private void Changed()
+    {
+        bool gone = false;
+        for (int i = 0; i < _followers.Count; i++)
+            if (_followers[i].TryGetTarget(out var follower)) follower.SpellingChanged();
+            else gone = true;
+        if (gone) _followers.RemoveAll(f => !f.TryGetTarget(out _));
+    }
 
     /// <summary>
     /// Puts the misspelled words of <paramref name="line"/> in <paramref name="marks"/>, first cleared. False when
-    /// some of its words are not known yet: they are asked about, and <see cref="Changed"/> is raised after.
+    /// some of its words are not known yet: they are asked about, and the followers are told when they are.
     /// </summary>
     /// <param name="line">A whole line of the text (<see cref="SpellingWords.Find"/>).</param>
     /// <param name="language">The language the text is known to be in; null for the user's own.</param>
     /// <param name="right">Words that are right in this text whatever a dictionary says.</param>
-    /// <param name="typingAt">Where a word is being typed: the word there is not looked at yet. -1 for nowhere.</param>
+    /// <param name="typedAt">Where the last character was typed; -1 for nowhere.</param>
+    /// <param name="caret">Where the caret is. A word that holds both is being typed: it is not looked at yet.</param>
     /// <param name="marks">Gets the misspelled words, first to last.</param>
-    public bool FindMarks(ReadOnlySpan<char> line, string? language, IReadOnlySet<string>? right, int typingAt,
-        List<(int Start, int Length)> marks)
+    /// <param name="typing">Whether there was a word being typed.</param>
+    public bool FindMarks(ReadOnlySpan<char> line, string? language, IReadOnlySet<string>? right, int typedAt, int caret,
+        List<(int Start, int Length)> marks, out bool typing)
     {
         marks.Clear();
+        typing = false;
         if (_checker is not { } checker) return true;
         var answers = AnswersFor(language);
         if (answers.NoDictionary) return true;
@@ -90,7 +123,11 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
         int looked = 0, unknown = 0;
         foreach (var (start, length) in _words)
         {
-            if (typingAt >= start && typingAt <= start + length) continue;
+            if (typedAt >= start && typedAt <= start + length && caret >= start && caret <= start + length)
+            {
+                typing = true;
+                continue;
+            }
             looked++;
             switch (IsRight(line.Slice(start, length), answers, checker, language ?? "", right))
             {
@@ -102,6 +139,19 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
         // wrong here, or such a text would show its marks until the last answer is in.
         if (looked >= MinWordsToTellLanguage && marks.Count > 0 && (marks.Count + unknown) * 2 > looked) marks.Clear();
         return unknown == 0;
+    }
+
+    /// <summary>Waits for the words asked about so far, but not longer than a menu can.</summary>
+    public void Settle()
+    {
+        if (_open == 0) return;
+        var done = new ManualResetEventSlim();
+        Do(() =>
+        {
+            try { AnswerAll(); }
+            finally { done.Set(); }
+        }, now: true);
+        if (done.Wait(suggestionWait)) Take();
     }
 
     /// <summary>What a wrong word may have been meant to be, at most <see cref="MaxSuggestions"/>, one from each
@@ -135,7 +185,7 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
     public void Ignore(string word)
     {
         _passed.Add(word);
-        Changed?.Invoke();
+        Changed();
     }
 
     private Answers AnswersFor(string? language)
@@ -152,6 +202,7 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
         if (answers.Asked.GetAlternateLookup<ReadOnlySpan<char>>().Contains(word)) return null;
         var question = word.ToString();
         answers.Asked.Add(question);
+        _open++;
         lock (_gate) _questions.Add(new(checker, language, question));
         Start();
         return null;
@@ -189,21 +240,15 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
             while (true)
             {
                 Action? job;
-                Question[] questions = [];
                 lock (_gate)
                 {
                     _scheduled = false;
-                    if (!_jobs.TryDequeue(out job))
-                    {
-                        questions = [.. _questions];
-                        _questions.Clear();
-                    }
+                    if (!_jobs.TryDequeue(out job) && _questions.Count == 0) return;
                 }
-                if (job is null && questions.Length == 0) return;
                 try
                 {
                     if (job is not null) job();
-                    else Answer(questions);
+                    else AnswerAll();
                 }
                 catch (Exception e)
                 {
@@ -215,21 +260,26 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
         }
     }
 
-    private void Answer(Question[] questions)
+    private void AnswerAll()
     {
-        // The last one's: what an earlier checker was asked, nobody waits for.
-        var checker = questions[^1].Checker;
-        var answers = new List<(string Language, string Word, bool Right, bool NoDictionary)>(questions.Length);
+        Question[] questions;
+        lock (_gate)
+        {
+            questions = [.. _questions];
+            _questions.Clear();
+        }
+        if (questions.Length == 0) return;
+        var answers = new List<(ISpellChecker, string, string, bool, bool)>(questions.Length);
         foreach (var question in questions)
         {
-            if (question.Checker != checker) continue;
-            var dictionaries = DictionariesFor(checker, question.Language);
+            var dictionaries = DictionariesFor(question.Checker, question.Language);
             bool right = dictionaries.Count == 0;
             var word = SpellingWords.Question(question.Word);
-            for (int i = 0; i < dictionaries.Count && !right; i++) right = checker.IsRight(word, dictionaries[i]);
-            answers.Add((question.Language, question.Word, right, dictionaries.Count == 0));
+            for (int i = 0; i < dictionaries.Count && !right; i++) right = question.Checker.IsRight(word, dictionaries[i]);
+            answers.Add((question.Checker, question.Language, question.Word, right, dictionaries.Count == 0));
         }
-        post(() => Take(checker, answers));
+        lock (_gate) _answered.AddRange(answers);
+        post(Take);
     }
 
     private IReadOnlyList<string> Merged(ISpellChecker checker, string language, string word)
@@ -263,17 +313,25 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
 
     // ──── Back on it ────
 
-    private void Take(ISpellChecker checker, List<(string Language, string Word, bool Right, bool NoDictionary)> answers)
+    private void Take()
     {
-        if (_checker != checker) return;
-        foreach (var (language, word, right, noDictionary) in answers)
+        List<(ISpellChecker Checker, string Language, string Word, bool Right, bool NoDictionary)> answered;
+        lock (_gate)
         {
+            if (_answered.Count == 0) return;   // Settle was before it
+            (answered, _answered) = (_answered, []);
+        }
+        bool any = false;
+        foreach (var (checker, language, word, right, noDictionary) in answered)
+        {
+            if (checker != _checker) continue;   // asked of the one before
             var of = AnswersFor(language);
-            of.Asked.Remove(word);
+            if (of.Asked.Remove(word)) _open--;
             if (of.Known.Count >= MaxKnown) of.Known.Clear();
             of.Known[word] = right;
             of.NoDictionary = noDictionary;
+            any = true;
         }
-        Changed?.Invoke();
+        if (any) Changed();
     }
 }

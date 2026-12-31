@@ -4,6 +4,7 @@ using HultUI.Core.Layout;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
+using HultUI.Core.Spelling;
 using HultUI.Core.Styling;
 
 namespace HultUI.Core.Elements;
@@ -102,6 +103,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     private void CommitUndone(ShownMap? map, int caret, int anchor, int bias = 0)
     {
         SetMap(map);
+        _spelling?.Edited(TextUndoHistory.EditKind.Other, caret);
         _cursorPos = SnapToBoundary(caret, bias);
         _selectionStart = SnapToBoundary(anchor, bias);
         RemeasureIfValueWidthChanged();
@@ -291,6 +293,34 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     public bool ReadOnly { get => IsReadOnlyField; set => IsReadOnlyField = value; }
 
     /// <summary>
+    /// Misspelled words get a wavy line, and the menu on one offers what it may have been meant to be,
+    /// "Add to dictionary" and "Ignore". For text the user writes in their own words, so off until asked
+    /// for. The system's checker is asked, in the user's languages, or in the field's own
+    /// (<see cref="Element.Language"/>). Never in a masked or read-only field, nor one
+    /// whose <see cref="InputKind"/> is something else than text.
+    /// The builder is <c>.SpellCheck()</c>.
+    /// </summary>
+    public bool SpellCheck
+    {
+        get => _spelling is not null;
+        set => FieldSpelling.Turn(ref _spelling, this, value);
+    }
+
+    /// <summary>Words that are right in this field whatever a dictionary says: names of the app's, or of what the
+    /// text is about. Letter case counts as the set's own comparer says. A set that grows while the field
+    /// shows is taken up when the field is next drawn. Setting one turns <see cref="SpellCheck"/> on.</summary>
+    public IReadOnlySet<string>? SpellCheckWords
+    {
+        get => _spelling?.Right;
+        set
+        {
+            if (value is not null) SpellCheck = true;
+            if (_spelling is { } spelling) spelling.Right = value;
+        }
+    }
+    private FieldSpelling? _spelling;
+
+    /// <summary>
     /// The most characters the user can put in the field, as <see cref="Text"/>'s length counts them
     /// (UTF-16 units, as HTML's <c>maxlength</c>: most emoji are 2 or more); null, the default, for no limit.
     /// What does not fit is left out: typed, pasted (the start goes in), chosen by an input method or
@@ -441,6 +471,13 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         PlaceholderColor = s?.Placeholder ?? ti.PlaceholderColor ?? theme.Secondary;
         SelectionColor = s?.Selection ?? ti.SelectionColor ?? theme.Selection;
         CursorColor = s?.Cursor ?? ti.CursorColor ?? theme.TextColor;
+        if (_spelling is { } spelling) spelling.Color = theme.ErrorColor;
+    }
+
+    protected override void OnUnmounted()
+    {
+        _spelling?.Leave();
+        base.OnUnmounted();
     }
 
     public TextInputElement()
@@ -458,6 +495,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         {
             _focused = false;
             _history.Seal();
+            _spelling?.DoneTyping();
             CancelComposition();
             MarkPaintDirty();
         });
@@ -485,6 +523,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
 
         return
         [
+            .. SpellingItems(),
             ContextMenuItem.Edit(EditCommand.Undo, () => Undo(), disabled: !CanUndo),
             ContextMenuItem.Edit(EditCommand.Redo, () => Redo(), disabled: !CanRedo),
             ContextMenuItem.Separator(),
@@ -495,6 +534,24 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
             ContextMenuItem.Edit(EditCommand.SelectAll, SelectAll, disabled: _text.Length == 0),
         ];
     }
+
+    /// <summary>What the menu begins with on a misspelled word: suggestions, and the ways to say it is right.</summary>
+    private IReadOnlyList<ContextMenuItem> SpellingItems() =>
+        ShowsSpelling ? _spelling!.MenuItems(_text, 0, _text.Length, SelectionStart, SelectionEnd, Correct) : [];
+
+    // The menu was open for a while: only if the word is still there.
+    private void Correct(int start, string word, string correction)
+    {
+        if (string.CompareOrdinal(_text, start, word, 0, word.Length) != 0) return;
+        if (Replace(start, start + word.Length, correction, TextUndoHistory.EditKind.Other)) NotifyChanged();
+        MarkPaintDirty();
+    }
+
+    // A password is nobody's to check, nor one revealed after it was masked: its words would go to the
+    // system's checker, and to the user's dictionary. An address or a number is not made of words, and with
+    // atomic runs what is shown is not the value.
+    private bool ShowsSpelling => _spelling is not null && !_masked && !_wasMasked && !ReadOnly
+        && _inputKind == TextInputKind.Text && Map is null && !_composition.IsActive;
 
     /// <summary>True while the user is dragging to select text. Used by Application for pointer capture.</summary>
     public bool IsDragging => _isDragging;
@@ -759,6 +816,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         _text = next;
         SetMap(map);
         _cursorPos = _selectionStart = SnapToBoundary(start + inserted.Length, 1);
+        _spelling?.Edited(kind, _cursorPos);
         RemeasureIfValueWidthChanged();
         OnValueChanged();
         return true;
@@ -766,6 +824,16 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
 
     private void OnPointerDown(PointerDownEvent evt)
     {
+        if (evt.Button == PointerEvent.RightButton && !OnTrailingSlot(evt))
+        {
+            // The menu that opens next is about what is under the pointer: a press outside the selection
+            // moves the caret there first, as the rich text editor's does.
+            int pressed = PositionFromPoint(PointerToLayout(evt.Position));
+            if (!HasSelection || pressed < SelectionStart || pressed > SelectionEnd)
+                PlaceCaretAt(evt.Position, 1, KeyModifiers.None);
+            else _spelling?.DoneTyping();
+            return;
+        }
         if (evt.Button != 0) return;
         _touchPress = null;
         // A press in a subclass's trailing strip is the subclass's: no caret moves, no drag starts.
@@ -825,6 +893,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         }
 
         _history.Seal();
+        _spelling?.DoneTyping();
         CaretMoved();
         MarkPaintDirty();
     }
@@ -895,7 +964,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         _renderCtx is null ? null : (CaretBoxAt(SelectionStart), CaretBoxAt(SelectionEnd));
 
     /// <summary>The caret's box before character <paramref name="index"/>, as the field draws it.</summary>
-    private Rect CaretBoxAt(int index)
+    internal Rect CaretBoxAt(int index)
     {
         var contentBox = Layout.AbsoluteContentBox;
         var style = ResolvedInherited;
@@ -1298,6 +1367,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
                 ? composing ? ShiftPast(map.RunSpans, caretShown, _composition.Text.Length) : map.Spans
                 : Masked || composing ? null : _spans;
             ctx.DrawText(displayText, textRect, style, TextOverflow.Clip, 1, spans);
+            if (ShowsSpelling && IsEffectivelyEnabled) DrawSpellingMarks(ctx, contentBox, textTop, style);
         }
 
         // Preedit underline
@@ -1333,6 +1403,19 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         }
 
         ctx.Pop(); // clip
+    }
+
+    private void DrawSpellingMarks(IRenderContext ctx, Rect contentBox, float textTop, ResolvedInheritedStyle style)
+    {
+        var spelling = _spelling!;
+        if (!spelling.Begin()) return;
+        var marks = spelling.MarksOf(_text, 0, _text.Length, _focused ? _cursorPos : -1);
+        if (marks.Count == 0) return;
+        float baseline = textTop + ctx.MeasureFont(style).FirstBaseline(style.LineHeight);
+        foreach (var (start, length) in marks)
+            foreach (var r in ctx.TextSelectionRanges(_text, style, start, start + length))
+                if (r.X1 > _scrollOffset && r.X0 < _scrollOffset + contentBox.Width)
+                    spelling.Draw(ctx, contentBox.X + r.X0 - _scrollOffset, contentBox.X + r.X1 - _scrollOffset, baseline, style.FontSize);
     }
 
     // The runs' spans with those at or after the caret moved past a preedit of length shift.
@@ -1374,6 +1457,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
             // that was built unmasked — a username field the password field moved into.
             Masked = input.Masked;
             InputKind = input.InputKind;
+            SpellCheck = input.SpellCheck;
+            SpellCheckWords = input.SpellCheckWords;
             _maxLength = input._maxLength;
             Spans = input.Spans;
             AtomicRuns = input.AtomicRuns; // before Text, so the value's map is built once
