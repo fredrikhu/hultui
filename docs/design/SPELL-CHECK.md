@@ -140,7 +140,7 @@ These messages are long, on average 145 checked words.
 On a marked word the menu starts with up to five suggestions, then "Add to dictionary" and "Ignore", then the usual items.
 
 - **A right-click moves the caret to the word,** unless it is inside the selection. The rich text editor does that today, and `TextInput` and `TextArea`
-  will do it too. The Menu key and Shift+F10 open the same menu for the word at the caret.
+  will do it too. The Menu key and Shift+F10 open the same menu under the word at the caret.
 - **Correcting is one undo step.**
 - **"Add to dictionary"** adds to the system's dictionary for that user, and other apps then know the word as well.
 - **"Ignore"** lasts until the app closes and covers all its fields. HultUI keeps the list itself: Windows' own "ignore" reaches only the one checker

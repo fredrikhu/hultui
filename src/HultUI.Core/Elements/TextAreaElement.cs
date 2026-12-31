@@ -2374,6 +2374,10 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     bool ITouchTextEditing.HasTouchSelection => HasSelection;
 
+    /// <inheritdoc/>
+    /// <remarks>The caret, or what is selected.</remarks>
+    public override Rect ContextMenuAnchor => ITouchTextEditing.MenuAnchor(this);
+
     (Rect Start, Rect End)? ITouchTextEditing.TouchCaretBoxes() =>
         _renderCtx is null ? null : (CaretBoxAt(SelectionStart), CaretBoxAt(SelectionEnd));
 

@@ -2522,7 +2522,7 @@ handler does the work, best from the same `KeyChord` ([Shortcuts](FOCUS.md#short
 
 **Menus from the keyboard.** The Menu key and Shift+F10 open the focused element's context menu
 (its own, or its nearest ancestor's) when no handler took the key, under
-`Element.ContextMenuAnchor` — the element's box, or a list's keyboard row — with the first item
+`Element.ContextMenuAnchor` — the element's box, a list's keyboard row, or a text field's caret — with the first item
 highlighted. In a focused list the keyboard row comes first: the row of `CurrentIndex`, else of
 `SelectedIndex`, scrolled in when it is off screen, opens the menu a right-click on it opens (the
 row's own, never one of an element inside it), and the list scrolls back when nothing opens (see

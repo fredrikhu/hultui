@@ -21,6 +21,19 @@ internal interface ITouchTextEditing
     /// nothing is selected. Null while the control cannot measure, before its first frame.</summary>
     (Rect Start, Rect End)? TouchCaretBoxes();
 
+    /// <summary>Where a menu opened from the keyboard goes in a text control: against its caret, or what is
+    /// selected, as far as the control shows it. In window coordinates (<see cref="Element.ContextMenuAnchor"/>).</summary>
+    static Rect MenuAnchor<T>(T control) where T : Element, ITouchTextEditing
+    {
+        var box = control.WindowBorderBox;
+        if (control.TouchCaretBoxes() is not var (start, end)) return box;
+        var laidOut = control.Layout.AbsoluteBorderBox;
+        float x = Math.Clamp(Math.Min(start.X, end.X) - laidOut.X + box.X, box.X, box.Right);
+        float top = Math.Clamp(start.Y - laidOut.Y + box.Y, box.Y, box.Bottom);
+        float bottom = Math.Clamp(end.Bottom - laidOut.Y + box.Y, box.Y, box.Bottom);
+        return new Rect(x, top, 0, bottom - top);
+    }
+
     /// <summary>Selects the word at <paramref name="position"/>: a long press. Past the text's end
     /// the caret goes there and nothing is selected.</summary>
     void TouchSelectWordAt(Point position);

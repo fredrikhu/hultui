@@ -25,6 +25,15 @@ is about what was clicked. Paste goes there. It went to where the caret was. The
 
 **What to do.** Nothing.
 
+### The Menu key opens a text field's menu at the caret
+
+**Changed.** The Menu key and Shift+F10 in a `TextInput`, a `TextArea` or a `RichTextEditor` open the menu under the caret, or under what is
+selected. It opened under the field's left corner. In a `TextInput` it is still under the field, at the caret's column.
+
+**What to do.** Nothing.
+
+**Why.** The menu starts with the corrections of the word at the caret, and in a tall field the corner is far from it.
+
 ### The page follows the caret of a rich text editor that grows
 
 **Fixed.** An editor with `AutoHeight` in a scroll view grew out of sight as text was typed: the page stayed where it was. The

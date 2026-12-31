@@ -962,6 +962,17 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
 
     bool ITouchTextEditing.HasTouchSelection => HasSelection;
 
+    /// <inheritdoc/>
+    /// <remarks>As tall as the field, where the caret is, or what is selected.</remarks>
+    public override Rect ContextMenuAnchor
+    {
+        get
+        {
+            var box = WindowBorderBox;
+            return new Rect(ITouchTextEditing.MenuAnchor(this).X, box.Y, 0, box.Height);
+        }
+    }
+
     (Rect Start, Rect End)? ITouchTextEditing.TouchCaretBoxes() =>
         _renderCtx is null ? null : (CaretBoxAt(SelectionStart), CaretBoxAt(SelectionEnd));
 
