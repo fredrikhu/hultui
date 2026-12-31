@@ -27,6 +27,7 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
   document costs a screenful. Opening 5,000 blocks takes 15.5 ms, about one frame.
 - **A page that follows the caret of a `TextArea` that grows** — `GrowsWithContent` leaves the page where it is as
   the text grows out of sight. The rich text editor's way fits it: `ICaretFollower`, docs/FOCUS.md, "Scrolled into view".
+- **Spell-check in text fields** — designed and tried, not built: docs/design/SPELL-CHECK.md.
 - **AT-SPI `EditableText`** — an assistive tool cannot set a field's text on Linux, as it can on Windows
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for

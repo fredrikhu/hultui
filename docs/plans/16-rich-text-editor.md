@@ -524,7 +524,7 @@ Both read only the document; nothing is read back.
   table cells, tables without a header row, column widths that are kept.
 - HTML or RTF paste, and reading either. Writing both is done ([Export](#export)).
 - Collaborative editing, comments, tracked changes.
-- Spell checking (no platform seam exists yet).
+- Spell checking. It has a design of its own: [SPELL-CHECK.md](../design/SPELL-CHECK.md).
 - Lists inside quotes and other containment the flat model cannot hold.
 
 ## Risks
