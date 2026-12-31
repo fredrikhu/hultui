@@ -843,7 +843,7 @@ TextArea.New(answer).SpellCheck().Language("fr")    // held to French, not to th
 - A masked, read-only or disabled field is never checked, nor one of another `InputKind` than text, nor one that shows `AtomicRuns`.
 - A headless session starts without a checker, so a test does not depend on the machine: give it a `WordListSpellChecker`.
 
-A screen reader is told which words are marked: NVDA says "spelling error" and Orca "misspelled". They are told of the whole text, or in one
+A screen reader is told which words are marked: NVDA says "spelling error", Narrator and Orca "misspelled". They are told of the whole text, or in one
 of over 20,000 characters of the line with the caret. [The design](design/SPELL-CHECK.md) says why it is built as it is.
 
 **`Spans`** colours ranges of the value without changing it (mask-token highlighting, say),

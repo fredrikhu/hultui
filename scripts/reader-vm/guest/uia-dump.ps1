@@ -210,8 +210,10 @@ namespace ReaderUia {
                     sb.Append(' ').Append(names[k]).Append(' ').Append(k >= 6 && v is int ? "0x" + ((int)v).ToString("X6") : v.ToString());
                 }
                 // AnnotationTypes: 60001 is a spelling error. An empty list is a word that was looked at and is right.
-                var notes = r.GetAttributeValue(40031) as int[];
+                object note = r.GetAttributeValue(40031);
+                var notes = note as int[];
                 if (notes != null) sb.Append(" AnnotationTypes [").Append(string.Join(", ", notes)).Append(']');
+                else if (note is int) sb.Append(" AnnotationTypes ").Append((int)note);
                 sb.AppendLine();
                 if (r.Move(1, 1) == 0) break;
             }

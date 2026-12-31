@@ -1,5 +1,5 @@
 {
-  "about": "The misspelled words of a field that checks spelling, as a reader tells them (docs/design/SPELL-CHECK.md, 3.7; plan 24, 7.16). The walk app's Subject, Message and Description are a text input, a text area and a rich text, checked by Windows' own checker against English. NVDA says 'spelling error' as the caret comes into such a word, and plays a sound, which its log does not show, when one was just typed. WinUI's TextBox, which checks spelling too, is there to compare with: its words are only recorded.",
+  "about": "The misspelled words of a field that checks spelling, as a reader tells them (docs/design/SPELL-CHECK.md, 3.7; plan 24, 7.16). The walk app's Subject, Message and Description are a text input, a text area and a rich text, checked by Windows' own checker against English. NVDA says 'spelling error' as the caret comes into such a word, and plays a sound, which its log does not show, when one was just typed. WinUI's TextBox, which checks spelling too, is there to compare with: its words are only recorded. The word typed there is one it has no correction for, as it corrects a common slip by itself.",
   "checks": [
     {
       "name": "walk-spelling-input",
@@ -9,10 +9,10 @@
       "steps": [
         { "name": "tab-subject", "keys": ["Tab"], "repeatUntil": {"says": "subject", "max": 30}, "waitMs": 1500, "shot": true, "dumpTree": true, "expect": {"says": ["subject"]} },
         { "name": "home", "keys": ["Home"] },
-        { "name": "word-right", "keys": ["Ctrl+Right"], "expect": {"nvda": {"says": ["spelling error"]}} },
+        { "name": "word-right", "keys": ["Ctrl+Right"], "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"says": ["misspelled|mispelled"]}} },
         { "name": "word-right-out", "keys": ["Ctrl+Right"], "expect": {"says": ["typo"]} },
         { "name": "home-again", "keys": ["Home"], "expect": {"announced": true} },
-        { "name": "four-right", "keys": ["Right", "Right", "Right", "Right"], "keyGapMs": 700, "expect": {"nvda": {"says": ["spelling error"]}} },
+        { "name": "four-right", "keys": ["Right", "Right", "Right", "Right"], "keyGapMs": 700, "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"says": ["misspelled|mispelled"]}} },
         { "name": "menu", "keys": ["Shift+F10"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": {"announced": true} },
         { "name": "choose-the-first", "keys": ["Enter"], "waitMs": 2500, "shot": true },
         { "name": "home-after", "keys": ["Home"], "expect": {"announced": true} },
@@ -27,12 +27,12 @@
       "steps": [
         { "name": "tab-message", "keys": ["Tab"], "repeatUntil": {"says": "message", "max": 30}, "waitMs": 1500, "expect": {"says": ["message"]} },
         { "name": "start", "keys": ["Ctrl+Home"], "expect": {"announced": true} },
-        { "name": "line-down", "keys": ["Down"], "expect": {"nvda": {"says": ["spelling error", "wrod"]}, "narrator": {"announced": true}} },
+        { "name": "line-down", "keys": ["Down"], "expect": {"nvda": {"says": ["spelling error", "wrod"]}, "narrator": {"says": ["misspelled|mispelled|is spelled"]}} },
         { "name": "home", "keys": ["Home"] },
-        { "name": "word-right", "keys": ["Ctrl+Right"], "expect": {"nvda": {"says": ["spelling error"]}} },
+        { "name": "word-right", "keys": ["Ctrl+Right"], "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"says": ["misspelled|mispelled"]}} },
         { "name": "end", "keys": ["Ctrl+End"] },
-        { "name": "type-a-misspelled-word", "keys": ["Space", "t", "e", "h", "Space"], "keyGapMs": 250, "waitMs": 2500, "shot": true, "dumpTree": true },
-        { "name": "back-to-it", "keys": ["Ctrl+Left"], "expect": {"nvda": {"says": ["spelling error"]}} }
+        { "name": "type-a-misspelled-word", "keys": ["Space", "t", "e", "h", "Space"], "keyGapMs": 250, "waitMs": 2500, "shot": true, "dumpTree": true, "expect": {"narrator": {"says": ["misspelled|mispelled"]}} },
+        { "name": "back-to-it", "keys": ["Ctrl+Left"], "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"says": ["misspelled|mispelled"]}} }
       ]
     },
     {
@@ -42,10 +42,12 @@
       "readers": ["nvda", "narrator"],
       "steps": [
         { "name": "tab-description", "keys": ["Tab"], "repeatUntil": {"says": "description", "max": 30}, "waitMs": 1500, "shot": true, "dumpTree": true, "expect": {"says": ["description"]} },
-        { "name": "start", "keys": ["Ctrl+Home"], "expect": {"announced": true} },
-        { "name": "line-down", "keys": ["Down"], "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"announced": true}} },
+        { "name": "start", "keys": ["Ctrl+Home"], "waitMs": 1500, "expect": {"nvda": {"announced": true}} },
+        { "name": "heading-word-right", "keys": ["Ctrl+Right"], "waitMs": 1500, "expect": {"says": ["title"]} },
+        { "name": "heading-word-left", "keys": ["Ctrl+Left"], "waitMs": 1500, "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"says": ["misspelled|mispelled"]}} },
+        { "name": "line-down", "keys": ["Down"], "waitMs": 1500, "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"says": ["misspelled|mispelled"]}} },
         { "name": "home", "keys": ["Home"] },
-        { "name": "word-right", "keys": ["Ctrl+Right"], "expect": {"nvda": {"says": ["spelling error"]}} },
+        { "name": "word-right", "keys": ["Ctrl+Right"], "expect": {"nvda": {"says": ["spelling error"]}, "narrator": {"says": ["misspelled|mispelled"]}} },
         { "name": "menu", "keys": ["Shift+F10"], "waitMs": 2500, "shot": true, "expect": {"announced": true} },
         { "name": "close", "keys": ["Escape"], "waitMs": 1500 }
       ]
@@ -57,7 +59,7 @@
       "readers": ["nvda", "narrator"],
       "steps": [
         { "name": "tab-to-a-field", "keys": ["Tab"], "expect": {"announced": true} },
-        { "name": "type", "keys": ["a", "Space", "w", "r", "o", "d", "Space", "h", "e", "r", "e"], "keyGapMs": 250, "waitMs": 3000, "shot": true, "dumpTree": true },
+        { "name": "type", "keys": ["a", "Space", "g", "r", "o", "p", "f", "Space", "h", "e", "r", "e"], "keyGapMs": 250, "waitMs": 3000, "shot": true, "dumpTree": true },
         { "name": "home", "keys": ["Home"] },
         { "name": "word-right", "keys": ["Ctrl+Right"], "expect": {"announced": true} },
         { "name": "word-right-out", "keys": ["Ctrl+Right"], "expect": {"announced": true} }

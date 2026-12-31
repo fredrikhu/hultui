@@ -197,7 +197,7 @@ search or a branch name. A forgotten field the other way only lacks something.
 | 1 (done) | The interface, the word rule, the Windows and Linux checkers, languages | M |
 | 2 (done) | Marks and menu in `TextInput` and `TextArea`; Junction's commit message and title; Aperture's two fields | M |
 | 3 (done) | The same in `RichTextEditor`; Junction's descriptions and comments | S |
-| 4 (done, but for hearing it on Windows) | Screen readers, heard in NVDA, Narrator and Orca | M |
+| 4 (done) | Screen readers, heard in NVDA, Narrator and Orca | M |
 | 5 | A setting in Junction to turn it off, docs, the RPMs' recommendation | S |
 
 Each stage is a pull request of its own. After stage 2 it is useful in Junction.
@@ -234,8 +234,9 @@ the user's dictionary on both systems.
 
 Orca says it once for a word, until another has been read, and does not say it when it reads a whole line. That is how Orca is.
 
-**Not tried:** the marks and the menu in a window on Windows, and NVDA and Narrator. Their check is written:
-`scripts/reader-vm/checks/spelling.json`.
+**Heard in NVDA and Narrator** (2026-12-31, in the reader VM, `scripts/reader-vm/checks/spelling.json`), in all three fields: NVDA says "spelling error teh
+out of spelling error" and Narrator "misspelled, teh", as the caret comes into the word by letter, by word or by line. Narrator says it of a word just typed
+too, where NVDA plays a sound. The marks and the menu were right in that window on Windows. What each step said is in `docs/plans/24-reader-vm.md`, 7.16.
 
 Five traps:
 
