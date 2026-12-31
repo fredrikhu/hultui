@@ -27,6 +27,7 @@ Nothing.
 - **A selection over many labels, as one for a screen reader** — each label of a `TextSelectionGroup` tells what is selected
   in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and nothing is said, nor
   of Ctrl+A when the focused line was selected already (docs/plans/24-reader-vm.md, 7.15). A text over the whole group would say it.
+- **Spell-check in text fields** — designed and tried, not built: docs/design/SPELL-CHECK.md.
 - **AT-SPI `EditableText`** — an assistive tool cannot set a field's text on Linux, as it can on Windows
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for
