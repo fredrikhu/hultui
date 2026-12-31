@@ -117,9 +117,11 @@ public class SpellCheckerTests
             var checker = Create("en-US")!;
             Assert.False(checker.IsRight(word, "en-US"));
             checker.Learn(word, "en-US");
-            Assert.True(checker.IsRight(word, "en-US"));
+            // Windows' checkers read it from the user's list, and need not have yet.
+            for (int i = 0; OperatingSystem.IsWindows() && i < 100 && !checker.IsRight(word, "en-US"); i++) Thread.Sleep(100);
+            Assert.True(checker.IsRight(word, "en-US"), WindowsLists(word));
             // Not only by the checker that was told: by the next app too.
-            Assert.True(Create("en-US")!.IsRight(word, "en-US"));
+            Assert.True(Create("en-US")!.IsRight(word, "en-US"), WindowsLists(word));
             if (folder is not null) Assert.Contains(word, File.ReadAllText(Path.Combine(folder, "en_US.dic")));
         }
         finally
@@ -130,6 +132,16 @@ public class SpellCheckerTests
                 Directory.Delete(folder, recursive: true);
             }
         }
+    }
+
+    // Where the word is, for a failure on a machine that cannot be looked at.
+    private static string WindowsLists(string word)
+    {
+        if (!OperatingSystem.IsWindows()) return "";
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Microsoft", "Spelling");
+        if (!Directory.Exists(folder)) return $"There is no {folder}.";
+        return string.Join('\n', Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(f => $"{f}: {new FileInfo(f).Length} bytes, {(File.ReadAllText(f).Contains(word) ? "with" : "without")} the word"));
     }
 
     [WindowsFact]

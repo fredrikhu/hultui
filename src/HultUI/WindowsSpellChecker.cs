@@ -17,6 +17,8 @@ namespace HultUI;
 /// <para><c>IsSupported</c> is not used. It says yes to a region that has no dictionary, and
 /// <c>CreateSpellChecker</c> then answers with another region's: American for "en-SE". Only
 /// <c>SupportedLanguages</c> says what is there.</para>
+/// <para>Every answer is read from its HRESULT. .NET would throw a different exception for each: a language that is
+/// not there is an <see cref="ArgumentException"/>.</para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
 internal sealed partial class WindowsSpellChecker : ISpellChecker
@@ -29,10 +31,10 @@ internal sealed partial class WindowsSpellChecker : ISpellChecker
     private readonly IReadOnlyList<string> _installed;
     private readonly Dictionary<string, IWindowsSpellChecker?> _open = new(StringComparer.OrdinalIgnoreCase);
 
-    private WindowsSpellChecker(ISpellCheckerFactory factory, IEnumerable<string> userLanguages)
+    private WindowsSpellChecker(ISpellCheckerFactory factory, IReadOnlyList<string> installed, IEnumerable<string> userLanguages)
     {
         _factory = factory;
-        _installed = Strings(factory.SupportedLanguages());
+        _installed = installed;
         Dictionaries = SpellingLanguages.ForAll(userLanguages, _installed);
     }
 
@@ -42,12 +44,9 @@ internal sealed partial class WindowsSpellChecker : ISpellChecker
         if (CoCreateInstance(SpellCheckerFactory, 0, InProcessServer, IidSpellCheckerFactory, out nint made) < 0) return null;
         try
         {
-            return new WindowsSpellChecker(
-                (ISpellCheckerFactory)WinRt.Wrappers.GetOrCreateObjectForComInstance(made, CreateObjectFlags.None), userLanguages);
-        }
-        catch (COMException)
-        {
-            return null;
+            var factory = (ISpellCheckerFactory)WinRt.Wrappers.GetOrCreateObjectForComInstance(made, CreateObjectFlags.None);
+            return factory.SupportedLanguages(out var installed) < 0 || installed is null ? null
+                : new WindowsSpellChecker(factory, Strings(installed), userLanguages);
         }
         finally
         {
@@ -59,49 +58,23 @@ internal sealed partial class WindowsSpellChecker : ISpellChecker
 
     public IReadOnlyList<string> DictionariesFor(string language) => SpellingLanguages.For(language, _installed);
 
-    public bool IsRight(string word, string dictionary)
-    {
-        try
-        {
-            // S_OK and an error, or S_FALSE at the end of them, which is at once for a right word.
-            return Open(dictionary) is not { } checker || checker.Check(word).Next(out var error) != 0 || error is null;
-        }
-        catch (COMException)
-        {
-            return true;   // no answer is no mark
-        }
-    }
+    // No answer is no mark. S_OK and an error, or S_FALSE at the end of them, which is at once for a right word.
+    public bool IsRight(string word, string dictionary) =>
+        Open(dictionary) is not { } checker || checker.Check(word, out var errors) < 0 || errors is null
+        || errors.Next(out var error) != 0 || error is null;
 
-    public IReadOnlyList<string> Suggest(string word, string dictionary)
-    {
-        try
-        {
-            return Open(dictionary) is { } checker ? Strings(checker.Suggest(word)) : [];
-        }
-        catch (COMException)
-        {
-            return [];
-        }
-    }
+    public IReadOnlyList<string> Suggest(string word, string dictionary) =>
+        Open(dictionary) is { } checker && checker.Suggest(word, out var found) >= 0 && found is not null ? Strings(found) : [];
 
-    public void Learn(string word, string dictionary)
-    {
-        try
-        {
-            Open(dictionary)?.Add(word);
-        }
-        catch (COMException)
-        {
-            // The profile cannot be written to: the word is right until the app closes.
-        }
-    }
+    /// <summary>Windows writes the word to the user's list on disk, and its checkers read it from there: one asked in the
+    /// moment after may not know it yet. Where the list cannot be written the word is right until the app closes.</summary>
+    public void Learn(string word, string dictionary) => Open(dictionary)?.Add(word);
 
+    // Null for a language that is not there, or was removed since.
     private IWindowsSpellChecker? Open(string dictionary)
     {
         if (_open.TryGetValue(dictionary, out var open)) return open;
-        try { open = _factory.CreateSpellChecker(dictionary); }
-        catch (COMException) { open = null; }   // its language was removed since
-        return _open[dictionary] = open;
+        return _open[dictionary] = _factory.CreateSpellChecker(dictionary, out open) < 0 ? null : open;
     }
 
     private static List<string> Strings(IEnumString strings)
@@ -124,18 +97,25 @@ internal sealed partial class WindowsSpellChecker : ISpellChecker
 [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16), Guid("8E018A9D-2415-4677-BF08-794EA61F94BB")]
 internal partial interface ISpellCheckerFactory
 {
-    IEnumString SupportedLanguages();
-    int IsSupported(string languageTag);
-    IWindowsSpellChecker CreateSpellChecker(string languageTag);
+    [PreserveSig]
+    int SupportedLanguages(out IEnumString? languages);
+    [PreserveSig]
+    int IsSupported(string languageTag, out int supported);
+    [PreserveSig]
+    int CreateSpellChecker(string languageTag, out IWindowsSpellChecker? checker);
 }
 
 [GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16), Guid("B6FD0B71-E2BC-4653-8D05-F197E412770B")]
 internal partial interface IWindowsSpellChecker
 {
-    string LanguageTag();
-    IEnumSpellingError Check(string text);
-    IEnumString Suggest(string word);
-    void Add(string word);
+    [PreserveSig]
+    int LanguageTag(out string? tag);
+    [PreserveSig]
+    int Check(string text, out IEnumSpellingError? errors);
+    [PreserveSig]
+    int Suggest(string word, out IEnumString? suggestions);
+    [PreserveSig]
+    int Add(string word);
 }
 
 [GeneratedComInterface, Guid("803E3BD4-2828-4410-8290-418D1D73C762")]
