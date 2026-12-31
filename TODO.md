@@ -25,8 +25,8 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
   later (decided 2026-12-28). Not planned: estimated heights for blocks off screen, so that opening a long
   document costs a screenful. Opening 5,000 blocks takes 15.5 ms, about one frame.
 - **A selection over many labels, as one for a screen reader** — each label of a `TextSelectionGroup` tells what is selected
-  in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and the reader is
-  not told of it by the line it is on. A text over the whole group would say it.
+  in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and nothing is said, nor
+  of Ctrl+A when the focused line was selected already (docs/plans/24-reader-vm.md, 7.15). A text over the whole group would say it.
 - **AT-SPI `EditableText`** — an assistive tool cannot set a field's text on Linux, as it can on Windows
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for

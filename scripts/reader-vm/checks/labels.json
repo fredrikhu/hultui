@@ -1,5 +1,5 @@
 {
-  "about": "Text that can be selected in a label (TextElement.Selectable): a reader reads it by line and word and says what Shift and the arrows select. The Fluent sample's About page has two texts of several lines and a value a row; guest/winui-reference --text has Windows' own TextBlock with IsTextSelectionEnabled and the same words, where the expectations only record that something was said; Junction's commit message is one selection over a text a line (TextSelectionGroup). The Tab after a selection is the one Narrator may take for itself (plan 24, 7.9).",
+  "about": "Text that can be selected in a label (TextElement.Selectable): a reader reads it by line and word and says what Shift and the arrows select. The Fluent sample's About page has two texts of several lines and a value a row; guest/winui-reference --text has Windows' own TextBlock with IsTextSelectionEnabled and the same words, where what is said is only recorded; Junction's commit message is one selection over a text a line (TextSelectionGroup). There Shift+Down and Ctrl+A have no expectation: the focused line tells its own part only, which does not change, so nothing is said yet (TODO.md). The Tab after a selection is the one Narrator may take for itself (plan 24, 7.9).",
   "checks": [
     {
       "name": "fluent-selectable-label",
@@ -27,11 +27,11 @@
     },
     {
       "name": "winui-selectable-text",
-      "proves": "what a WinUI TextBlock with IsTextSelectionEnabled has a reader say, with the same keys: the words to compare with",
+      "proves": "what a WinUI TextBlock with IsTextSelectionEnabled has a reader say, with the same keys. It is no Tab stop, so a click puts the focus in it; on 2026-12-31 Shift with the arrows, Home and End selected nothing there, and nothing was said",
       "app": "winui-text",
       "readers": ["nvda", "narrator"],
       "steps": [
-        { "name": "tab-to-the-text", "keys": ["Tab"], "shot": true, "dumpTree": true, "maxWaitMs": 40000, "expect": { "announced": true } },
+        { "name": "click-at-the-first-letter", "click": { "x": 37, "y": 106, "of": "window" }, "shot": true, "dumpTree": true, "maxWaitMs": 40000 },
         { "name": "this-line", "nvdaKeys": ["numpad8"], "narratorKeys": ["Narrator+i"], "maxWaitMs": 30000 },
         { "name": "next-line", "nvdaKeys": ["numpad9"], "narratorKeys": ["Narrator+o"], "maxWaitMs": 30000 },
         { "name": "next-word", "nvdaKeys": ["numpad6"], "narratorKeys": ["Narrator+l"] },
@@ -42,7 +42,6 @@
         { "name": "shift-home", "keys": ["Shift+Home"], "shot": true, "maxWaitMs": 40000 },
         { "name": "ctrl-a", "keys": ["Ctrl+a"], "shot": true, "maxWaitMs": 40000 },
         { "name": "tab-after-selecting", "keys": ["Tab"], "shot": true, "maxWaitMs": 40000 },
-        { "name": "tab-on", "keys": ["Tab"] },
         { "name": "shift-tab-back", "keys": ["Shift+Tab"], "maxWaitMs": 40000 }
       ]
     },
@@ -60,7 +59,7 @@
         { "name": "shift-down", "keys": ["Shift+Down"], "shot": true },
         { "name": "ctrl-a", "keys": ["Ctrl+a"], "shot": true },
         { "name": "tab-after-selecting", "keys": ["Tab"], "shot": true, "expect": { "says": ["previous commit"] } },
-        { "name": "tab-to-the-last-line", "keys": ["Tab"], "repeatUntil": { "says": "it has two lines", "max": 8 }, "shot": true, "expect": { "says": ["it has two lines from now on"] } }
+        { "name": "tab-to-the-last-line", "keys": ["Tab"], "repeatUntil": { "says": "it has two lines", "max": 8 }, "shot": true, "expect": { "nvda": { "once": ["it has two lines from now on"] }, "narrator": { "says": ["it has two lines from now on", "selected"] } } }
       ]
     }
   ]
