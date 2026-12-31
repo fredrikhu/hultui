@@ -57,13 +57,12 @@ public class PackOverlayTests
     public void CancellingDeletesThePartWrittenArchive()
     {
         using var t = new Harness();
-        // Enough entries that the worker is still going while the test reaches into it — it
-        // stats every one of them before writing the first.
-        t.WriteFiles(400);
+        t.WriteFiles(60);
         t.Open();
 
-        t.CommitPack(t.Names(400));
-        t.PauseOp();                 // hold the worker at its next checkpoint
+        t.PauseOnceDone(3);          // hold the worker with three entries in the archive
+        t.CommitPack(t.Names(60));
+        t.WaitUntilPaused();
         t.CancelOp();                // and then call it off from there
 
         t.WaitForNotice();
@@ -82,15 +81,16 @@ public class PackOverlayTests
         t.WriteFiles(60);
         t.Open();
 
-        t.CommitPack(eachOwn: true, t.Names(60));
         // Let a few archives land before stopping the run.
         t.PauseOnceDone(3);
+        t.CommitPack(eachOwn: true, t.Names(60));
+        t.WaitUntilPaused();
         t.CancelOp();
         t.WaitForNotice();
 
         Assert.Equal("Pack cancelled", t.Notice);
         var kept = Directory.GetFiles(t.Right, "*.zip").Select(Path.GetFileName).ToList();
-        Assert.NotEmpty(kept);
+        Assert.Equal(3, kept.Count);
         // Every archive still there is a complete one that can be opened and read back.
         foreach (var name in kept)
         {
@@ -160,20 +160,26 @@ public class PackOverlayTests
             _t.Session.Window.PressKey(KeyCode.Enter);
         }
 
-        /// <summary>Pause the pack as soon as it has finished at least <paramref name="count"/>
-        /// entries, so a cancel lands part-way through the run rather than before any of it.
+        private readonly ManualResetEventSlim _paused = new();
+
+        /// <summary>Have the next pack pause itself when it has finished <paramref name="count"/>
+        /// entries, so a cancel lands part-way through the run rather than before or after all of
+        /// it. Asked for before the pack starts.
         ///
-        /// <para>Watched from this thread, not between frames: the worker counts on its own,
-        /// and one frame was long enough for the Linux runner to finish all sixty archives —
-        /// the cancel then found nothing left to stop. Nothing pumps here, so the op cannot be
-        /// cleared while it is watched (see <see cref="CommitPack(bool, string[])"/>).</para></summary>
-        public void PauseOnceDone(int count)
+        /// <para>The worker sets the flag, on its own thread. This thread used to watch the count
+        /// and set it, and on a busy runner waited its turn while all sixty archives were
+        /// written: the cancel then found nothing left to stop.</para></summary>
+        public void PauseOnceDone(int count) => ((CommanderApp)App).PackEntryLanded = done =>
         {
-            var op = Op ?? throw new Xunit.Sdk.XunitException("no pack is running");
-            Assert.True(SpinWait.SpinUntil(() => (int)OpField(op, "Done") >= count, TimeSpan.FromSeconds(20)),
-                $"the pack never finished {count} entries");
+            if (done != count) return;
             PauseOp();
-        }
+            _paused.Set();
+        };
+
+        /// <summary>Wait for the pause <see cref="PauseOnceDone"/> asked for. Nothing pumps here,
+        /// so the op is still there after it (see <see cref="CommitPack(bool, string[])"/>).</summary>
+        public void WaitUntilPaused() =>
+            Assert.True(_paused.Wait(TimeSpan.FromSeconds(20)), "the pack never got as far as its pause");
 
         public bool PackDialogOpen => _t.Field<bool>("_packOpen");
         public string PackError => _t.Field<string?>("_packError") ?? "";
@@ -214,7 +220,7 @@ public class PackOverlayTests
         /// <summary>Hold the worker where it next looks — the same flag the Pause button sets.
         /// Pausing first is what makes the cancel deterministic: the run cannot finish while it
         /// is waiting to be let go.</summary>
-        public void PauseOp() => SetOpFlag("Paused", true);
+        private void PauseOp() => SetOpFlag("Paused", true);
 
         public void CancelOp()
         {
