@@ -7,6 +7,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Reactivity;
+using HultUI.Core.RichText;
 using Text = HultUI.Core.Builders.Text;
 
 internal sealed class Walk : Component
@@ -40,7 +41,12 @@ internal sealed class Walk : Component
             Checkbox.New(_remember, "Remember me").OnCheckedChanged(v => Set(() => _remember = v)),
             ToggleSwitch.New(_wireless).OnToggled(v => Set(() => _wireless = v)).AccessibleName("Wireless"),
             RadioButton.New("often", _radio == 0, "Hourly").OnRadioChanged(_ => Set(() => _radio = 0)),
-            RadioButton.New("often", _radio == 1, "Daily").OnRadioChanged(_ => Set(() => _radio = 1)));
+            RadioButton.New("often", _radio == 1, "Daily").OnRadioChanged(_ => Set(() => _radio = 1)),
+            // Checked by the machine's own checker, against English.
+            TextInput.New("Fix teh typo").SpellCheck().Language("en").AccessibleName("Subject"),
+            TextArea.New("The first line.\nA wrod here.").SpellCheck().Language("en").AccessibleName("Message").Height(48),
+            RichTextEditor.New(new RichDocument([RichBlock.Heading(2, "Teh title"), RichBlock.Paragraph("I recieved it.")]))
+                .SpellCheck().Language("en").AccessibleName("Description").Height(80));
 
         var rest = Flex.Column(gap: 8).Width(480).Children(
             Button.New("Delete").Enabled(false),

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
@@ -18,8 +19,16 @@ internal interface ISpellingHost
 /// offers for the word at the caret. Marks are worked out from the text and never moved along with it: an
 /// insertion, an undo or a new value needs nothing done to them (docs/design/SPELL-CHECK.md §3.5).
 /// </summary>
-internal sealed class FieldSpelling(Element owner) : ISpellingFollower
+internal sealed class FieldSpelling : ISpellingFollower
 {
+    private readonly Element _owner;
+
+    public FieldSpelling(Element field)
+    {
+        _owner = field;
+        _pass = _drawn;
+    }
+
     // A line longer than this is no prose, and checking it would be felt at every key.
     private const int LongestLine = 20_000;
 
@@ -43,9 +52,18 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     // place of the one deleted. -1 for nowhere.
     private int _typedAt = -1;
     private int _typedIn;
-    // The lines of the last drawing and of this one, in their order, and those to use again.
-    private List<Line> _before = [], _now = [];
-    private readonly Stack<Line> _spare = new();
+    /// <summary>The lines looked at the last time and this time, in their order.</summary>
+    private sealed class Pass
+    {
+        public List<Line> Before = [], Now = [];
+    }
+
+    // What is drawn, and what a screen reader is told, which is more than what shows.
+    private readonly Pass _drawn = new(), _told = new();
+    private Pass _pass;
+    private readonly Stack<Line> _spare = new();   // to use again
+    private readonly List<(int Start, int Length)> _telling = [];
+    private (int Start, int Length)[] _tells = [];
     private Point[] _wave = [];
     private char[] _prose = [];
 
@@ -57,7 +75,14 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
         spelling = on ? new FieldSpelling(field) : null;
         // For its colour, where the field has been themed already.
         if (on) field.MarkStyleDirty();
+        Changed(field);
+    }
+
+    // Drawn again, and told a screen reader.
+    private static void Changed(Element field)
+    {
         field.MarkPaintDirty();
+        if (AccessibilityClients.Active) field.NotifyAccessibilityPropertyChanged(AccessibilityProperties.TextAttributes);
     }
 
     /// <summary>Words that are right in this field whatever a dictionary says. The app's own set, which may
@@ -70,7 +95,7 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
             if (ReferenceEquals(_right, value)) return;
             _right = value;
             Forget();
-            owner.MarkPaintDirty();
+            Changed(_owner);
         }
     }
 
@@ -99,7 +124,7 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     {
         if (_typedAt < 0) return;
         _typedAt = -1;
-        owner.MarkPaintDirty();
+        Changed(_owner);
     }
 
     /// <summary>The field left the tree.</summary>
@@ -112,9 +137,12 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     }
 
     /// <summary>Before the lines of a drawing. False when there is nobody to ask.</summary>
-    public bool Begin()
+    public bool Begin() => Begin(_drawn);
+
+    private bool Begin(Pass pass)
     {
-        var service = (owner.OverlayHost as ISpellingHost)?.Spelling;
+        _pass = pass;
+        var service = (_owner.OverlayHost as ISpellingHost)?.Spelling;
         if (!ReferenceEquals(service, _service))
         {
             Leave();
@@ -123,22 +151,71 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
         }
         if (service?.Checker is null) return false;
 
-        var language = owner.LanguageInForce;
+        var language = _owner.LanguageInForce;
         if (_language != language || _rightCount != (_right?.Count ?? 0))
         {
             _language = language;
             _rightCount = _right?.Count ?? 0;
             Forget();
         }
-        foreach (var line in _before)
+        foreach (var line in pass.Before)
         {
             (line.Text, line.Spans) = ("", []);   // or a text long gone would stay
             _spare.Push(line);
         }
-        _before.Clear();
-        (_before, _now) = (_now, _before);
+        pass.Before.Clear();
+        (pass.Before, pass.Now) = (pass.Now, pass.Before);
         return true;
     }
+
+    // ──── For a screen reader ────
+
+    /// <summary>
+    /// The misspelled words of a plain text, for a screen reader: of all of it, since a reader reads ahead of
+    /// what shows, or of the caret's line in one too long for that. The same array as last time when they are
+    /// the same.
+    /// </summary>
+    /// <param name="text">The field's text.</param>
+    /// <param name="caret">Where the caret is.</param>
+    /// <param name="focused">Whether the field has the focus.</param>
+    public (int Start, int Length)[] Tell(string text, int caret, bool focused)
+    {
+        if (!BeginTelling()) return [];
+        bool all = TellsAll(text.Length);
+        for (int start = 0; start <= text.Length;)
+        {
+            int end = text.IndexOf('\n', start) is >= 0 and var at ? at : text.Length;
+            if (all || (caret >= start && caret <= end)) TellMarks(MarksOf(text, start, end, focused ? caret : -1), start);
+            start = end + 1;
+        }
+        return EndTelling();
+    }
+
+    /// <summary>Before the blocks of a rich text; then <see cref="TellMarks"/> for each, and
+    /// <see cref="EndTelling"/>. False when there is nobody to ask.</summary>
+    public bool BeginTelling()
+    {
+        _telling.Clear();
+        if (Begin(_told)) return true;
+        _tells = [];
+        return false;
+    }
+
+    /// <summary>Whether all of a text that long is told, or the caret's line only.</summary>
+    public static bool TellsAll(int length) => length <= LongestLine;
+
+    /// <summary>The marks of a line that is at <paramref name="at"/> in what a reader reads.</summary>
+    public void TellMarks(List<(int Start, int Length)> marks, int at)
+    {
+        foreach (var (start, length) in marks) _telling.Add((at + start, length));
+    }
+
+    /// <summary>All that was told, by its place in what a reader reads.</summary>
+    public (int Start, int Length)[] EndTelling() =>
+        _telling.Count == _tells.Length && _tells.AsSpan().SequenceEqual(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_telling))
+            ? _tells : _tells = [.. _telling];
+
+    // ──── A line ────
 
     /// <summary>
     /// The misspelled words of the line [<paramref name="start"/>, <paramref name="end"/>) of
@@ -172,13 +249,14 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
             if (end - start <= LongestLine)
             {
                 line.Settled = _service!.FindMarks(Prose(text.AsSpan(start, end - start), spans), _language, _right,
-                    typedHere ? _typedAt - start : -1, caret - start, line.Marks, out bool typing);
+                    typedHere ? _typedAt - start : -1, caret - start, line.Marks, out bool typing,
+                    askTyped: _pass == _told);   // a reader asks for the word right after the key that ended it
                 if (typing) line.Settled = false;
                 else if (typedHere) _typedAt = -1;   // the caret has left the word
             }
         }
         (line.Text, line.Start, line.Length, line.Spans) = (text, start, end - start, spans);
-        _now.Add(line);
+        _pass.Now.Add(line);
         return line.Marks;
     }
 
@@ -186,14 +264,15 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     private Line? TakeSame(string text, int start, int length, ImmutableArray<RichSpan> spans)
     {
         var wanted = text.AsSpan(start, length);
-        for (int i = 0; i < _before.Count; i++)
+        var before = _pass.Before;
+        for (int i = 0; i < before.Count; i++)
         {
-            var line = _before[i];
+            var line = before[i];
             if (line.Length != length || !line.Settled) continue;
             if (!(ReferenceEquals(line.Text, text) && line.Start == start)
                 && !line.Text.AsSpan(line.Start, line.Length).SequenceEqual(wanted)) continue;
             if (line.Spans != spans && !line.Spans.AsSpan().SequenceEqual(spans.AsSpan())) continue;
-            _before.RemoveAt(i);
+            before.RemoveAt(i);
             return line;
         }
         return null;
@@ -284,11 +363,12 @@ internal sealed class FieldSpelling(Element owner) : ISpellingFollower
     void ISpellingFollower.SpellingChanged()
     {
         Forget();
-        owner.MarkPaintDirty();
+        Changed(_owner);
     }
 
     private void Forget()
     {
-        foreach (var line in _now) line.Settled = false;
+        foreach (var line in _drawn.Now) line.Settled = false;
+        foreach (var line in _told.Now) line.Settled = false;
     }
 }

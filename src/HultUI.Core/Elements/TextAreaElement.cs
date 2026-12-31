@@ -556,7 +556,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         MarkPaintDirty();
     }
 
-    private bool ShowsSpelling => _spelling is not null && !ReadOnly && !_composition.IsActive;
+    private bool ShowsSpelling => _spelling is not null && TakesEdits && !_composition.IsActive;
 
     // The line of the text itself, between its line breaks, whatever it wraps to.
     private int HardLineStart(int pos) => pos == 0 ? 0 : _text.LastIndexOf('\n', pos - 1) + 1;
@@ -2852,7 +2852,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                         ctx.DrawText(lineText, lineRect, style, TextOverflow.Clip, 1);
                 }
             }
-            if (ShowsSpelling && IsEffectivelyEnabled && _text.Length > 0)
+            if (ShowsSpelling && _text.Length > 0)
                 DrawSpellingMarks(ctx, contentBox, style, starts, lh, firstVisible, lastVisible);
         }
 

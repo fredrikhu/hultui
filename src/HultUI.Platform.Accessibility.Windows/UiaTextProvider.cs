@@ -93,7 +93,8 @@ internal sealed class UiaTextProvider(WindowsAccessibilityBridge bridge, Element
 /// <remarks>
 /// Units: a character steps over a surrogate pair whole; a word is a run with the blanks after
 /// it (<see cref="AccessibleText.WordRange"/>); a line is a line with its line break. A format is a
-/// run of text that looks alike, in a text that has formats (<see cref="AccessibleText.Formats"/>).
+/// run of text of which one thing can be said, in a text that has formats or misspelled words
+/// (<see cref="AccessibleText.RunAt"/>).
 /// Units the text has no notion of take the next larger one, as UIA asks: format is word elsewhere,
 /// page is the document.
 /// </remarks>
@@ -171,11 +172,11 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
 
     public int FindAttribute(int attributeId, UiaVariant value, int backward, out IntPtr pRetVal)
     {
-        // The formats a rich text has: its next heading of a level, its next bold text.
+        // What is said of its parts: its next heading of a level, its next bold text, its next misspelled word.
         pRetVal = IntPtr.Zero;
         var text = Current(out int start, out int end);
-        if (text.Formats is not { } formats || value.AsObject() is not { } wanted) return 0;
-        if (UiaTextFormat.Find(formats, start, end, attributeId, wanted, backward != 0) is { } f)
+        if (!text.HasRuns || value.AsObject() is not { } wanted) return 0;
+        if (UiaTextFormat.Find(text, start, end, attributeId, wanted, backward != 0) is { } f)
             pRetVal = Create(_bridge, _elementId, f.Start, f.End);
         return 0;
     }
@@ -207,9 +208,10 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
             return 0;
         }
         IntPtr reserved;
-        if (Current(out int start, out int end).Formats is { } formats)
+        var text = Current(out int start, out int end);
+        if (text.HasRuns)
         {
-            var (value, mixed) = UiaTextFormat.ValueOver(formats, start, end, attributeId);
+            var (value, mixed) = UiaTextFormat.ValueOver(text, start, end, attributeId);
             if (value is not null)
             {
                 pRetVal = UiaVariant.FromObject(value);
@@ -219,7 +221,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
             if (mixed) UiaInterop.UiaGetReservedMixedAttributeValue(out reserved);
             else UiaInterop.UiaGetReservedNotSupportedValue(out reserved);
         }
-        // Any other attribute, and all of a text that has no formats: its "not supported" one.
+        // Any other attribute, and all of a text with nothing to say of its parts: its "not supported" one.
         else UiaInterop.UiaGetReservedNotSupportedValue(out reserved);
         if (reserved != IntPtr.Zero) Marshal.AddRef(reserved);
         pRetVal = UiaVariant.FromUnknown(reserved);
@@ -348,7 +350,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     /// <summary>A unit the text has no notion of becomes the next larger one.</summary>
     private static int Normalize(AccessibleText text, int unit) => unit switch
     {
-        UiaInterop.TextUnit_Format when text.Formats is null => UiaInterop.TextUnit_Word,
+        UiaInterop.TextUnit_Format when !text.HasRuns => UiaInterop.TextUnit_Word,
         UiaInterop.TextUnit_Page => UiaInterop.TextUnit_Document,
         < UiaInterop.TextUnit_Character or > UiaInterop.TextUnit_Document => UiaInterop.TextUnit_Document,
         _ => unit,
@@ -357,7 +359,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     internal static int Next(AccessibleText text, int unit, int p) => unit switch
     {
         UiaInterop.TextUnit_Character => text.NextCharacter(p),
-        UiaInterop.TextUnit_Format => text.Formats!.RunAt(p).End,
+        UiaInterop.TextUnit_Format => text.RunAt(p).End,
         UiaInterop.TextUnit_Word => text.NextWordStart(p),
         UiaInterop.TextUnit_Line => text.LineRange(text.LineAt(p)).End,
         UiaInterop.TextUnit_Paragraph => text.ParagraphRange(p).End,
@@ -370,8 +372,8 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         {
             case UiaInterop.TextUnit_Character: return text.PreviousCharacter(p);
             case UiaInterop.TextUnit_Format:
-                int part = text.Formats!.RunAt(p).Start;
-                return p == part && part > 0 ? text.Formats.RunAt(part - 1).Start : part;
+                int part = text.RunAt(p).Start;
+                return p == part && part > 0 ? text.RunAt(part - 1).Start : part;
             case UiaInterop.TextUnit_Word: return text.PreviousWordStart(p);
             case UiaInterop.TextUnit_Line:
                 int line = text.LineAt(p);
@@ -393,7 +395,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
     internal static (int Start, int End) Enclosing(AccessibleText text, int unit, int p) => unit switch
     {
         UiaInterop.TextUnit_Character => (p, text.NextCharacter(p)),
-        UiaInterop.TextUnit_Format when text.Formats!.RunAt(p) is var part => (part.Start, part.End),
+        UiaInterop.TextUnit_Format when text.RunAt(p) is var part => (part.Start, part.End),
         UiaInterop.TextUnit_Word when p >= text.Length => (text.PreviousWordStart(p), text.Length),
         UiaInterop.TextUnit_Word => text.WordRange(p),
         UiaInterop.TextUnit_Line => text.LineRange(text.LineAt(p)),

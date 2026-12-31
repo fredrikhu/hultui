@@ -66,7 +66,7 @@ public sealed class AccessibleText
     /// constructor keeps them. What a caret move makes of a long document's text for a reader: the
     /// tables of its lines and paragraphs and where each line is drawn are a third of a megabyte
     /// at 5,000 blocks, and a move changes none of them. They never change once made, so the two
-    /// texts share them.
+    /// texts share them. Not the misspelled words, which a caret that leaves one can change.
     /// </summary>
     internal AccessibleText(AccessibleText source, int caret, int selectionStart, int selectionEnd)
     {
@@ -140,6 +140,34 @@ public sealed class AccessibleText
         RichDocument document => Found(new RichTextFormats(document, _look!, Text)),
         var found => (RichTextFormats?)found,
     };
+
+    /// <summary>The misspelled words, first to last; null in a text whose spelling is not checked.</summary>
+    internal (int Start, int Length)[]? Misspelled { get; init; }
+
+    /// <summary>Whether there is anything to say of parts of the text: <see cref="RunAt"/>.</summary>
+    internal bool HasRuns => _formats is not null || Misspelled is not null;
+
+    /// <summary>The stretch around <paramref name="offset"/> of which one thing can be said: of one format, in a
+    /// rich text, and a misspelled word or none.</summary>
+    internal AccessibleTextRun RunAt(int offset)
+    {
+        var (start, end, format, apart) = (0, Length, (RichTextFormat?)null, false);
+        if (Formats is { } formats) (start, end, format, apart) = formats.RunAt(offset);
+        if (Misspelled is not { Length: > 0 } words) return new(start, end, format, apart, false);
+
+        // The last one that starts here or before.
+        int lo = 0, hi = words.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (words[mid].Start <= offset) lo = mid + 1;
+            else hi = mid;
+        }
+        bool misspelled = lo > 0 && offset < words[lo - 1].Start + words[lo - 1].Length;
+        int from = lo == 0 ? 0 : misspelled ? words[lo - 1].Start : words[lo - 1].Start + words[lo - 1].Length;
+        int to = misspelled ? words[lo - 1].Start + words[lo - 1].Length : lo < words.Length ? words[lo].Start : Length;
+        return new(Math.Max(start, from), Math.Min(end, to), format, apart && from <= start, misspelled);
+    }
 
     // The document until then, and what was found in it from then on.
     private object? _formats;
@@ -299,6 +327,15 @@ public sealed class AccessibleText
     public int OffsetAt(Point point) => Geometry?.OffsetAt(this, point) ?? -1;
 }
 
+/// <summary>A stretch of an <see cref="AccessibleText"/> of which one thing can be said.</summary>
+/// <param name="Start">Where it starts.</param>
+/// <param name="End">Where it ends, past its last character.</param>
+/// <param name="Format">How it looks; null in a text with no formats of its own.</param>
+/// <param name="Apart">Whether a heading starts with it: what is said of the text before it, however alike, is
+/// not said of it in one go.</param>
+/// <param name="Misspelled">Whether it is a misspelled word.</param>
+internal readonly record struct AccessibleTextRun(int Start, int End, RichTextFormat? Format, bool Apart, bool Misspelled);
+
 /// <summary>
 /// Where an <see cref="AccessibleText"/>'s characters are on screen, in layout units from the
 /// window's top left. Called on the bridges' threads, so it must not touch live elements: an
@@ -373,6 +410,15 @@ internal abstract class AccessibleTextVersion
     /// <summary>Whether <paramref name="other"/> has the caret and the selection at the same offsets.</summary>
     public bool SameSelection(AccessibleTextVersion other) =>
         Caret == other.Caret && SelectionStart == other.SelectionStart && SelectionEnd == other.SelectionEnd;
+
+    /// <summary>The misspelled words, as <see cref="AccessibleText.Misspelled"/>.</summary>
+    public (int Start, int Length)[]? Misspelled { get; init; }
+
+    /// <summary>Whether the same is said of the text's parts as of <paramref name="other"/>'s. Where the text
+    /// was edited, words that only moved with it are told apart by their number alone.</summary>
+    public bool SameAttributes(AccessibleTextVersion other, bool sameText) =>
+        ReferenceEquals(Misspelled, other.Misspelled)
+        || (sameText ? Misspelled.AsSpan().SequenceEqual(other.Misspelled) : (Misspelled?.Length ?? 0) == (other.Misspelled?.Length ?? 0));
 
     /// <summary>The text of this version, made on first ask; any thread.</summary>
     public abstract AccessibleText Text { get; }

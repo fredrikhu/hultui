@@ -118,6 +118,11 @@ public static class AccessibilityProperties
     /// <summary><see cref="AccessibilityNode.Text"/>'s caret or selection moved.</summary>
     public const string TextSelection = "TextSelection";
 
+    /// <summary>What is said of parts of <see cref="AccessibilityNode.Text"/> changed: which of its words are
+    /// misspelled. AT-SPI's <c>text-attributes-changed</c>. UI Automation has no event for it; a reader asks as
+    /// it reads.</summary>
+    public const string TextAttributes = "TextAttributes";
+
     /// <summary>
     /// An element's click handlers came or went: its first was added, or a rebuild dropped its last
     /// (<c>Element.ClickHandlersChanged</c>). No bridge is told this name: the window walks the tree

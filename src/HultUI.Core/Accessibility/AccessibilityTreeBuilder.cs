@@ -1197,8 +1197,8 @@ public static partial class AccessibilityTreeBuilder
     /// text that is made on request (<see cref="IVersionedAccessibleTextSource"/>: the rich text
     /// editor's, a text area's), without building the tree again: the version the source has now, in
     /// <paramref name="next"/> (null when it is the node's own), and the
-    /// <see cref="AccessibilityProperties.Text"/> and <see cref="AccessibilityProperties.TextSelection"/>
-    /// changes the differ would report, added to <paramref name="changes"/> in its order with a
+    /// <see cref="AccessibilityProperties.Text"/>, <see cref="AccessibilityProperties.TextSelection"/> and
+    /// <see cref="AccessibilityProperties.TextAttributes"/> changes the differ would report, added to <paramref name="changes"/> in its order with a
     /// stand-in for the node as it was (<see cref="AccessibilityNode.TextStandIn"/>). A version that
     /// differs in what is not the text (its layout, its scroll, read-only) is put in place with
     /// nothing to tell. The node is not touched. False, adding nothing, when the tree has to be built
@@ -1214,12 +1214,14 @@ public static partial class AccessibilityTreeBuilder
         if (current.GetType() != previous.GetType()) return false;
         next = current;
         bool sameText = current.SameText(previous), sameSelection = current.SameSelection(previous);
-        if (sameText && sameSelection) return true;
+        bool sameAttributes = current.SameAttributes(previous, sameText);
+        if (sameText && sameSelection && sameAttributes) return true;
         var standIn = node.TextStandIn(previous);
         // A one-line field's value is told too, before its text, in the differ's order.
         if (!sameText && current.TellsValue) changes.Add(new PropertyChange(node, AccessibilityProperties.Value, standIn));
         if (!sameText) changes.Add(new PropertyChange(node, AccessibilityProperties.Text, standIn));
         if (!sameSelection) changes.Add(new PropertyChange(node, AccessibilityProperties.TextSelection, standIn));
+        if (!sameAttributes) changes.Add(new PropertyChange(node, AccessibilityProperties.TextAttributes, standIn));
         return true;
     }
 
@@ -1282,7 +1284,7 @@ public static partial class AccessibilityTreeBuilder
                     named = true;
                     break;
                 case AccessibilityProperties.Value or AccessibilityProperties.RangeValue or AccessibilityProperties.IsToggled
-                    or AccessibilityProperties.Text or AccessibilityProperties.TextSelection
+                    or AccessibilityProperties.Text or AccessibilityProperties.TextSelection or AccessibilityProperties.TextAttributes
                     or AccessibilityProperties.IsRequired or AccessibilityProperties.IsReadOnly
                     or AccessibilityProperties.Error or AccessibilityProperties.Label:
                     break;

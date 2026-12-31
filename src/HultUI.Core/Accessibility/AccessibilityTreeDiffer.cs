@@ -217,10 +217,13 @@ public static class AccessibilityTreeDiffer
         {
             // Text made on request: the versions say what changed without making either. A long
             // document's text was made on every rebuild, and compared here character by character.
-            if (!cv.SameText(pv))
+            bool sameText = cv.SameText(pv);
+            if (!sameText)
                 changes.Add(new PropertyChange(curr, AccessibilityProperties.Text, prev));
             if (!cv.SameSelection(pv))
                 changes.Add(new PropertyChange(curr, AccessibilityProperties.TextSelection, prev));
+            if (!cv.SameAttributes(pv, sameText))
+                changes.Add(new PropertyChange(curr, AccessibilityProperties.TextAttributes, prev));
         }
         // Not across a field's mask going on or off: a masked field offers no text, and the text that
         // went (or came) would be told as deleted (or inserted), which a reader may speak.

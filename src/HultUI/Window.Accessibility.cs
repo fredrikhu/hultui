@@ -821,7 +821,7 @@ public sealed partial class Window
             // diffed the whole tree on every key: 79 KB a caret key beside 300 rows, 86 KB a
             // character, and on AT-SPI the whole document's text besides (475 KB at 5,000 blocks).
             else if (propertyName is AccessibilityProperties.TextSelection or AccessibilityProperties.Value
-                    or AccessibilityProperties.Text
+                    or AccessibilityProperties.Text or AccessibilityProperties.TextAttributes
                 && element.AccessibleTextSource is IVersionedAccessibleTextSource)
             {
                 if (!window._a11yTextChanged.Contains(element)) window._a11yTextChanged.Add(element);

@@ -31,6 +31,7 @@ internal struct UiaVariant
     public const ushort VT_BSTR = 8;
     public const ushort VT_BOOL = 11;
     public const ushort VT_UNKNOWN = 13;
+    public const ushort VT_ARRAY = 0x2000;
 
     public static UiaVariant Empty => default;
     public static UiaVariant FromInt(int v) => new() { Vt = VT_I4, IntValue = v };
@@ -46,13 +47,14 @@ internal struct UiaVariant
     public static UiaVariant FromBStr(string s) =>
         new() { Vt = VT_BSTR, PointerValue = Marshal.StringToBSTR(s) };
 
-    /// <summary>A text attribute's value: an int, a double, a bool or a string.</summary>
+    /// <summary>A text attribute's value: an int, a double, a bool, a string or an array of ints.</summary>
     public static UiaVariant FromObject(object value) => value switch
     {
         int v => FromInt(v),
         double v => FromDouble(v),
         bool v => FromBool(v),
         string v => FromBStr(v),
+        int[] v => new() { Vt = VT_ARRAY | VT_I4, PointerValue = UiaInterop.BuildIntArray(v) },
         _ => throw new ArgumentException($"No VARIANT for a {value.GetType()}", nameof(value)),
     };
 
@@ -63,6 +65,7 @@ internal struct UiaVariant
         VT_R8 => DoubleValue,
         VT_BOOL => ShortValue != 0,
         VT_BSTR => AsString() ?? "",
+        VT_ARRAY | VT_I4 => UiaInterop.ReadIntArray(PointerValue),
         _ => null,
     };
 
@@ -71,7 +74,7 @@ internal struct UiaVariant
         Vt == VT_BSTR && PointerValue != IntPtr.Zero ? Marshal.PtrToStringBSTR(PointerValue) : null;
 
     /// <summary>
-    /// Release any heap allocation owned by this VARIANT (currently only BSTR).
+    /// Release any heap allocation owned by this VARIANT (a BSTR or an array).
     /// Called on local stack VARIANTs we chose not to hand off to UIA — once
     /// UIA owns the VARIANT, it's responsible for freeing.
     /// </summary>
@@ -79,6 +82,8 @@ internal struct UiaVariant
     {
         if (Vt == VT_BSTR && PointerValue != IntPtr.Zero)
             Marshal.FreeBSTR(PointerValue);
+        else if ((Vt & VT_ARRAY) != 0 && PointerValue != IntPtr.Zero)
+            UiaInterop.SafeArrayDestroy(PointerValue);
         this = default;
     }
 }

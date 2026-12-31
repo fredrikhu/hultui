@@ -61,7 +61,7 @@ public sealed class RichTextSharedTextTests : IDisposable
     {
         object? Call(string method, params object?[] arguments) => typeof(RichTextEditorElement)
             .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(editor, arguments);
-        return (AccessibleText)Call("BuildAccessibleText", editor.Document, Call("LookNow"), true, HultUIStrings.Current.Picture)!;
+        return (AccessibleText)Call("BuildAccessibleText", editor.Document, Call("LookNow"), true, HultUIStrings.Current.Picture, null)!;
     }
 
     /// <summary>A reader reads, the key moves the caret, the frame tells it, and the reader reads

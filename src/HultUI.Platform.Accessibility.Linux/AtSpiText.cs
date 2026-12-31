@@ -79,14 +79,15 @@ internal static class AtSpiText
     public static (IReadOnlyList<(string Name, string Value)> Attributes, int Start, int End) GetAttributeRun(
         AccessibleText t, int offset, bool includeDefaults)
     {
-        if (t.Formats is not { } formats) return ([], 0, CharacterCount(t));
-        var run = formats.RunAt(Math.Clamp(ToOffset(t, offset), 0, t.Length));
-        var attributes = AttributesOf(run.Format);
-        if (!includeDefaults)
+        if (!t.HasRuns) return ([], 0, CharacterCount(t));
+        var run = t.RunAt(Math.Clamp(ToOffset(t, offset), 0, t.Length));
+        var attributes = run.Format is { } format ? AttributesOf(format) : [];
+        if (!includeDefaults && t.Formats is { } formats)
         {
             var defaults = AttributesOf(formats.Default);
             attributes.RemoveAll(defaults.Contains);
         }
+        if (run.Misspelled) attributes.Add((AtSpiConstants.AttributeInvalid, AtSpiConstants.InvalidSpelling));
         return (attributes, ToCharacter(t, run.Start), ToCharacter(t, run.End));
     }
 

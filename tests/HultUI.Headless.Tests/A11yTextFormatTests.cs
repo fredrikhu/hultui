@@ -232,8 +232,8 @@ public class A11yTextFormatTests
     {
         var editor = Editor(Letter);
         using var session = Show(editor);
-        var formats = FormatsOf(editor);
-        (object? Value, bool Mixed) Over(int start, int end, int id) => UiaTextFormat.ValueOver(formats, start, end, id);
+        var text = TextOf(editor);
+        (object? Value, bool Mixed) Over(int start, int end, int id) => UiaTextFormat.ValueOver(text, start, end, id);
 
         Assert.Equal((400, false), Over(0, 4, UiaInterop.UIA_FontWeightAttributeId));
         Assert.Equal((null, true), Over(0, 5, UiaInterop.UIA_FontWeightAttributeId));
@@ -257,7 +257,7 @@ public class A11yTextFormatTests
         using var session = Show(editor);
         var text = TextOf(editor);
         string? Find(int id, object value, bool backward = false, int start = 0, int? end = null) =>
-            UiaTextFormat.Find(text.Formats!, start, end ?? text.Length, id, value, backward) is { } f ? text.Text[f.Start..f.End] : null;
+            UiaTextFormat.Find(text, start, end ?? text.Length, id, value, backward) is { } f ? text.Text[f.Start..f.End] : null;
 
         Assert.Equal("ab", Find(UiaInterop.UIA_FontWeightAttributeId, 700));
         Assert.Equal("de\n", Find(UiaInterop.UIA_FontWeightAttributeId, 700, start: 2));
