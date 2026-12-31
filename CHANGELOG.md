@@ -5,6 +5,25 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### The page follows the caret of a rich text editor that grows
+
+**Fixed.** An editor with `AutoHeight` in a scroll view grew out of sight as text was typed: the page stayed where it was. The
+page now scrolls to keep the caret in view, by the least scroll, for typing, the caret keys, a paste, Undo and a find bar's match.
+A click, a drag and Select all leave the page where it is. PageUp and PageDown in such an editor move by what is seen of it; they went to
+its ends.
+
+**What to do.** Nothing. If you scrolled the page yourself after each edit, you can take that out.
+
+**Why.** See `docs/FOCUS.md`, "Scrolled into view".
+
+### An app can tell that a pasted picture is still being stored
+
+**New.** `RichTextEditorElement.IsAddingImages` is true from the paste until the picture is in the document or has failed. When it
+turns false without a picture, `SelectionChanged` is raised, as `DocumentChanged` is with one.
+
+**What to do.** If you set `OnImagePasted` and have a Send or Save button that closes the editor, hold it while `IsAddingImages` is
+true: what is sent meanwhile is without the picture.
+
 ### Screen readers read selectable labels as text
 
 **New.** A label with `.Selectable()` is a text to a screen reader: read by character, word and line, with what is selected in

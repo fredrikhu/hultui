@@ -41,6 +41,8 @@ public partial class JunctionApp
         public bool Busy;
         public string? Error;
         public string BusyLabel = "";
+        /// <summary>Whether the card on screen shows a picture being uploaded to the description.</summary>
+        public bool Uploading;
         /// <summary>Whether the target and flags were taken from the project. False when the
         /// card opened before the project had loaded; the build applies them when it lands.</summary>
         public bool DefaultsApplied;
@@ -322,14 +324,22 @@ public partial class JunctionApp
         // Title + description.
         col.AddChild(CreateMrField("Title", CreateMrInput(f.Title, "What this change does", v => CreateMrTitleTyped(f, v), "create-mr-title")));
         var toolbar = CreateMrToolbar();
-        var desc = MarkdownEditor(f.Description, toolbar, f.Path,
-                d => { f.Description = d; f.DescriptionTouched = true; CreateMrDescriptionEdited(); }, CreateMrDescriptionEdited)
+        f.Uploading = AddingPicture(_createMrDescRef);
+        var desc = MarkdownEditor(f.Description, toolbar, _createMrDescRef, f.Path,
+                d => { f.Description = d; f.DescriptionTouched = true; CreateMrDescriptionEdited(f); }, () => CreateMrDescriptionEdited(f),
+                failure =>
+                {
+                    f.DescriptionTouched = true;   // a pre-fill landing now would take the picture's place away
+                    if (failure is null && !IsPictureFailure(f.Error)) return;
+                    f.Error = failure;
+                    Rerender();
+                })
             .PlaceholderText("Pre-filled from the commits. Closes #… closes the issue on merge.")
             .AutoHeight(96, 320)
             .Style(Ui.Field(verticalPadding: 8f));
         desc.AutomationId = "create-mr-description";
-        // The bar reads the editor on screen through the ref: built before the ref moves to
-        // this freshly built one.
+        // The bar reads the editor on screen through the ref, as Uploading above: built before
+        // the ref moves to this freshly built one.
         var bar = toolbar.Build();
         desc.WithRef(_createMrDescRef);
         col.AddChild(CreateMrField("Description", Flex.Column(gap: 4).Children(bar, desc)));
@@ -366,11 +376,12 @@ public partial class JunctionApp
         footer.AddChild(Text.New(CreateMrSummary(f)).FontSize(11f).TextColor(Nocturne.On(0.45)).FlexGrow(1).FlexShrink(1)
             .OverflowMode(TextOverflow.Ellipsis).MaxLines(1));
         footer.AddChild(Ui.SecondaryButton("Cancel", null, CloseCreateMr, 12.5f));
-        bool valid = f.Title.Trim().Length > 0 && !f.Busy && f.Source != f.Target;
-        string primaryLabel = f.Busy ? f.BusyLabel : needsPush ? "Push and create merge request" : "Create merge request";
+        bool busy = f.Busy || f.Uploading;
+        bool valid = f.Title.Trim().Length > 0 && !busy && f.Source != f.Target;
+        string primaryLabel = f.Busy ? f.BusyLabel : f.Uploading ? UploadingPicture : needsPush ? "Push and create merge request" : "Create merge request";
         var primary = valid
             ? Ui.PrimaryButton(primaryLabel, Icons.GitPullRequest, SubmitCreateMr, 12.5f)
-            : f.Busy ? BusyButton(primaryLabel) : DisabledButton(primaryLabel, Icons.GitPullRequest);
+            : busy ? BusyButton(primaryLabel) : DisabledButton(primaryLabel, Icons.GitPullRequest);
         primary.Key = "create-mr-primary-" + (valid ? "on" : "off");
         primary.AccessibleName = "Create merge request";
         footer.AddChild(primary);
@@ -400,11 +411,12 @@ public partial class JunctionApp
     /// card builds while the bar is stale (<see cref="RichTextToolbar.IsStale"/>) and not for each
     /// character (126.3 KB a character). A typed character raises both events, in one: the
     /// revision signal brings the two writes to one build at the end of it. The chrome shows
-    /// neither, so it stays as it is.
+    /// neither, so it stays as it is. The primary shows a picture being uploaded, so the card
+    /// builds when that starts and when it ends as well.
     /// </summary>
-    private void CreateMrDescriptionEdited()
+    private void CreateMrDescriptionEdited(CreateMrForm f)
     {
-        if (CreateMrToolbar().IsStale) RerenderView();
+        if (CreateMrToolbar().IsStale || f.Uploading != AddingPicture(_createMrDescRef)) RerenderView();
     }
 
     private List<string> TargetChoices(CreateMrForm f, RepoSummary sum)
@@ -548,6 +560,7 @@ public partial class JunctionApp
     private async void SubmitCreateMr()
     {
         if (_createMr is not { } f || f.Busy || f.Title.Trim().Length == 0 || RemoteOpRunning) return;
+        if (WaitsForPicture(_createMrDescRef)) return;
         if (GitLabRemoteFor(f.Path) is not { } remote || _gitlab.ClientFor(remote.Host) is not { } client) return;
         var repo = RepoFor(f.Path);
         var remoteName = HostingRemoteName(f.Path);
@@ -579,6 +592,12 @@ public partial class JunctionApp
                 return;
             }
             RefreshAll();
+            if (WaitsForPicture(_createMrDescRef))   // pasted while it was pushing
+            {
+                f.Busy = false;
+                MarkDirty();
+                return;
+            }
         }
 
         f.Busy = true;

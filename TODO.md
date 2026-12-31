@@ -5,9 +5,7 @@ Open work only. When something is done, its note goes in that month's file in
 goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Up Next (in order)
-- **Rich text editor** — docs/plans/16-rich-text-editor.md; all nine stages done, and Junction's Create
-  MR description, review comments and replies use it. Left: a page that follows the caret while an editor on it
-  grows, and pasted pictures in Junction, uploaded to GitLab (`RichTextEditorElement.ImagePasted` is not set there).
+Nothing.
 
 ## Deferred
 - **The card fill is probably too dark, but the measurements disagree** — on one capture of the
@@ -24,6 +22,8 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
 - **Rich text editor: dragging to resize pictures and columns** — the rest of plan 16's stage 9, for
   later (decided 2026-12-28). Not planned: estimated heights for blocks off screen, so that opening a long
   document costs a screenful. Opening 5,000 blocks takes 15.5 ms, about one frame.
+- **A page that follows the caret of a `TextArea` that grows** — `GrowsWithContent` leaves the page where it is as
+  the text grows out of sight. The rich text editor's way fits it: `ICaretFollower`, docs/FOCUS.md, "Scrolled into view".
 - **A selection over many labels, as one for a screen reader** — each label of a `TextSelectionGroup` tells what is selected
   in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and nothing is said, nor
   of Ctrl+A when the focused line was selected already (docs/plans/24-reader-vm.md, 7.15). A text over the whole group would say it.

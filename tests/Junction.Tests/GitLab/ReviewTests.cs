@@ -541,6 +541,142 @@ public class ReviewTests
         }, handler);
     }
 
+    /// <summary>A picture pasted into a comment is uploaded and linked. The comment is not posted
+    /// without it, and the editor keeps the focus and its text as the button goes busy and comes
+    /// back and as the picture shows. A refused upload says why in the card, which grows for it.</summary>
+    [Fact]
+    public void APictureInACommentIsUploaded_AndTheCommentWaitsForIt()
+    {
+        using var arrives = new ManualResetEventSlim();
+        var handler = Routes().MapJson(UploadRoute, "<html></html>", 413);
+        Hosted((repo, _, session, app) =>
+        {
+            OpenReview(session, app, repo.Path, () => ById(session, "review-plus") is not null);
+            session.PumpFrames(2);
+            session.Window.PressKey(KeyCode.Down);
+            session.PumpFrames(2);
+            session.Window.PressKey(KeyCode.C);
+            session.PumpUntil(() => Focused(session) is RichTextEditorElement { AutomationId: "review-composer-text" }, TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            var editor = (RichTextEditorElement)Focused(session)!;
+            session.Window.TypeText("See");
+
+            PastePicture(session);
+            session.PumpUntil(() => TreeHas(session, "Could not upload the picture: it is larger than gitlab.com allows"), TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            Assert.Same(editor, Focused(session));
+            AssertCardFitsItsRow(editor);
+
+            handler.Map(UploadRoute, _ => { arrives.Wait(TimeSpan.FromSeconds(30)); return Uploaded(); });
+            PastePicture(session);
+            Assert.False(TreeHas(session, "Could not upload the picture"));
+            Assert.True(TreeHas(session, "Uploading picture…"));
+            AssertCardFitsItsRow(editor);
+            session.Window.PressKey(KeyCode.Enter, KeyModifiers.Ctrl);
+            session.PumpFrames(2);
+            Assert.True(TreeHas(session, "The picture is still uploading"));
+            Assert.DoesNotContain(handler.Seen, Comments);
+            Assert.Same(editor, Focused(session));
+
+            arrives.Set();
+            session.PumpUntil(() => !TreeHas(session, "Uploading picture…"), TimeSpan.FromSeconds(10));
+            session.PumpUntil(() => editor.ImageResolver!("/uploads/0a1b2c/image.png") is { IsLoaded: true }, TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            Assert.Same(editor, Focused(session));
+
+            session.Window.PressKey(KeyCode.Enter, KeyModifiers.Ctrl);
+            session.PumpUntil(() => handler.Seen.Any(Comments), TimeSpan.FromSeconds(10));
+            Assert.Equal("See\n\n![image](/uploads/0a1b2c/image.png)", HttpUtility.ParseQueryString(handler.Seen.Single(Comments).Body!)["body"]);
+        }, handler);
+
+        static bool Comments((System.Net.Http.HttpRequestMessage Request, string? Body) s) =>
+            s.Request.Method == System.Net.Http.HttpMethod.Post && s.Request.RequestUri!.AbsolutePath.EndsWith("/discussions", StringComparison.Ordinal);
+    }
+
+    /// <summary>A reply likewise: held while the picture uploads, then sent with it.</summary>
+    [Fact]
+    public void APictureInAReplyIsUploaded_AndTheReplyWaitsForIt()
+    {
+        using var arrives = new ManualResetEventSlim();
+        var handler = Routes().Map(UploadRoute, _ => { arrives.Wait(TimeSpan.FromSeconds(30)); return Uploaded(); });
+        Hosted((repo, _, session, app) =>
+        {
+            OpenReview(session, app, repo.Path, () => ById(session, "review-reply") is not null, focusThread: Thread1);
+            session.PumpFrames(2);
+            session.Window.Click(ById(session, "review-reply")!);
+            session.PumpUntil(() => Focused(session) is RichTextEditorElement { AutomationId: "review-reply-text" }, TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            var editor = (RichTextEditorElement)Focused(session)!;
+
+            PastePicture(session);
+            Assert.True(TreeHas(session, "Uploading picture…"));
+            session.Window.PressKey(KeyCode.Enter, KeyModifiers.Ctrl);
+            session.PumpFrames(2);
+            Assert.DoesNotContain(handler.Seen, Replies);
+
+            arrives.Set();
+            session.PumpUntil(() => !TreeHas(session, "Uploading picture…"), TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            Assert.Same(editor, Focused(session));
+            session.Window.PressKey(KeyCode.Enter, KeyModifiers.Ctrl);
+            session.PumpUntil(() => handler.Seen.Any(Replies), TimeSpan.FromSeconds(10));
+            Assert.Equal("![image](/uploads/0a1b2c/image.png)", HttpUtility.ParseQueryString(handler.Seen.Single(Replies).Body!)["body"]);
+        }, handler);
+
+        static bool Replies((System.Net.Http.HttpRequestMessage Request, string? Body) s) =>
+            s.Request.RequestUri!.AbsolutePath.EndsWith($"/discussions/{Thread1}/notes", StringComparison.Ordinal);
+    }
+
+    /// <summary>Scrolled away with its row, the editor goes and the upload with it. The comment keeps
+    /// its text, and says that the picture is not in it.</summary>
+    [Fact]
+    public void ACommentScrolledAwayWhileItsPictureUploads_SaysThePictureIsNotIn()
+    {
+        using var arrives = new ManualResetEventSlim();
+        var handler = Routes().Map(UploadRoute, _ => { arrives.Wait(TimeSpan.FromSeconds(30)); return Uploaded(); });
+        Hosted((repo, _, session, app) =>
+        {
+            session.Window.SetClientSize(1440, 420);
+            OpenReview(session, app, repo.Path, () => ById(session, "review-plus") is not null);
+            session.PumpFrames(2);
+            session.Window.PressKey(KeyCode.Down);
+            session.PumpFrames(2);
+            session.Window.PressKey(KeyCode.C);
+            session.PumpUntil(() => Focused(session) is RichTextEditorElement { AutomationId: "review-composer-text" }, TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            session.Window.TypeText("See");
+            PastePicture(session);
+            Assert.True(TreeHas(session, "Uploading picture…"));
+
+            // Beside the card: over the editor the wheel is the editor's, once its text is taller than it.
+            var row = ById(session, "review-composer")!.WindowBorderBox;
+            void Wheel(int by, Func<bool> until)
+            {
+                for (int i = 0; i < 60 && !until(); i++) { session.Window.Wheel(row.X + 20, row.Y + 20, 0, by); session.PumpFrames(2); }
+                Assert.True(until());
+            }
+            Wheel(-1, () => ById(session, "review-composer") is null);
+            arrives.Set();
+            Wheel(1, () => ById(session, "review-composer") is not null);
+
+            session.PumpUntil(() => TreeHas(session, "Could not upload the picture: the text left the screen meanwhile"), TimeSpan.FromSeconds(10));
+            Assert.Equal("See", ((RichTextEditorElement)ById(session, "review-composer-text")!).Document.ToPlainText());
+            Assert.False(TreeHas(session, "Uploading picture…"));
+        }, handler);
+    }
+
+    private const string UploadRoute = $"POST {Api}/projects/7781/uploads";
+
+    private static System.Net.Http.HttpResponseMessage Uploaded() => FakeGitLabHandler.Json(
+        """{"id":5,"alt":"image","url":"/uploads/0a1b2c/image.png","markdown":"![image](/uploads/0a1b2c/image.png)"}""", 201);
+
+    private static void PastePicture(HeadlessSession session)
+    {
+        session.Window.Clipboard.SetData(new Dictionary<string, byte[]> { [ClipboardFormats.Png] = FakeGitLabHandler.Png(40, 30) });
+        session.Window.PressKey(KeyCode.V, KeyModifiers.Ctrl);
+        session.PumpFrames(2);
+    }
+
     /// <summary>A caret or range move keeps the woven rows: the list makes again only the rows
     /// whose caret or range marks changed — two per key — and keeps every other row and its
     /// label. Anything else (here: expanding the threads) still makes them all again.</summary>

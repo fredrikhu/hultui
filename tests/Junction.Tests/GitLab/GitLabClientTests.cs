@@ -76,6 +76,42 @@ public class GitLabClientTests
         Assert.False(file.Ok);
     }
 
+    /// <summary>An upload is a form with one part, <c>file</c>, named and typed as a browser sends it:
+    /// both quoted, and no <c>filename*</c> beside the name.</summary>
+    [Fact]
+    public async Task AFileIsUploadedAsTheFormABrowserSends()
+    {
+        var handler = new FakeGitLabHandler().MapJson($"POST {Api}/projects/7781/uploads",
+            """{"id":5,"alt":"image","url":"/uploads/0a1b2c/image.png","full_path":"/-/project/7781/uploads/0a1b2c/image.png","markdown":"![image](/uploads/0a1b2c/image.png)"}""", 201);
+        using var client = Client(handler);
+
+        var upload = await client.UploadFileAsync(7781, "picture"u8.ToArray(), "image.png", "image/png");
+
+        Assert.True(upload.Ok, upload.Failure?.Message);
+        Assert.Equal("/uploads/0a1b2c/image.png", upload.Value.Url);
+        Assert.Equal("image", upload.Value.Alt);
+        var (request, body) = handler.Seen.Single();
+        Assert.Equal("glpat-test", request.Headers.GetValues("PRIVATE-TOKEN").Single());
+        Assert.StartsWith("multipart/form-data; boundary=", request.Content!.Headers.ContentType!.ToString());
+        Assert.Contains("Content-Disposition: form-data; name=\"file\"; filename=\"image.png\"\r\n", body);
+        Assert.Contains("Content-Type: image/png\r\n", body);
+        Assert.Contains("\r\n\r\npicture\r\n--", body);
+    }
+
+    [Theory]
+    [InlineData(413, "<html>413 Request Entity Too Large</html>", GitLabFailureKind.Unprocessable)]
+    [InlineData(429, """{"message":"Too many requests"}""", GitLabFailureKind.RateLimited)]
+    [InlineData(201, "{}", GitLabFailureKind.Invalid)]   // no url to link
+    public async Task AnUploadThatFailsSaysWhy(int status, string answer, GitLabFailureKind kind)
+    {
+        using var client = Client(new FakeGitLabHandler().MapJson($"POST {Api}/projects/7781/uploads", answer, status));
+
+        var upload = await client.UploadFileAsync(7781, [1], "image.png", "image/png");
+
+        Assert.Equal(kind, upload.Failure?.Kind);
+        if (kind != GitLabFailureKind.Invalid) Assert.Equal(status, upload.Failure!.Status);
+    }
+
     [Fact]
     public async Task APatRidesInThePrivateTokenHeader()
     {

@@ -121,7 +121,10 @@ theme, `Raw` box. Numbering is computed per run of consecutive numbered items at
 
 **Scrolling** is owned, as in `TextArea` (`IScrollbarDraggable`, `IAutoScrollable`, wheel
 consume protocol, keep-caret-visible). With `AutoHeight`, the editor measures its whole
-content instead and lets a surrounding `ScrollView` scroll — what a form field wants.
+content instead and lets a surrounding `ScrollView` scroll — what a form field wants. That view
+follows the caret (2026-12-31; docs/FOCUS.md, "Scrolled into view"): the editor tells the window that
+its caret moved (`ICaretFollower`), and the window shows it after the layout, once the editor has its
+new height.
 
 ## Editing
 
@@ -392,7 +395,9 @@ directions has had no test.
    **Since:** Junction's Create MR description bar has a Table button, with Phosphor's `table`
    glyph added to the bundle.
 
-   **Since (2026-12-28):** pictures are pasted as data; see "Pasting" below.
+   **Since (2026-12-28):** pictures are pasted as data; see "Pasting" below. Junction uploads them to the
+   GitLab project (2026-12-31): a merge request's description, a review comment and a reply hold their
+   send button until the picture is there.
 
    **Not done:** resizing a picture or a column by dragging.
 
@@ -427,6 +432,8 @@ in the text pipeline, so it stays out of scope. Markdown with one stays `Raw`.
   - **An app that answers at once** gets one edit, over the selection, as `InsertImage` makes. Otherwise the
     selection goes at the paste and the picture comes as a step of its own, with the caret left on its text
     and the view where it was scrolled to.
+  - **`IsAddingImages`** (2026-12-31) is true while one is still being stored. What an app sends then goes
+    without the picture, so Junction does not send.
   - **Called off** by the Undo right after the paste, by another document handed in, and when the editor
     stops taking edits or leaves for good. The app's token is cancelled then.
   - **On Windows a screenshot is a bitmap**, with no PNG beside it. Both clipboards read it as `image/png`.

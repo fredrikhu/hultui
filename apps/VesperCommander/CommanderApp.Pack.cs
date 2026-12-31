@@ -240,6 +240,12 @@ public partial class CommanderApp
         _app.Post(() => FinishPack(notice));
     }
 
+    /// <summary>Called on the worker each time an entry is in, with how many are, so a test can stop
+    /// the run at a moment it chose. Watching the count from another thread is a race: on a busy CI
+    /// runner that thread waited its turn while all sixty small archives were written. Null in every
+    /// shipped path.</summary>
+    internal Action<int>? PackEntryLanded;
+
     /// <summary>Wire one job's <see cref="PackProgress"/> to the overlay's op.
     /// <paramref name="offset"/> shifts the job's item indices onto its rows.
     ///
@@ -277,6 +283,7 @@ public partial class CommanderApp
                     op.TotalBytesDone += op.ItemBytes[row];
                 }
                 Repaint();
+                PackEntryLanded?.Invoke(op.Done);
             },
             Percent = pct =>
             {

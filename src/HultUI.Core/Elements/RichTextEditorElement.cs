@@ -28,7 +28,7 @@ namespace HultUI.Core.Elements;
 /// on screen are drawn.</para>
 /// </remarks>
 public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IAutoScrollable, IPanScrollable, ITextServicesClient,
-    ITouchTextEditing
+    ITouchTextEditing, IFollowedCaret
 {
     private readonly RichEditState _state;
     private RichDocument _lastIncoming;
@@ -267,6 +267,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         MarkPaintDirty();
         NotifyAccessibilityPropertyChanged(AccessibilityProperties.Value);
         BindSearch();
+        FollowCaret();
         if (!_loading) DocumentChanged?.Invoke(_state.Document);
     }
 
@@ -278,6 +279,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
         // A reader follows the caret: the window puts the text's new version on the applied tree,
         // and the bridge tells it moved. No tree is built for it (plan 17, round 4).
         if (AccessibilityClients.Active) NotifyAccessibilityPropertyChanged(AccessibilityProperties.TextSelection);
+        FollowCaret();
         SelectionChanged?.Invoke();
     }
 

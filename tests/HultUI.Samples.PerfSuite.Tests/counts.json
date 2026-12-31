@@ -143,7 +143,7 @@
     "richtext/redraw at the top of a 300x10 table": {"bytes":416,"shaped":0,"builds":0,"elements":0,"frames":4},
     "richtext/wheel at the bottom of a 300x10 table": {"bytes":9216,"shaped":0,"builds":0,"elements":0,"frames":4},
     "richtext/redraw at the bottom of a 300x10 table": {"bytes":416,"shaped":0,"builds":0,"elements":0,"frames":4},
-    "richtext/type in an auto-height editor": {"bytes":41720,"shaped":4,"builds":0,"elements":0,"frames":4},
+    "richtext/type in an auto-height editor": {"bytes":42392,"shaped":4,"builds":0,"elements":0,"frames":4},
     "a11y/type in rich text, bridge on": {"bytes":197416,"shaped":4,"builds":0,"elements":0,"frames":4},
     "a11y/type in a rich text editor inside a VirtualList row, bridge on": {"bytes":10792,"shaped":4,"builds":0,"elements":0,"frames":4,"figure":0,"figureUnit":"a11y trees/key"},
     "overlay/popover open": {"bytes":152080,"shaped":0,"builds":4,"elements":108,"frames":4},

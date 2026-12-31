@@ -421,10 +421,12 @@ public sealed partial class Window
         if (_arrowKeysMoveFocus) KeepFocus();
 
         // The focus a key moved, or on a D-pad any focus that moved, scrolled into view, now that the
-        // root and the overlays have their boxes: no frame shows it hidden. Then the focused field
+        // root and the overlays have their boxes: no frame shows it hidden. Then the caret an edit moved, in
+        // a field that may have grown with it. Then the focused field
         // above a keyboard that just came up, or after a focus move under it, last, so its viewport
         // less the keyboard's cover is the one that holds. Scrolls, which the hover step follows.
         RevealMovedFocus();
+        RevealCaret();
         if (_revealAboveKeyboard)
         {
             _revealAboveKeyboard = false;

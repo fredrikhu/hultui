@@ -56,8 +56,8 @@ public partial class RichTextEditorElement
     }
 
     /// <summary>
-    /// Selects the search's current match, which scrolls it into view: a
-    /// <see cref="FindBar.Reveal"/>. Selected rather than only shown, so closing the bar leaves
+    /// Selects the search's current match and scrolls it into view, in the editor and in the scroll
+    /// views round it: a <see cref="FindBar.Reveal"/>. Selected rather than only shown, so closing the bar leaves
     /// the caret at what was found.
     /// </summary>
     public void RevealSearchMatch()
@@ -67,6 +67,10 @@ public partial class RichTextEditorElement
         int start = Math.Clamp(hit.Start, 0, length);
         int end = Math.Clamp(hit.Start + hit.Length, start, length);
         _state.Select(new RichPosition(hit.Line, start), new RichPosition(hit.Line, end));
+        // Also when it is selected already and has been scrolled away from.
+        _needsScrollToCaret = true;
+        FollowCaret(unfocused: true);   // the bar has the focus
+        MarkPaintDirty();
     }
 
     /// <summary>What a <see cref="FindBar"/> opens with (<see cref="FindBar.Selection"/>): the
