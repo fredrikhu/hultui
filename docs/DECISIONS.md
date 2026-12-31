@@ -2049,9 +2049,9 @@ that stays left-to-right. That is what an LTR application showing user content
 needs. A fully mirrored interface is what an application *localized into* Hebrew
 or Arabic needs, and nothing in the tree asks for that yet.
 
-**2026-12-31:** it is designed and was tried, and is not built ([design/RIGHT-TO-LEFT.md](design/RIGHT-TO-LEFT.md)). It turned out not to
-need new names across the layout API: `Left` can mean the side a line starts on, and apps then mirror as they are. Most of the work is in
-the controls that draw themselves.
+**2026-12-31:** it is designed and was tried ([design/RIGHT-TO-LEFT.md](design/RIGHT-TO-LEFT.md)), and will be built when an app
+needs Hebrew or Arabic, not before. It turned out not to need new names across the layout API: `Left` can mean the side a line
+starts on, and apps then mirror as they are. Most of the work is in the controls that draw themselves.
 
 ---
 
