@@ -205,7 +205,7 @@ What the jobs add to the image:
 | Job | Adds | Why |
 |---|---|---|
 | every job that runs `dotnet` | `actions/setup-dotnet` with `global-json-file: global.json` | the repository's `global.json` asks for SDK 11.0.100 with `rollForward: latestFeature`, which setup-dotnet turns into the newest 11.0 SDK; the same file picks the SDK on every machine, so CI and a desk build alike |
-| `test-linux` | `fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip libvulkan1 mesa-vulkan-drivers vulkan-validationlayers libegl1 libgl1 libgles2 libgl1-mesa-dri` | see the next section |
+| `test-linux` | `fonts-dejavu-core fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji 7zip libenchant-2-2 hunspell-en-us hunspell-en-gb hunspell-sv libvulkan1 mesa-vulkan-drivers vulkan-validationlayers libegl1 libgl1 libgles2 libgl1-mesa-dri` | see the next section |
 | `test-linux` | `-p:EnableWindowsTargeting=true` on the build | the projects that target `net11.0-windows` compile on Linux only with it |
 | `test-linux`, `cef-natives` | `sysctl kernel.apparmor_restrict_unprivileged_userns=0` | Ubuntu 24.04 forbids an unconfined program a user namespace, so Chromium's sandbox cannot start: the CEF engine tests time out and `CefSandboxTests.OnThisMachine_TheSandboxCanStart` fails. The old runner, a Proxmox container, had its host's 0. Not something to ask of a user (`docs/design/WEBVIEW-LINUX-BRIEF.md`), but a hosted VM is thrown away after its job |
 | `meridian-keyring` Linux | `gnome-keyring libsecret-1-0 dbus-daemon`, then a private `dbus-run-session` with `gnome-keyring-daemon --unlock` | a Secret Service with an unlocked login keyring, for Meridian's `PlatformKeyringTests` (`MERIDIAN_KEYRING_TESTS=1`) and HultUI's `CredentialStoreTests` in Junction.Tests (`HULTUI_KEYRING_TESTS=1`) |
@@ -235,6 +235,7 @@ install:
 | `[DevanagariFontsFact]` | a font that shapes Devanagari | `fonts-noto-core` |
 | `[ColourEmojiFact]`, `[ColourEmojiTheory]` | a colour emoji face | `fonts-noto-color-emoji` |
 | `[SevenZipFact]` (Vesper) | a `7z` on the path | `7zip` |
+| `[SystemDictionaryFact]` (`SpellCheckerTests`) | the system's spell-checker with American, British or Swedish; on Windows, that language in its settings | `libenchant-2-2`; `hunspell-en-us`, `hunspell-en-gb`, `hunspell-sv` |
 | `[EachCard]` (`HultUI.Rendering.Skia.Tests`) | a graphics card with Vulkan or OpenGL, or one in software; Windows always has one. `vulkan-validationlayers` makes the tests check the rules of Vulkan too. OpenGL through GLX runs only where there is an X server | `mesa-vulkan-drivers`; `libegl1 libgl1 libgl1-mesa-dri` |
 | `[MpvFact]` | libmpv (`HULTUI_MPV_PATH`) | none: `mpv-natives.yml` points the backend tests at the build |
 | `[CefFact]` | a usable CEF (`HULTUI_CEF_DIR`) | none: `cef-natives.yml` points the engine tests at the packed CEF |
