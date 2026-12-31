@@ -200,6 +200,19 @@ public class SpellingServiceTests : ISpellingFollower
     }
 
     [Fact]
+    public async Task TheDictionaries_AreToldForASetting_AsTheOtherQuestionsAre()
+    {
+        _spelling.Checker = new WordListSpellChecker("en-GB", "the").Add("sv", "och");
+        var told = _spelling.Dictionaries();
+        Assert.False(told.IsCompleted);   // not on this thread
+        Settle();
+        Assert.Equal(["en-GB", "sv"], await told);
+
+        _spelling.Checker = null;
+        Assert.Empty(await _spelling.Dictionaries());
+    }
+
+    [Fact]
     public void ACheckerThatFails_TellsTheApp_AndMarksNothing()
     {
         _spelling.Checker = new Suggesting(new() { ["en"] = [] }) { Before = () => throw new InvalidOperationException("mine") };

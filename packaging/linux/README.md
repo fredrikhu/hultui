@@ -65,6 +65,8 @@ is usually only `mpv-libs` for Reel and Aperture, and `cef` for Meridian's web p
 - **Meridian's web preview uses Fedora's CEF** (`cef`, in `/usr/lib64/cef`), which is recommended
   rather than required: without it, everything else works and the preview says what is missing.
   The helper CEF starts its child processes from, `hultui-cef-helper`, is in the package.
+- **Junction and Aperture check spelling with Enchant** (`enchant2`), which is recommended too: without it, or without a
+  dictionary for the user's language (`hunspell-sv` for Swedish), nothing is marked.
 - **The desktop entry** is named after the app's id, which the app also gives its window
   (`Application.SetAppMetadata` in each `Program.cs`). The desktop matches the window's Wayland
   `app_id` against it, for the taskbar icon and for passing activation along. With

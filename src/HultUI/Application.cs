@@ -290,6 +290,18 @@ public sealed class Application : IDisposable
         }
     }
 
+    /// <summary>
+    /// The dictionaries <see cref="SpellChecker"/> holds this user's text to, by language tag ("en-GB", "sv"), the
+    /// likeliest first: for a setting that says which languages are checked. Empty when nothing is checked, for want of
+    /// a checker or of a dictionary for any of the user's languages. Finding them can take 60 ms, off the UI thread. A
+    /// language added to the system is there when the application next starts.
+    /// </summary>
+    public Task<IReadOnlyList<string>> GetSpellingDictionariesAsync()
+    {
+        UIThread.VerifyAccess("Application.GetSpellingDictionariesAsync");
+        return Spelling.Dictionaries();
+    }
+
     /// <summary>What is known of the words in this application's fields. Made when the first one asks.</summary>
     internal SpellingService Spelling
     {

@@ -435,6 +435,8 @@ public partial class JunctionApp : Component, IDisposable
         // harnesses) gets the same window the user sees. Mirrors CommanderApp.
         Nocturne.Use(_settings.Appearance.Theme);
         _app.Theme = Nocturne.ToHultTheme();
+        _spellChecker = _app.SpellChecker;
+        FollowSpellingSetting();
         // The window's dialogs are the real ones on a desktop and the scriptable
         // headless pair under test, so nothing needs substituting for either.
         _fileDialogs = fileDialogs ?? window.FileDialogs;

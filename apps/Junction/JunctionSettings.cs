@@ -228,6 +228,11 @@ public sealed class GeneralOptions
     /// a confirmation.</summary>
     public bool ConfirmDestructive { get; set; } = true;
 
+    /// <summary>Whether misspelled words are marked in what is written here: commit messages, merge
+    /// requests and comments. The person's choice and not the repository's: someone who does not want
+    /// the marks wants them nowhere.</summary>
+    public bool CheckSpelling { get; set; } = true;
+
     /// <summary>GitLab todo kinds (<c>action_name</c> values) that do not ring the bell.</summary>
     public List<string> TodoHiddenKinds { get; set; } = [];
 
@@ -242,6 +247,7 @@ public sealed class GeneralOptions
         AutoFetchMode = AutoFetchMode,
         GitLabRefreshMinutes = GitLabRefreshMinutes,
         ConfirmDestructive = ConfirmDestructive,
+        CheckSpelling = CheckSpelling,
         TodoHiddenKinds = [.. TodoHiddenKinds],
         TodoOnlyWorkspaceRepos = TodoOnlyWorkspaceRepos,
     };

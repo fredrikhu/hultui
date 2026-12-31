@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using HultUI;
+using HultUI.Core.Platform;
 using Junction.Git;
 
 namespace Junction;
@@ -19,6 +21,65 @@ public partial class JunctionApp
 
     /// <summary>The words of each repository's file names. A set only grows, so a field that has it need not be told.</summary>
     private readonly Dictionary<string, HashSet<string>> _repoWords = new(PathComparer);
+
+    /// <summary>The machine's own checker, kept for when the setting is turned on again.</summary>
+    private readonly ISpellChecker? _spellChecker;
+
+    /// <summary>The languages checked, named; null until they are known. Asked for once, by the Options.</summary>
+    private string[]? _spellingLanguages;
+    private bool _askedSpellingLanguages;
+
+    /// <summary>Off is an application without a checker: every field follows at once, those in a kept row of a
+    /// diff too, and nothing is asked.</summary>
+    private void FollowSpellingSetting() => _app.SpellChecker = _settings.General.CheckSpelling ? _spellChecker : null;
+
+    private void ToggleCheckSpelling()
+    {
+        _settings.General.CheckSpelling = !_settings.General.CheckSpelling;
+        FollowSpellingSetting();
+        Persist();
+        MarkDirty();
+    }
+
+    /// <summary>What the setting says under its name. The languages are the point: someone who writes a language
+    /// with no dictionary sees no marks, and would take it that all is right.</summary>
+    private string SpellingDescription()
+    {
+        const string what = "Underline misspelled words in commit messages, merge requests and comments.";
+        if (!_settings.General.CheckSpelling) return what;
+        if (!_askedSpellingLanguages)
+        {
+            _askedSpellingLanguages = true;
+            LoadSpellingLanguages();
+        }
+        return _spellingLanguages is { } languages ? what + " " + SpellingLanguagesText(languages, OperatingSystem.IsWindows()) : what;
+    }
+
+    private async void LoadSpellingLanguages()
+    {
+        var tags = await _app.GetSpellingDictionariesAsync();
+        _spellingLanguages = [.. tags.Select(LanguageName).Distinct()];
+        MarkDirty();
+    }
+
+    internal static string SpellingLanguagesText(string[] languages, bool windows)
+    {
+        var other = windows ? "add it in Windows' language settings" : "install its Hunspell dictionary";
+        return languages switch
+        {
+            [] when windows => "Nothing is checked now: Windows has no dictionary for your languages. Add one in its language settings and start Junction again.",
+            [] => "Nothing is checked now: no dictionary was found for your languages. Install Enchant and your language's Hunspell dictionary, and start Junction again.",
+            [var one] => $"Checked: {one}. For another language, {other} and start Junction again.",
+            _ => $"Checked: {string.Join(", ", languages[..^1])} and {languages[^1]}. For another language, {other} and start Junction again.",
+        };
+    }
+
+    /// <summary>"en-GB": English (United Kingdom). The tag itself for a language .NET has no name for.</summary>
+    internal static string LanguageName(string tag)
+    {
+        try { return CultureInfo.GetCultureInfo(tag).EnglishName; }
+        catch (CultureNotFoundException) { return tag; }
+    }
 
     /// <summary>The words that are right in a text about the repository. Read from the index the first time, off the
     /// UI thread; the build that asks is made again when they are there.</summary>

@@ -841,6 +841,9 @@ TextArea.New(answer).SpellCheck().Language("fr")    // held to French, not to th
 - **"Add to dictionary"** adds to the user's words in the system, so other apps know the word too. "Ignore" lasts until the app closes.
 - **A correction** is one undo step, and in a rich text it keeps the word's format.
 - A masked, read-only or disabled field is never checked, nor one of another `InputKind` than text, nor one that shows `AtomicRuns`.
+- **For a setting:** `Application.SpellChecker = null` turns it off in every field at once, and the checker it held turns it on again.
+  `Application.GetSpellingDictionariesAsync()` tells which languages are checked. Say so in the setting: a language without a
+  dictionary has no marks, which looks as if all were right.
 - A headless session starts without a checker, so a test does not depend on the machine: give it a `WordListSpellChecker`.
 
 A screen reader is told which words are marked: NVDA says "spelling error", Narrator and Orca "misspelled". They are told of the whole text, or in one

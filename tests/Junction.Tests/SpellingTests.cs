@@ -65,6 +65,71 @@ public class SpellingTests
         });
     }
 
+    [Fact]
+    public void TheSetting_SaysWhichLanguagesAreChecked_AndTurnsTheMarksOffAtOnce()
+    {
+        Hosted((_, session, app) =>
+        {
+            var settings = (JunctionSettingsData)typeof(JunctionApp).GetField("_settings", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(app)!;
+            var summary = Field<TextInputElement>(app, "_summaryRef");
+            summary.Focus();
+            session.Window.TypeText("the wrod ");
+            Assert.Equal(1, Marks(session));
+
+            app.OpenOptions(OptionsSection.General);
+            session.PumpUntil(() => Says(session, "Checked: English."), TimeSpan.FromSeconds(15));
+
+            Toggle();
+            Assert.False(settings.General.CheckSpelling);
+            Assert.False(Says(session, "Checked:"));
+            Assert.Null(session.Application.SpellChecker);
+            Assert.Equal(0, Marks(session));
+
+            Toggle();
+            Assert.True(settings.General.CheckSpelling);
+            Assert.True(Says(session, "Checked: English."));
+            Assert.Equal(1, Marks(session));
+
+            void Toggle()
+            {
+                session.Window.Click(LayoutProbe.Descendants<Element>(Root(session), e => e.AccessibleName == "Check spelling").Single());
+                session.PumpFrames(3);
+            }
+        });
+
+        static bool Says(HeadlessSession session, string text) =>
+            LayoutProbe.Descendants<TextElement>(Root(session), t => t.Content.Contains(text)).Any();
+    }
+
+    [Fact]
+    public void TurnedOff_ItStaysOffInTheNextRun()
+    {
+        Hosted((_, session, app) =>
+        {
+            Assert.Null(session.Application.SpellChecker);
+            var summary = Field<TextInputElement>(app, "_summaryRef");
+            summary.Focus();
+            session.Window.TypeText("the wrod ");
+            Assert.Equal(0, Marks(session));
+        }, checks: false);
+        var kept = new JunctionSettingsData { General = { CheckSpelling = false } }.Clone();
+        Assert.False(kept.General.CheckSpelling);
+    }
+
+    [Fact]
+    public void TheLanguages_AsTheSettingSaysThem()
+    {
+        Assert.Equal("English (United Kingdom)", JunctionApp.LanguageName("en-GB"));
+        Assert.StartsWith("Checked: English (United States), English (United Kingdom) and Swedish. For another language, add it in Windows",
+            JunctionApp.SpellingLanguagesText(["English (United States)", "English (United Kingdom)", "Swedish"], windows: true));
+        Assert.Contains("install its Hunspell dictionary and start", JunctionApp.SpellingLanguagesText(["English (United States)"], windows: false));
+        Assert.StartsWith("Nothing is checked now", JunctionApp.SpellingLanguagesText([], windows: true));
+        Assert.Contains("Install Enchant", JunctionApp.SpellingLanguagesText([], windows: false));
+    }
+
+    private static Element Root(HeadlessSession session) =>
+        (Element)typeof(HultUI.Window).GetField("_root", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(session.Window.Window)!;
+
     private static T Field<T>(JunctionApp app, string name) where T : Element =>
         ((Ref<T>)typeof(JunctionApp).GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(app)!).Current!;
 
@@ -76,7 +141,7 @@ public class SpellingTests
         return session.Window.RenderLog.Named("DrawPolyline").Count();
     }
 
-    private static void Hosted(Action<TempRepo, HeadlessSession, JunctionApp> body)
+    private static void Hosted(Action<TempRepo, HeadlessSession, JunctionApp> body, bool checks = true)
     {
         using var repo = TempRepo.CreateWithInitialCommit();
         repo.Write("src/Swapchain.cs", "one\n");
@@ -90,6 +155,7 @@ public class SpellingTests
             ActiveRepoPath = repo.Path,
             Workspaces = [new WorkspaceData { Id = "w1", Name = "Tests", RepoPaths = [repo.Path] }],
             ActiveWorkspaceId = "w1",
+            General = { CheckSpelling = checks },
         };
 
         using var session = HeadlessSession.Create(1440, 900, options: new HeadlessOptions { RecordDrawCalls = true });

@@ -10,7 +10,8 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 **New.** `.SpellCheck()` on a `TextInput`, a `TextArea` or a `RichTextEditor` underlines misspelled words and offers corrections in the field's menu. The
 system's own spell-checker is asked, in the user's languages: Windows', or Enchant on Linux where it is installed.
 `.SpellCheck(words)` takes words that are right in that field. `Application.SpellChecker` holds the checker. Set an `ISpellChecker` of your
-own, or null for none. `WordListSpellChecker` is one for tests.
+own, or null for none. `WordListSpellChecker` is one for tests. `Application.GetSpellingDictionariesAsync()` tells which languages
+are checked, for a setting. NVDA says "spelling error" at a marked word, and Orca "misspelled".
 
 **What to do.** Turn it on for the fields where people write prose. It is off elsewhere. If you translate HultUI, there are three new
 strings: `AddToDictionary`, `IgnoreSpelling` and `NoSpellingSuggestions`.
