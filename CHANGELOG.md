@@ -5,6 +5,10 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.1.0-preview.4 (2026-12-31)
+
 ### A tab in a text is blank, four spaces wide
 
 **Fixed.** Fonts have no glyph for a tab, so one was drawn as the small box of a missing character, one box wide, and code
@@ -136,8 +140,6 @@ out. A test that clicks on nothing and then presses Tab to reach the first contr
 
 **Why.** See `docs/FOCUS.md`, "Where Tab goes on from".
 
-## 0.1.0-preview.3 (2026-12-27)
-
 ### Text with no font family no longer ends the app
 
 **Fixed.** An element laid out before its style was resolved has no font family, and the Skia fonts threw on it in the middle of
@@ -147,6 +149,8 @@ the layout, which took the process down. It is laid out in the default family no
 an app's log. It gives a text's length, not the text.
 
 **What to do.** Nothing. Set it if you keep a log: an element it names was not marked for style when it joined.
+
+## 0.1.0-preview.3 (2026-12-27)
 
 ### HultUI in Godot games
 
