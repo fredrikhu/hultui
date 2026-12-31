@@ -745,6 +745,12 @@ public sealed class AccessibilityNode
         }
     }
 
+    /// <summary>Whether a reader may select in the node's text, or place its caret: in an enabled field,
+    /// read-only or not, but no password, and in an enabled label whose text can be selected. A terminal's or a
+    /// canvas's text is only read.</summary>
+    internal bool TakesSelection => IsEnabled && !IsPassword
+        && (Role == AccessibilityRole.TextInput || TextVersion is { IsLabel: true });
+
     /// <summary>Puts a newer version of the same text on a node of a tree that is out (UI thread),
     /// one reference write: a bridge's thread reading the node meanwhile reads the old version or
     /// the new, each whole.</summary>

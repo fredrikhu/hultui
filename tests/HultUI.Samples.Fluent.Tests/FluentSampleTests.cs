@@ -491,6 +491,30 @@ public class FluentSampleTests
         Assert.True(session.Window.FindByRole(AccessibilityRole.TextInput, "Email address")!.IsFocused);
     }
 
+    /// <summary>The About page's texts can be selected: Tab reaches the first of them, and Shift with the arrows
+    /// selects in it, as the reader VM's checks do (scripts/reader-vm/checks/labels.json).</summary>
+    [Fact]
+    public void TheAboutPagesTexts_AreReachedByTab_AndSelectedIn()
+    {
+        var (session, _app, _root) = Start();
+        using var _ = session;
+        GoTo(session, "About");
+        var text = (TextElement)session.Window.Find(n => n.Name?.StartsWith("A HultUI app dressed", StringComparison.Ordinal) == true)!.Element;
+        for (int i = 0; i < 24 && !text.IsFocused; i++)
+        {
+            session.Window.PressKey(KeyCode.Tab);
+            session.PumpFrames(1);
+        }
+        Assert.True(text.IsFocused);
+        session.Window.PressKey(KeyCode.End, KeyModifiers.Shift);
+        session.PumpFrames(1);
+        Assert.Equal(text.Content, text.SelectedText);
+        session.Window.PressKey(KeyCode.Tab);
+        session.PumpFrames(1);
+        Assert.False(text.HasSelection);
+        Assert.StartsWith("The values are Microsoft's", ((TextElement)session.Window.Window.FocusedElement!).Content, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// The notes save for other programs: the dialog is offered the right name and type, and
     /// the file is a web page or RTF of the notes, the aurora — drawn, not loaded — embedded.

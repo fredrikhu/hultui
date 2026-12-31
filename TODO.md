@@ -24,10 +24,9 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
 - **Rich text editor: dragging to resize pictures and columns** — the rest of plan 16's stage 9, for
   later (decided 2026-12-28). Not planned: estimated heights for blocks off screen, so that opening a long
   document costs a screenful. Opening 5,000 blocks takes 15.5 ms, about one frame.
-- **Selectable labels as text for assistive technology** — text fields, text areas, the rich text editor,
-  the terminal and a canvas with a `TextSource` offer their text to be read by word and line (UIA's text
-  pattern, AT-SPI `Text`). A label (`TextElement.Selectable`) does not: a screen reader reads it as a whole
-  and cannot tell what the mouse or the keyboard selected in it.
+- **A selection over many labels, as one for a screen reader** — each label of a `TextSelectionGroup` tells what is selected
+  in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and the reader is
+  not told of it by the line it is on. A text over the whole group would say it.
 - **AT-SPI `EditableText`** — an assistive tool cannot set a field's text on Linux, as it can on Windows
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for

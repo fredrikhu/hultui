@@ -106,16 +106,25 @@ public class AtSpiSelectionTests
         Assert.Equal([(field.Id, 1, 3)], host.Selections);
     }
 
+    [Fact]
+    public void ASelectableLabel_TakesASelection()
+    {
+        var label = TextElement.New("hello").Selectable();
+        var host = new Host();
+        Assert.Equal((true, 1), Ask(label, host));
+        Assert.Equal([(label.Id, 1, 3)], host.Selections);
+    }
+
     private sealed class Words : IAccessibleTextSource
     {
         public AccessibleText? AccessibleText { get; } = new("hello", caret: 0);
     }
 
-    public static TheoryData<string> Others => ["password", "disabled", "canvas", "terminal"];
+    public static TheoryData<string> Others => ["password", "disabled", "disabled label", "canvas", "terminal"];
 
     [Theory]
     [MemberData(nameof(Others))]
-    public void APassword_ADisabledField_ACanvasAndATerminal_Refuse(string which)
+    public void APassword_AFieldOrALabelDisabled_ACanvasAndATerminal_Refuse(string which)
     {
         // A terminal's screen is a document with a text of its own, as this canvas is.
         var canvas = CanvasElement.New().AccessibleRole(which == "terminal" ? AccessibilityRole.Document : AccessibilityRole.Image);
@@ -127,6 +136,7 @@ public class AtSpiSelectionTests
         {
             "password" => TextInput.New("hello").Password(),
             "disabled" => disabled,
+            "disabled label" => TextElement.New("hello").Selectable().AccessibleEnabled(false),
             _ => canvas,
         }, host));
         Assert.Empty(host.Selections);

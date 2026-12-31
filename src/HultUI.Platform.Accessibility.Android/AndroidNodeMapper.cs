@@ -196,6 +196,13 @@ internal static class AndroidNodeMapper
                 if (editable && !node.IsPassword) actions |= AndroidActions.SetSelection;
             }
         }
+        // A label whose text can be selected, as a TextView's with textIsSelectable: its offsets are in the text
+        // TalkBack is given, unless the app named the label otherwise.
+        else if (node.TakesSelection && node.CurrentText is { } words && words.Text == text)
+        {
+            (selectionStart, selectionEnd) = words.HasSelection ? (words.SelectionStart, words.SelectionEnd) : (words.Caret, words.Caret);
+            actions |= AndroidActions.SetSelection;
+        }
 
         var granularities = GranularitiesOf(node, text);
         if (granularities != AndroidGranularity.None)

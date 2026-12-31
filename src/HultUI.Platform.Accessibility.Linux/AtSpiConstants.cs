@@ -231,6 +231,7 @@ internal static class AtSpiConstants
     public const int StateVisible = 30;
     public const int StateRequired = 33;
     public const int StateInvalidEntry = 36;
+    public const int StateSelectableText = 38;
     public const int StateCheckable = 41;
     public const int StateReadOnly = 43;
 

@@ -403,6 +403,10 @@ internal abstract class AccessibleTextVersion
     /// rest, whose value is the whole text (a document's), told as a text change only.
     /// </summary>
     public virtual bool TellsValue => false;
+
+    /// <summary>Whether the text is a selectable label's, in which a reader may select though it is no field
+    /// (<see cref="AccessibilityNode.TakesSelection"/>).</summary>
+    public virtual bool IsLabel => false;
 }
 
 /// <summary>

@@ -44,7 +44,8 @@ foreach ($name in 'alpha', 'beta', 'gamma') {
     Invoke-Git $r commit -q -m 'Add a guide'
     Write-Lf "$r\src\top.txt" @('one folder down', 'and a second line')
     Invoke-Git $r add -A
-    Invoke-Git $r commit -q -m 'Extend the top file'
+    # A message with a body: Junction shows its lines as texts with one selection over them.
+    Invoke-Git $r commit -q -m 'Extend the top file' -m 'It has two lines from now on.'
     # Working-tree changes: x.txt modified (one line removed, one added), notes.txt untracked.
     Write-Lf "$r\x.txt" @('first line', 'changed second line', 'third line')
     Write-Lf "$r\notes.txt" @('untracked notes')

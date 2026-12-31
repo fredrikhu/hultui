@@ -591,6 +591,8 @@ public static class Pages
     // About
     // ──────────────────────────────────────────────────────────────────────
 
+    /// <summary>What Settings' own About page has: text to select and copy, with the mouse, by Shift and the
+    /// arrows once Tab has reached it, or by a screen reader, which reads it by line and word.</summary>
     public static Element About(FluentApp app, FluentPalette p) =>
         Column(
             F.Title(p, "About").Margin(new Thickness(0, 0, 24, 0)),
@@ -602,13 +604,13 @@ public static class Pages
                     + "no XAML and no WinRT anywhere in it — the window is borderless, the "
                     + "caption bar is HultUI elements, and every surface below it is a box with "
                     + "a colour and a corner radius.")
-                    .TextColor(p.TextSecondary).LineHeight(20f),
+                    .TextColor(p.TextSecondary).LineHeight(20f).Selectable(),
                 F.Body(p,
                     "The values are Microsoft's published ones where they exist. Look at "
                     + "Fluent.cs and you will find CardBackgroundFillColorDefault and "
                     + "ControlStrokeColorSecondary under those names, so the sample can be "
                     + "checked against the real colour table rather than taken on trust.")
-                    .TextColor(p.TextSecondary).LineHeight(20f)),
+                    .TextColor(p.TextSecondary).LineHeight(20f).Selectable()),
 
             Box.New().Height(24f).FlexShrink(0),
             F.SectionHeader(p, "Specifications"),
@@ -638,7 +640,7 @@ public static class Pages
             .Children(
                 IconRenderer.Draw(icon, 16f, p.TextSecondary),
                 F.Body(p, label).Width(140f),
-                F.Body(p, value).TextColor(p.TextSecondary).FlexGrow(1));
+                F.Body(p, value).TextColor(p.TextSecondary).FlexGrow(1).Selectable());
 
     // ──────────────────────────────────────────────────────────────────────
 

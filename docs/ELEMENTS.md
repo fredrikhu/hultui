@@ -713,6 +713,9 @@ selection runs across all of them — the group holds it as line numbers, so it 
 virtualized rows being recycled and copies lines that were never realized. Set the group's
 `RevealLine` so keyboard extension can scroll a line that has walked off screen into view.
 
+A screen reader reads a selectable label by character, word and line, is told what is selected in it, and can select in it
+itself. A label that is not selectable is read as a whole. In a group each label tells its own part of the selection.
+
 **Links:**
 
 `Links` marks ranges of `Content` as links; following one calls `LinkActivated` with that range's

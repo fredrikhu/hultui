@@ -324,6 +324,8 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
                     // The caret where TalkBack's own move put it: the move was told and spoken already,
                     // and told again it was spoken twice ("e. e", seen on the emulator).
                     if (from == to && IsOwnCaretMove(id, from)) break;
+                    // No caret in it: a selection that runs over many labels ends in another.
+                    if (from < 0) break;
                     _events.Add(new AndroidEvent(AndroidEventType.ViewTextSelectionChanged, id)
                     { FromIndex = from, ToIndex = to, ItemCount = text.Length });
                 }

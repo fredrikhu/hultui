@@ -63,7 +63,8 @@ internal sealed class UiaTextProvider(WindowsAccessibilityBridge bridge, Element
 
     public int GetSupportedTextSelection(out int pRetVal)
     {
-        // A selection is reported, and the caret as an empty one; a reader sets one in a field (Select).
+        // A selection is reported, and the caret as an empty one; a reader sets one in a field or a
+        // selectable label (Select).
         pRetVal = UiaInterop.SupportedTextSelection_Single;
         return 0;
     }
@@ -319,7 +320,7 @@ internal sealed class UiaTextRange : INativeTextRange, IElementBound
         }
     }
 
-    /// <summary>Selects the range in a field, or places the caret at an empty one. Narrator's heading key
+    /// <summary>Selects the range in a field or a selectable label, or places the caret at an empty one. Narrator's heading key
     /// needs it: it goes to a heading in an editor's text by placing the caret there, and where that was
     /// refused it said nothing and never got past the editor (plan 24, 7.3).</summary>
     public int Select()

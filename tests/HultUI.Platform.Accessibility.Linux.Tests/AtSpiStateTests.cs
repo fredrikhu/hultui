@@ -72,6 +72,15 @@ public class AtSpiStateTests
         Assert.False(Has(Bits(ButtonElement.New("Save")), AtSpiConstants.StateEditable));
     }
 
+    /// <summary>GTK says it of a label whose text can be selected; a field's goes without saying.</summary>
+    [Fact]
+    public void ASelectableLabelsText_IsSelectable()
+    {
+        Assert.True(Has(Bits(TextElement.New("words").Selectable()), AtSpiConstants.StateSelectableText));
+        Assert.False(Has(Bits(TextElement.New("words")), AtSpiConstants.StateSelectableText));
+        Assert.False(Has(Bits(TextInputElement.New("words")), AtSpiConstants.StateSelectableText));
+    }
+
     [Fact]
     public void ANodeThatCannotOpenIsNeither()
     {
