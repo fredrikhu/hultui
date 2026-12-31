@@ -1,6 +1,6 @@
 # Spell-check in text fields — design
 
-**Status (2026-12-31): proposed, not built. §10 is the one question that needs an answer: whether to build it.**
+**Status (2026-12-31): decided, and being built in the stages of §6. Stage 1 is done: no field shows marks yet.**
 
 A field where people write prose should underline misspelled words and offer corrections in its menu. In our apps
 that is above all Junction's commit messages and merge request descriptions. This note says how, and what was tried.
@@ -14,7 +14,6 @@ that is above all Junction's commit messages and merge request descriptions. Thi
   the first lines.
 - **It is off until an app turns it on for a field,** with one call. Of the 51 text fields in our apps about 8 hold prose.
 - **The parts most likely to go wrong were tried** in a throwaway build (§7), and they work.
-- **Recommended: build it.**
 
 ## 1. What exists
 
@@ -71,21 +70,22 @@ over pieces of three letters or fewer.
 ### 3.2 The interface in Core
 
 ```csharp
-/// Always called on one worker thread.
+/// Never called on the UI thread, and by one thread at a time.
 public interface ISpellChecker
 {
-    IReadOnlyList<string> Languages { get; }          // the user's that have a dictionary
-    bool IsRight(string word, string language);
-    IReadOnlyList<string> Suggest(string word, string language);
-    void Learn(string word, string language);         // the user's dictionary, on disk
+    IReadOnlyList<string> Dictionaries { get; }                 // for the user's languages: "sv-SE", "en-US"
+    IReadOnlyList<string> DictionariesFor(string language);     // for a text known to be in one
+    bool IsRight(string word, string dictionary);
+    IReadOnlyList<string> Suggest(string word, string dictionary);
+    void Learn(string word, string dictionary);                 // the user's own words, on disk
 }
 ```
 
 `Application.SpellChecker` holds it, and is the system's unless the app gives another. A headless session has none unless the test
-gives one, so no test and no count in the performance gate depends on the machine's dictionaries. A small fake with a list of words comes with it, as
-`InMemoryCredentialStore` does for credentials.
+gives one, so no test and no count in the performance gate depends on the machine's dictionaries. A small fake with a list of words comes with it,
+`WordListSpellChecker`, as `InMemoryCredentialStore` does for credentials.
 
-Answers are kept per word. A field asks, draws what is known, and is drawn again when the rest has been answered. Typing never waits.
+Answers are kept per word (`SpellingService`). A field asks, draws what is known, and is drawn again when the rest has been answered. Typing never waits.
 
 ### 3.3 Which words are checked
 
@@ -116,10 +116,10 @@ These messages are long, on average 145 checked words.
 ### 3.4 Which language
 
 - **The field's own `Language`, if it has one,** and nothing else.
-- **Otherwise the user's languages:** those in the system's list (on Linux, the locale's), and the one the system is shown in. A word is right when it is right in any of them.
+- **Otherwise the user's languages:** those in Windows' list, or on Linux those of `LANGUAGE`, the locale and its dates, and the one the app is shown in. A word is right when it is right in any of them.
   Little is lost by that: of 20,000 random one-letter slips, 94.9 % are caught with English, 92.5 % with English and Swedish, and 92.0 % with German added.
 - **A region without a dictionary of its own takes the language's main ones.** For English in a country it has no dictionary for, Windows says yes
-  and hands out the American checker, which marks "colour". The checker's own language tag tells us, and then British counts too.
+  and hands out the American checker, which marks "colour". Only its list of languages tells what is really there. So HultUI chooses from that list, and takes American and British both.
 - **A paragraph in a language we have no dictionary for is left alone.** It is taken to be one when it has at least four words to check and more
   than half are wrong. Without this, a Swedish message on a PC with only English is all marks. Measured on lines from git's Swedish translation and
   on our own messages: it recognises 91.5 % of the Swedish lines of that length, and wrongly passes over 3 of 45,084 English ones.
@@ -182,7 +182,7 @@ search or a branch name. A forgotten field the other way only lacks something.
 
 | Stage | What | Size (an estimate) |
 |---|---|---|
-| 1 | The interface, the word rule, the Windows and Linux checkers, languages | M |
+| 1 (done) | The interface, the word rule, the Windows and Linux checkers, languages | M |
 | 2 | Marks and menu in `TextInput` and `TextArea`; Junction's commit message and title; Aperture's two fields | M |
 | 3 | The same in `RichTextEditor`; Junction's descriptions and comments | S |
 | 4 | Screen readers, heard in NVDA, Narrator and Orca | M |
@@ -209,10 +209,11 @@ Windows' checker was tried by itself, in a small program on a Windows 11 PC.
 **Not tried:** the whole of it on Windows (only the checker was), "Add to dictionary" on either system, a NativeAOT build, any screen reader, and the
 rule for a paragraph in another language inside the build (it was measured on text files).
 
-Two traps for whoever builds it:
+Three traps:
 
-- **Asking Windows for a checker can give another language than you asked for,** and `IsSupported` says yes all the same. Look at the checker's own tag.
+- **Asking Windows for a checker can give another language than you asked for,** and `IsSupported` says yes all the same. Go by `SupportedLanguages`.
 - **Check a line of text whole, not row by row.** A path that wraps is otherwise two pieces, and the second no longer looks like a path.
+- **Enchant may list a plain "en" beside "en_US" and "en_GB".** It is Aspell's, and marks "colour". The other two go before it.
 
 ## 8. What can go wrong
 
@@ -226,13 +227,6 @@ Two traps for whoever builds it:
 
 Nothing gets harder by waiting. It is an addition to three elements, and no API has to be kept free for it.
 
-## 10. The question
+## 10. The question, answered
 
-**Build it, keep the design, or drop it?**
-
-- **Build it (recommended).** It is useful in Junction from stage 2, the parts most likely to go wrong have been tried, and other apps built on
-  HultUI get it with one call. Stages 1 to 5, each its own pull request.
-- **Keep the design.** Right if other work matters more now. The document stays, and nothing is lost by waiting.
-- **Drop it.** Right if marks in commit messages would annoy you more than they help. `docs/DECISIONS.md` then says declined.
-
-The two choices worth a second look before stage 1 are the system's checker rather than our own (§3.1), and off by default (§4).
+**Build it, keep the design, or drop it?** Build it (2026-12-31).
