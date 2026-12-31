@@ -33,6 +33,8 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for
   SCREEN as for WINDOW. Wayland tells a client no more than that; on X11 the window's place could be added.
+- **Right-to-left layout** — a mirrored window for apps in Hebrew or Arabic. Designed and tried. To be built
+  when an app needs it, not before (decided 2026-12-31): docs/design/RIGHT-TO-LEFT.md.
 - **Graphite**, Skia's newer GPU backend — measured and declined on SkiaSharp 4.156 (2026-11-18,
   docs/design/GRAPHITE-SPIKE.md). Look again when SkiaSharp binds what the report lists as missing.
 - **Checks that wait for a machine** — KDE on Wayland with HDR since SDL 3.5 (plan 18), and Orca by ear on a real
