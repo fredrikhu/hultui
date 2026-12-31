@@ -135,6 +135,9 @@ internal static class AtSpiMarshal
         if (applied is { IsReadOnly: true }) Set(AtSpiConstants.StateReadOnly);
         else if (applied is { Role: AccessibilityRole.TextInput }) Set(AtSpiConstants.StateEditable);
         if (applied?.Error is not null) Set(AtSpiConstants.StateInvalidEntry);
+        // For a text that not every one of its role lets a user select in, as GTK's labels say it: a field's goes
+        // without saying.
+        if (applied is { TakesSelection: true, Role: not AccessibilityRole.TextInput }) Set(AtSpiConstants.StateSelectableText);
         return bits;
     }
 }

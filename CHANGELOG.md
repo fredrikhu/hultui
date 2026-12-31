@@ -24,6 +24,17 @@ turns false without a picture, `SelectionChanged` is raised, as `DocumentChanged
 **What to do.** If you set `OnImagePasted` and have a Send or Save button that closes the editor, hold it while `IsAddingImages` is
 true: what is sent meanwhile is without the picture.
 
+### Screen readers read selectable labels as text
+
+**New.** A label with `.Selectable()` is a text to a screen reader: read by character, word and line, with what is selected in
+it, by the mouse, the keyboard or the reader itself (UI Automation's text pattern, AT-SPI's `Text`, TalkBack's selection). Before, it
+was read as a whole, and a selection in it was not told. Labels that are not selectable are as they were.
+
+**Fixed.** In labels that share a `TextSelectionGroup`, a selection made with the keyboard after Tab reached one could not be
+copied: Ctrl+C did nothing until the mouse had been pressed in the group.
+
+**What to do.** Nothing.
+
 ## 0.1.0-preview.4 (2026-12-31)
 
 ### A tab in a text is blank, four spaces wide

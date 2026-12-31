@@ -167,6 +167,27 @@ public class UiaControlPatternTests
         Assert.False(disabled.HasSelection);
     }
 
+    /// <summary>A selectable label's text is selected in as a read-only field's; a plain label has no text
+    /// pattern to select with.</summary>
+    [WindowsFact]
+    public void SelectingText_SelectsInASelectableLabel_AndAPlainOneHasNoTextPattern()
+    {
+        using var listening = new Listening();
+        using var rig = new Rig();
+        var label = TextB.New("some words").Selectable();
+        var plain = TextB.New("plain");
+        rig.Mount(Flex.Column().Children(TextInput.New("a field"), label, plain));
+
+        Assert.NotNull(rig.Pattern<object>(label.Id, UiaInterop.UIA_TextPatternId));
+        Assert.Null(rig.Pattern<object>(plain.Id, UiaInterop.UIA_TextPatternId));
+        Assert.Null(rig.Pattern<object>(label.Id, UiaInterop.UIA_ValuePatternId));
+        Assert.Equal(0, SelectText(rig, label.Id, 5, 10));
+        Assert.False(label.HasSelection);   // queued for the UI thread
+        rig.Settle();
+        Assert.Equal("words", label.SelectedText);
+        Assert.Equal((5, 10), SelectionOf(rig, label.Id));
+    }
+
     private sealed class Listening : IDisposable
     {
         private readonly bool? _before = AccessibilityClients.Force;

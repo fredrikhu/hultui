@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check on the AT-SPI bus what Orca does with a field's caret and selection: route the caret, select, read
+"""Check on the AT-SPI bus what Orca does with the caret and selection of a field and of a selectable label: route the caret, select, read
 the selection back at once, clear it. Run the harness with ATSPI_FIELDS=1 first."""
 import sys
 import time
@@ -61,7 +61,7 @@ for name in ("object:text-caret-moved", "object:text-selection-changed", "object
 
 Atspi.init()
 found = fields()
-for name in ("Input", "Area", "Read-only area", "Editor", "Read-only editor"):
+for name in ("Input", "Area", "Read-only area", "Editor", "Read-only editor", "Label"):
     node = found[name]
     # Each answer is read back straight away, as Orca reads it.
     check(f"{name}: SetCaretOffset(3)", (True, ([], 3)), (T.set_caret_offset(node, 3), selection(node)))
@@ -81,10 +81,28 @@ for name in ("Password", "Disabled", "Screen"):
     check(f"{name}: all refused", (False, False, before),
           (T.set_caret_offset(node, 1), T.add_selection(node, 0, 2), selection(node)))
 
+# A label whose text can be selected is a text, and says so; one whose text cannot is its name alone.
+check("Plain label: no text", None, found["Plain label"].get_text_iface())
+check("Label, plain label and input: selectable-text", [True, False, False],
+      [found[n].get_state_set().contains(Atspi.StateType.SELECTABLE_TEXT) for n in ("Label", "Plain label", "Input")])
+wrapped, lines, at = found["Wrapped label"], [], 0
+while at < T.get_character_count(wrapped):
+    r = T.get_string_at_offset(wrapped, at, Atspi.TextGranularity.LINE)
+    lines.append(r.content)
+    at = max(r.end_offset, at + 1)
+check("Wrapped label: its lines are its text", T.get_text(wrapped, 0, -1), "".join(lines))
+check("Wrapped label: more than one", True, len(lines) > 1)
+r = T.get_string_at_offset(wrapped, 5, Atspi.TextGranularity.WORD)
+check("Wrapped label: the word at 5", "two", r.content.strip())
+T.get_character_extents(wrapped, 0, Atspi.CoordType.WINDOW)
+wait(100)
+first, last = (T.get_character_extents(wrapped, i, Atspi.CoordType.WINDOW) for i in (0, T.get_character_count(wrapped) - 1))
+check("Wrapped label: its last character is lower than its first", True, last.y >= first.y + first.height)
+
 # Offsets are in characters, as this script's strings are: an emoji is one, and two UTF-16 units in the field.
 text = "a😀b 👍🏽c"
 end = len(text)
-for name in ("Emoji input", "Emoji area", "Emoji editor"):
+for name in ("Emoji input", "Emoji area", "Emoji editor", "Emoji label"):
     node = found[name]
     check(f"{name}: the text and its count", (text, end), (T.get_text(node, 0, -1), T.get_character_count(node)))
     check(f"{name}: each character", list(text), [chr(T.get_character_at_offset(node, i)) for i in range(end)])
@@ -133,7 +151,7 @@ for i in range(50):
 print(f"        an answer takes {(time.perf_counter() - start) * 1000 / 50:.1f} ms (the harness draws every 10 ms)")
 
 wait(500)
-for name in ("Input", "Area", "Editor"):
+for name in ("Input", "Area", "Editor", "Label"):
     kinds = {kind for kind, source in events if source == name}
     check(f"{name}: told", {"object:text-caret-moved", "object:text-selection-changed"}, kinds)
 check("nothing told of the refused", [], [e for e in events if e[1] in ("Password", "Disabled", "Screen")])

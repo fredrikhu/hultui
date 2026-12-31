@@ -202,12 +202,43 @@ public sealed partial class Window
     }
 
     /// <summary>
-    /// Marks every realized label of a group for repaint. The labels derive their highlight
-    /// from the group, so this is all that is needed after the selection moves — and the
-    /// labels that are not realized need nothing, which is the point.
+    /// Marks every realized label of a group for repaint, and has each tell a screen reader what is
+    /// selected in it now. The labels derive their highlight from the group, so this is all that is needed
+    /// after the selection moves — and the labels that are not realized need nothing, which is the point.
     /// </summary>
     private void RepaintGroup(TextSelectionGroup group) =>
-        ForEachShownGroupLabel(group, static label => label.MarkPaintDirty());
+        ForEachShownGroupLabel(group, static label => label.SelectionMoved());
+
+    /// <summary>The group of a selectable label that is a line of one, or null.</summary>
+    private static TextSelectionGroup? GroupOf(Element? element) =>
+        element is TextElement { Selectable: true, SelectionIndex: >= 0 } label ? label.SelectionGroup : null;
+
+    /// <summary>The selection of <paramref name="group"/> moved by other means than a drag, from a key or a
+    /// reader: it is the one Ctrl+C copies and a press elsewhere clears from now on, as a drag's is, and
+    /// another group's goes.</summary>
+    private void GroupSelectionMoved(TextSelectionGroup group)
+    {
+        if (_activeTextGroup is { } other && !ReferenceEquals(other, group))
+        {
+            other.Clear();
+            RepaintGroup(other);
+        }
+        _activeTextGroup = group;
+        RepaintGroup(group);
+    }
+
+    /// <summary>
+    /// A reader's selection in a label, offsets in its text; the caret alone where they are equal. A label
+    /// something is selected in takes the keyboard focus, as one the mouse selects in does: Ctrl+C then
+    /// copies it, and the selection goes when the focus does. The caret alone takes none: a reader may place
+    /// it as it reads.
+    /// </summary>
+    internal void SelectInLabelFromAssistiveTool(TextElement label, int anchor, int caret)
+    {
+        label.SetSelectionFromAssistiveTool(anchor, caret);
+        if (GroupOf(label) is { } group) GroupSelectionMoved(group);
+        if (anchor != caret && label.IsFocusable && !label.IsFocused) label.Focus();
+    }
 
     /// <summary><see cref="ForEachGroupLabel"/> over the root and every open overlay: a group can
     /// be in a dialog, whose labels the root's walk never reaches. No overlays, no extra walk.</summary>

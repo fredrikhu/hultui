@@ -5,10 +5,7 @@ Open work only. When something is done, its note goes in that month's file in
 goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Up Next (in order)
-- **Selectable labels as text for assistive technology** — text fields, text areas, the rich text editor,
-  the terminal and a canvas with a `TextSource` offer their text to be read by word and line (UIA's text
-  pattern, AT-SPI `Text`). A label (`TextElement.Selectable`) does not: a screen reader reads it as a whole
-  and cannot tell what the mouse or the keyboard selected in it.
+Nothing.
 
 ## Deferred
 - **The card fill is probably too dark, but the measurements disagree** — on one capture of the
@@ -33,6 +30,9 @@ goes in [CHANGELOG.md](CHANGELOG.md) too. Decisions are in [docs/DECISIONS.md](d
   (UIA `Value`). It can place the caret and select (`Text`).
 - **AT-SPI screen coordinates on X11** — `Component` answers in pixels from the window's corner for
   SCREEN as for WINDOW. Wayland tells a client no more than that; on X11 the window's place could be added.
+- **A selection over many labels, as one for a screen reader** — each label of a `TextSelectionGroup` tells what is selected
+  in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and nothing is said, nor
+  of Ctrl+A when the focused line was selected already (docs/plans/24-reader-vm.md, 7.15). A text over the whole group would say it.
 - **Right-to-left layout** — a mirrored window for apps in Hebrew or Arabic. Designed and tried. To be built
   when an app needs it, not before (decided 2026-12-31): docs/design/RIGHT-TO-LEFT.md.
 - **Graphite**, Skia's newer GPU backend — measured and declined on SkiaSharp 4.156 (2026-11-18,

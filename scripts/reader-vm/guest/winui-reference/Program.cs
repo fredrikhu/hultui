@@ -17,6 +17,9 @@
 //   Terms          a CheckBox, the same
 //   Age            valid until something is typed: then invalid with a HelpText, told as changes
 // and its first button, Start, has the focus at start.
+//
+// With --text, "what do they do with a text that can be selected": between two buttons, a TextBlock of a few
+// lines with IsTextSelectionEnabled, a TextBlock without it, and one more with it.
 
 using System.Runtime.InteropServices;
 using Windows.UI.Text;
@@ -50,7 +53,7 @@ internal static unsafe partial class Program
         s_island.AttachToWindow(window);
         s_island.GetWindowHandle(out s_islandWindow);
         FrameworkElement page;
-        var first = args.Contains("--form") ? Form(out page) : Content(out page);
+        var first = args.Contains("--form") ? Form(out page) : args.Contains("--text") ? SelectableText(out page) : Content(out page);
         source.Content = page;
         Fit(window);
         ShowWindow(s_islandWindow, 5);
@@ -97,6 +100,26 @@ internal static unsafe partial class Program
         }.ShowAsync();
         stack.Children.Add(open);
 
+        page = new ScrollViewer { Content = stack };
+        return first;
+    }
+
+    private static Button SelectableText(out FrameworkElement page)
+    {
+        var stack = new StackPanel { Padding = new Thickness(24), Spacing = 8 };
+        var first = new Button { Content = "Start" };
+        stack.Children.Add(first);
+        // The first words of the Fluent sample's About page.
+        stack.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            Text = "A HultUI app dressed in the Windows 11 design language. There is no WinUI, no XAML and no WinRT anywhere in it, "
+                 + "the window is borderless, the caption bar is HultUI elements, and every surface below it is a box with a colour and a corner radius.",
+        });
+        stack.Children.Add(new TextBlock { Text = "This text cannot be selected." });
+        stack.Children.Add(new TextBlock { Text = "The values are Microsoft's published ones.", IsTextSelectionEnabled = true });
+        stack.Children.Add(new Button { Content = "End" });
         page = new ScrollViewer { Content = stack };
         return first;
     }

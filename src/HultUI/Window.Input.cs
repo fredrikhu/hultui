@@ -863,14 +863,20 @@ public sealed partial class Window
                 {
                     // Shift+navigation moves the loose end of a group selection, which
                     // changes the highlight on labels other than the focused one — so the
-                    // whole realized group repaints, exactly as it does after a drag.
-                    int before = _activeTextGroup?.Version ?? 0;
+                    // whole realized group repaints, exactly as it does after a drag. The
+                    // focused label's group, which no press need have made the active one:
+                    // reached by Tab, its Ctrl+C copied nothing.
+                    var group = GroupOf(target) ?? _activeTextGroup;
+                    int before = group?.Version ?? 0;
                     var down = NewKeyDown(key, target);
                     EventDispatcher.Dispatch(down, target);
                     // A handler used the key and dropped what it types (KeyDownEvent.SuppressText).
                     if (down.TextSuppressed) _previewStoppedText = key.Text;
-                    if (_activeTextGroup is { } keyed && keyed.Version != before)
-                        RepaintGroup(keyed);
+                    // Shift alone puts a group's loose end at the label's caret, which selects
+                    // nothing: another group's selection stands.
+                    if (group is not null && group.Version != before
+                        && (group.HasSelection || ReferenceEquals(group, _activeTextGroup)))
+                        GroupSelectionMoved(group);
                     // The Menu key and Shift+F10, when nothing took them: the context menu of the
                     // key's target, or of its nearest ancestor that has one; in a list, of the row
                     // the keyboard is on first.

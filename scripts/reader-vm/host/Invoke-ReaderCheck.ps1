@@ -108,6 +108,8 @@ $appDefs = @{
     winui    = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @() }
     # Its form: labelled, required and invalid fields.
     'winui-form' = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @('--form') }
+    # Its texts that can be selected.
+    'winui-text' = @{ Exe = $manifest.exe.winui; Env = @{}; Args = @('--text') }
 }
 
 $script:QuietDb = -45    # quieter than this is silence (the transcript's gate too)

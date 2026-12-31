@@ -74,6 +74,40 @@ public class TextTraversalTests
         Assert.Empty(h.Host.Calls);
     }
 
+    /// <summary>As a TextView's whose text can be selected (textIsSelectable): what is selected is told, and
+    /// TalkBack may select. Reading it by the word moves no caret, as in any label.</summary>
+    [Fact]
+    public void ASelectableLabel_HasASelection_AndTakesTalkBacks()
+    {
+        var label = Text.New("Hello big world").Selectable();
+        using var h = Page(label);
+        int id = h.Id(label);
+        Assert.Equal((0, 0), (h.Node(label).SelectionStart, h.Node(label).SelectionEnd));
+        Assert.Equal((0, 5, true), Moved(h, id, AndroidGranularity.Word));
+        Assert.Empty(h.Host.Calls);
+
+        Assert.True(h.Node(label).Can(AndroidActions.SetSelection));
+        Assert.True(h.Bridge.Perform(id, AndroidActions.SetSelection, new AndroidActionArgs(SelectionStart: 6, SelectionEnd: 9)));
+        Assert.Equal([$"selection {label.Id.Value} 6 9"], h.Host.Calls);
+
+        h.Sink.Clear();
+        label.SetSelectionRange(6, 9);
+        h.Apply();
+        var told = Assert.Single(h.Sink.Events, e => e.Type == AndroidEventType.ViewTextSelectionChanged);
+        Assert.Equal((6, 9), (told.FromIndex, told.ToIndex));
+        Assert.Equal((6, 9), (h.Node(label).SelectionStart, h.Node(label).SelectionEnd));
+    }
+
+    /// <summary>TalkBack reads the name the app gave it, whose characters are others.</summary>
+    [Fact]
+    public void ASelectableLabelNamedOtherwise_TellsNoSelection()
+    {
+        var label = Text.New("12 km").Selectable().AccessibleName("twelve kilometres");
+        using var h = Page(label);
+        Assert.Equal((-1, -1), (h.Node(label).SelectionStart, h.Node(label).SelectionEnd));
+        Assert.False(h.Node(label).Can(AndroidActions.SetSelection));
+    }
+
     [Fact]
     public void BackFirst_ALabelIsReadFromItsEnd()
     {

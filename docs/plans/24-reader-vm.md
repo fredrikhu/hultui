@@ -1046,6 +1046,40 @@ Reading by line, and pasting:
 - **The screenshots found what no reader would say:** pasted at a heading's end, the picture left an empty heading after it, so what
   was typed next was one too. It is body text now, as after Enter there.
 
+### 7.15 Text to select in a label (`TextElement.Selectable`)
+
+`checks/labels.json` goes to the Fluent sample's About page, whose texts can be selected, reads one by line, selects in it and tabs on;
+does the same in a WinUI `TextBlock` with `IsTextSelectionEnabled` (guest/winui-reference `--text`); and selects in Junction's
+commit message, a `TextSelectionGroup` with a label a line. `Publish-GuestApps.ps1 -Apps fluent,winui,junction` builds them.
+
+**What was heard (2026-12-31, run `labels-1a8c`)** in the Fluent sample, a text of two lines:
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Tab to the text | all of it, once | the same |
+| This line, next line (numpad 8 and 9, Narrator+I and O) | the first line alone, then the second alone | the same |
+| Shift+Right, three times | "A selected", "space selected", "H selected" | "comma selected", "space selected", "T selected" |
+| Shift+Left | "H unselected" | "T unselected" |
+| Shift+End | the rest of the text, then "selected" | the same |
+| Shift+Home | the text, then "unselected" | what is no longer selected, "unselected", then what is, "selected" |
+| Ctrl+A | the text, then "selected" | the same |
+| Tab | the next text, once | the same |
+
+In Junction the commit's title says "E selected", then "xtend the top file selected", and Tab goes on to the next button, in both readers.
+
+**What it means.**
+
+- **Narrator selects from where it was reading.** Its reading commands move the label's caret, so Shift+Right after them starts at the comma it
+  read last. NVDA's review keys move nothing in the app.
+- **Narrator does not keep Tab here** (7.9): it moved on after each selection.
+- **A line of a group tells its own part only.** Ctrl+A with the title already selected, and Shift+Down onto the empty line under it, are
+  silent in both readers: nothing changed in the title, which has the focus (TODO.md).
+- **Narrator reads a text twice when all of it is selected already as the focus comes to it:** its name, then what is selected, "it has two
+  lines from now on, it has two lines from now on, selected". Seen on the message's last line after Ctrl+A. NVDA says it once, without "selected".
+- **WinUI is no measure here.** Its `TextBlock` is no Tab stop, so the first run never reached it. Clicked into (run
+  `labels-1a8c-winui-click`), Shift with the arrows, Home and End selected nothing, and Ctrl+A selected all of it with nothing said. The check
+  clicks now.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its
@@ -1144,6 +1178,7 @@ script's first lines say how to use it.
 | A list of 3,000 rows (served on demand), Down, End | "Lines, List with 3000 items, Line 3", "Line 3000" |
 | Alt+V in the Fluent sample, Down, Escape | "menu, Dark mode, checked", "Animations, checked", "View, collapsed" |
 | A link, a field with an error on arrival | "terms of use, link", "check box not checked required, invalid entry, Accept the terms." |
+| A text that can be selected in (Fluent sample's About page, 2026-12-31, Orca 46.1), Shift+Right, Shift+End, Ctrl+A, Tab | the text and "label", "A, selected", the rest and "selected", "entire document selected", "Text unselected." and the next text |
 
 **What it means.**
 

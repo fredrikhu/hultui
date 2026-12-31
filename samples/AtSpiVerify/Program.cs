@@ -183,6 +183,10 @@ if (Environment.GetEnvironmentVariable("ATSPI_FIELDS") == "1")
         TextArea.New(words).ReadOnly().AccessibleName("Read-only area").Width(300).Height(40),
         RichTextEditor.New(RichDocument.FromPlainText(words)).AccessibleName("Editor").Width(300).Height(40),
         RichTextEditor.New(RichDocument.FromPlainText(words)).ReadOnly().AccessibleName("Read-only editor").Width(300).Height(40),
+        Text.New(words).Selectable().AccessibleName("Label"),
+        Text.New(emoji).Selectable().AccessibleName("Emoji label"),
+        Text.New("one two three four five six seven eight nine ten").Selectable().AccessibleName("Wrapped label").Width(120),
+        Text.New(words).AccessibleName("Plain label"),
         TextInput.New(words).Password().AccessibleName("Password").Width(300),
         disabled,
         screen);

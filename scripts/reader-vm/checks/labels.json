@@ -1,0 +1,66 @@
+{
+  "about": "Text that can be selected in a label (TextElement.Selectable): a reader reads it by line and word and says what Shift and the arrows select. The Fluent sample's About page has two texts of several lines and a value a row; guest/winui-reference --text has Windows' own TextBlock with IsTextSelectionEnabled and the same words, where what is said is only recorded; Junction's commit message is one selection over a text a line (TextSelectionGroup). There Shift+Down and Ctrl+A have no expectation: the focused line tells its own part only, which does not change, so nothing is said yet (TODO.md). The Tab after a selection is the one Narrator may take for itself (plan 24, 7.9).",
+  "checks": [
+    {
+      "name": "fluent-selectable-label",
+      "proves": "a label whose text can be selected is said once as the focus reaches it, read by line, and told as it is selected in; Tab goes on from it",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-h-opens-help", "keys": ["Alt+H"], "expect": { "says": ["about"] } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-to-the-text", "keys": ["Tab"], "repeatUntil": { "says": "design language", "max": 24 }, "shot": true, "dumpTree": true, "maxWaitMs": 40000, "expect": { "once": ["design language"] } },
+        { "name": "this-line", "nvdaKeys": ["numpad8"], "narratorKeys": ["Narrator+i"], "maxWaitMs": 30000, "expect": { "says": ["dressed in the windows"], "saysNot": ["corner radius"] } },
+        { "name": "next-line", "nvdaKeys": ["numpad9"], "narratorKeys": ["Narrator+o"], "maxWaitMs": 30000, "expect": { "says": ["corner radius"], "saysNot": ["dressed in the windows"] } },
+        { "name": "next-word", "nvdaKeys": ["numpad6"], "narratorKeys": ["Narrator+l"], "expect": { "announced": true, "saysNot": ["corner radius"] } },
+        { "name": "shift-right", "keys": ["Shift+Right"], "shot": true, "expect": { "says": ["selected"] } },
+        { "name": "shift-right-again", "keys": ["Shift+Right", "Shift+Right"], "keyGapMs": 1500, "expect": { "says": ["selected"] } },
+        { "name": "shift-left", "keys": ["Shift+Left"], "expect": { "announced": true } },
+        { "name": "shift-end", "keys": ["Shift+End"], "shot": true, "maxWaitMs": 40000, "expect": { "says": ["corner radius", "selected"] } },
+        { "name": "say-the-selection", "readers": ["nvda"], "nvdaKeys": ["NVDA+Shift+Up"], "maxWaitMs": 30000, "expect": { "says": ["selected"] } },
+        { "name": "shift-home", "keys": ["Shift+Home"], "shot": true, "maxWaitMs": 40000, "expect": { "announced": true } },
+        { "name": "ctrl-a", "keys": ["Ctrl+a"], "shot": true, "maxWaitMs": 40000, "expect": { "says": ["selected"] } },
+        { "name": "tab-after-selecting", "keys": ["Tab"], "shot": true, "maxWaitMs": 40000, "expect": { "once": ["published ones"], "saysNot": ["design language"] } },
+        { "name": "tab-to-a-value", "keys": ["Tab"], "expect": { "once": ["retained mode"] } },
+        { "name": "shift-tab-back", "keys": ["Shift+Tab"], "maxWaitMs": 40000, "expect": { "once": ["published ones"] } }
+      ]
+    },
+    {
+      "name": "winui-selectable-text",
+      "proves": "what a WinUI TextBlock with IsTextSelectionEnabled has a reader say, with the same keys. It is no Tab stop, so a click puts the focus in it; on 2026-12-31 Shift with the arrows, Home and End selected nothing there, and nothing was said",
+      "app": "winui-text",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "click-at-the-first-letter", "click": { "x": 37, "y": 106, "of": "window" }, "shot": true, "dumpTree": true, "maxWaitMs": 40000 },
+        { "name": "this-line", "nvdaKeys": ["numpad8"], "narratorKeys": ["Narrator+i"], "maxWaitMs": 30000 },
+        { "name": "next-line", "nvdaKeys": ["numpad9"], "narratorKeys": ["Narrator+o"], "maxWaitMs": 30000 },
+        { "name": "next-word", "nvdaKeys": ["numpad6"], "narratorKeys": ["Narrator+l"] },
+        { "name": "shift-right", "keys": ["Shift+Right"], "shot": true },
+        { "name": "shift-right-again", "keys": ["Shift+Right", "Shift+Right"], "keyGapMs": 1500 },
+        { "name": "shift-left", "keys": ["Shift+Left"] },
+        { "name": "shift-end", "keys": ["Shift+End"], "shot": true, "maxWaitMs": 40000 },
+        { "name": "shift-home", "keys": ["Shift+Home"], "shot": true, "maxWaitMs": 40000 },
+        { "name": "ctrl-a", "keys": ["Ctrl+a"], "shot": true, "maxWaitMs": 40000 },
+        { "name": "tab-after-selecting", "keys": ["Tab"], "shot": true, "maxWaitMs": 40000 },
+        { "name": "shift-tab-back", "keys": ["Shift+Tab"], "maxWaitMs": 40000 }
+      ]
+    },
+    {
+      "name": "junction-commit-message",
+      "proves": "in a selection over many labels the focused one tells its own share, and Tab goes on from it, to the message's next text in the end",
+      "app": "junction",
+      "readers": ["nvda", "narrator"],
+      "settleMs": 8000,
+      "steps": [
+        { "name": "view-3-commit", "keys": ["3"], "waitMs": 2500, "shot": true },
+        { "name": "tab-to-the-message", "keys": ["Tab"], "repeatUntil": { "says": "extend the top file", "max": 16 }, "shot": true, "dumpTree": true, "expect": { "once": ["extend the top file"] } },
+        { "name": "shift-right", "keys": ["Shift+Right"], "shot": true, "expect": { "says": ["selected"] } },
+        { "name": "shift-end", "keys": ["Shift+End"], "expect": { "says": ["selected"] } },
+        { "name": "shift-down", "keys": ["Shift+Down"], "shot": true },
+        { "name": "ctrl-a", "keys": ["Ctrl+a"], "shot": true },
+        { "name": "tab-after-selecting", "keys": ["Tab"], "shot": true, "expect": { "says": ["previous commit"] } },
+        { "name": "tab-to-the-last-line", "keys": ["Tab"], "repeatUntil": { "says": "it has two lines", "max": 8 }, "shot": true, "expect": { "nvda": { "once": ["it has two lines from now on"] }, "narrator": { "says": ["it has two lines from now on", "selected"] } } }
+      ]
+    }
+  ]
+}

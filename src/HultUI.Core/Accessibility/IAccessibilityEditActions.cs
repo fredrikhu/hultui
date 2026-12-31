@@ -24,7 +24,7 @@ internal interface IAccessibilityEditActions
     void ScrollBy(ElementId id, float dx, float dy);
 
     /// <summary>
-    /// Selects a field's text from <paramref name="anchor"/> to <paramref name="caret"/>, offsets in
+    /// Selects the text of a field or a selectable label from <paramref name="anchor"/> to <paramref name="caret"/>, offsets in
     /// the text it offers a reader (<see cref="AccessibilityNode.CurrentText"/>); equal offsets place
     /// the caret. As a click there would: no edit, the caret scrolled into view (Android's
     /// <c>ACTION_SET_SELECTION</c>, and its moves by character, word and line in a field; AT-SPI's

@@ -1329,7 +1329,7 @@ providers), a UIA `ItemContainer` on virtualized lists.
     run with the blanks after it), line, paragraph; format (but in a rich text, see
     How rich text looks) and page take the next larger one, as UIA asks. Ranges never move onto the
     empty end. `Select` (2026-12-22, plan 25 step 1.5a) selects the range in a field, or
-    places the caret at an empty one, read-only fields included, through the router as
+    places the caret at an empty one, read-only fields and selectable labels included, through the router as
     TalkBack's does (`IUiaHostBridge.SetSelection`); a password, a disabled field, a
     terminal and a canvas refuse it (`UIA_E_INVALIDOPERATION`). Text changes raise
     `Text_TextChanged`, caret and selection moves `Text_TextSelectionChanged`.
@@ -1338,7 +1338,7 @@ providers), a UIA `ItemContainer` on virtualized lists.
     `TextSelectionChanged` signals. A sentence is a line; a paragraph granularity is a
     paragraph. A client sets the caret and the selection too (2026-12-22): `SetCaretOffset`,
     `AddSelection`, `SetSelection` and `RemoveSelection`, in an enabled field, read-only or
-    not, through the router as TalkBack's does (`IAccessibilityEditActions.SetSelection`); a
+    not, and in a selectable label, through the router as TalkBack's does (`IAccessibilityEditActions.SetSelection`); a
     password, a disabled field, a terminal and a canvas answer false. One selection at a time,
     by GTK's rules: a second is not added, and an index that names none is refused; removing
     it leaves the caret where it is. The answer waits until the UI thread has selected (one
@@ -1384,6 +1384,15 @@ providers), a UIA `ItemContainer` on virtualized lists.
     the caret's place, of no width; a range is one box from its leftmost to its rightmost
     boundary. A masked field's text is its bullets and its version holds the length, not the
     string; the mask going on or off is a version of another kind, so it tells no text change.
+    And selectable labels (2026-12-31), as WinUI's `TextBlock` with `IsTextSelectionEnabled` and GTK's label are: the
+    label keeps its role and its name, and has a read-only text beside them, with its caret and selection. A plain label
+    offers none. Its lines are the paragraph it draws and hit-tests with, so a line to a reader is a line on screen; one never drawn
+    (scrolled out of view) is laid out on the UI thread once a reader asks for its text. Boxes: a line's own numbers are read on any
+    thread; the x of each character is asked of the shaper on the UI thread, a line at a time, once a reader has asked about that
+    line, and that first ask is answered with the characters spread evenly over it. A move of the selection is a patch, with no tree
+    built. New words tell the name and the text. AT-SPI has the state `selectable-text` on it; TalkBack is told its
+    selection and may set it. A selection a reader makes gives the label the keyboard focus, as the mouse's does, so Ctrl+C copies it. In a
+    `TextSelectionGroup` each label tells its own part, and has the caret (-1 otherwise) only while the loose end is in it.
 - **Announcements (A2).** `Element.Announce(text, politeness)`: a UIA notification
   (`UiaRaiseNotificationEvent`, activity `HultUI.Announcement`; polite is
   `NotificationProcessing_All`, assertive `ImportantAll`), an AT-SPI 2.46

@@ -320,7 +320,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         }
     });
 
-    /// <summary>A reader's selection in a field (Android's set-selection, its moves by character and
+    /// <summary>A reader's selection in a field or a selectable label (Android's set-selection, its moves by character and
     /// word; AT-SPI's caret and selection setters): offsets in the text the field offers a reader.</summary>
     public void SetSelection(ElementId id, int anchor, int caret, Action? done = null) => Enqueue(() =>
     {
@@ -332,6 +332,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
                 case TextInputElement input: input.SetSelectionFromAssistiveTool(anchor, caret); break;
                 case TextAreaElement area: area.SetSelectionFromAssistiveTool(anchor, caret); break;
                 case RichTextEditorElement editor: editor.SetSelectionFromAssistiveTool(anchor, caret); break;
+                case TextElement { Selectable: true } label: _window.SelectInLabelFromAssistiveTool(label, anchor, caret); break;
             }
             // A bridge's thread reads the version taken last, and the frame's tree takes the next one
             // later in the frame.

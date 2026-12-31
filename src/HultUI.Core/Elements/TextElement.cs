@@ -188,12 +188,12 @@ public partial class TextElement : Element
     // wrapped layout, spans and font metrics that were drawn. Null while there is
     // nothing to hit: no text, or no render yet.
     private TextParagraph? _paragraph;
-    private Rect _contentBox;
 
     /// <summary>
     /// When true the label's text can be selected with the mouse and copied
     /// (drag to select, double/triple-click, Ctrl+C, right-click Copy). Off by
-    /// default — plain labels stay non-interactive.
+    /// default — plain labels stay non-interactive. A screen reader can read the
+    /// text by character, word and line, and is told what is selected in it.
     /// </summary>
     public bool Selectable
     {
@@ -212,6 +212,8 @@ public partial class TextElement : Element
                 _isDragging = false;
             }
             MarkPaintDirty();
+            // The label's node offers its text from now on, or no longer does: a tree is built for it.
+            if (AccessibilityClients.Active) NotifyAccessibilityPropertyChanged(AccessibilityProperties.Text);
         }
     }
 
@@ -291,7 +293,7 @@ public partial class TextElement : Element
         int n = _content.Length;
         _anchor = Math.Clamp(anchor, 0, n);
         _caret = Math.Clamp(caret, 0, n);
-        MarkPaintDirty();
+        SelectionMoved();
     }
 
     protected internal override void ApplyTheme(Theme theme)
@@ -324,7 +326,7 @@ public partial class TextElement : Element
     // view. The window clears the group when the user presses outside it.
     private void OnBlur()
     {
-        if (!InGroup && HasSelection) { ClearSelection(); MarkPaintDirty(); }
+        if (!InGroup && HasSelection) { ClearSelection(); SelectionMoved(); }
     }
 
     private protected override Func<IReadOnlyList<ContextMenuItem>>? OwnContextMenuItems() =>
@@ -362,7 +364,7 @@ public partial class TextElement : Element
         [
             ContextMenuItem.Edit(EditCommand.Copy, () => { if (GroupAwareSelectedText() is { Length: > 0 } t) Clipboard?.SetText(t); },
                 disabled: !hasSelection),
-            ContextMenuItem.Edit(EditCommand.SelectAll, () => { SelectAll(); MarkPaintDirty(); },
+            ContextMenuItem.Edit(EditCommand.SelectAll, () => { SelectAll(); SelectionMoved(); },
                 disabled: InGroup ? SelectionGroup!.Count == 0 : _content.Length == 0),
         ];
     }
@@ -387,7 +389,7 @@ public partial class TextElement : Element
             (_anchor, _caret) = _dragAnchor;
         }
         _isDragging = true;
-        MarkPaintDirty();
+        SelectionMoved();
     }
 
     private void OnPointerMove(PointerMoveEvent evt)
@@ -414,7 +416,7 @@ public partial class TextElement : Element
             _caret = pos;
         else
             (_anchor, _caret) = DragSelection.Extend(_dragAnchor, UnitRangeAt(pos, _dragUnit));
-        MarkPaintDirty();
+        SelectionMoved();
     }
 
     private void OnClick(ClickEvent evt)
@@ -443,7 +445,7 @@ public partial class TextElement : Element
             // Consumed: without this the list underneath would scroll on the same key and
             // the selection would appear to jump two lines for every one the user asked for.
             evt.StopPropagation = true;
-            MarkPaintDirty();
+            SelectionMoved();
             return;
         }
         switch (evt.Key)
@@ -460,7 +462,7 @@ public partial class TextElement : Element
                 break;
             case KeyCode.A when ctrl:
                 SelectAll();
-                MarkPaintDirty();
+                SelectionMoved();
                 evt.UsedUnmarked = true;
                 break;
         }
@@ -588,6 +590,8 @@ public partial class TextElement : Element
             // The two setters above make a label focusable or not as they turn on and off; what the
             // app said after them on the new one stands.
             TakeFocusable(text);
+            // Its line in the group, or the group's text, may be another now.
+            TellSelection();
         }
     }
 
@@ -656,7 +660,6 @@ public partial class TextElement : Element
 
         if (hitTestable)
         {
-            _contentBox = contentBox;
             // The lines a click reads are the lines drawn: one paragraph, laid out from the text,
             // style, width, spans, line limit and overflow DrawText would lay out, and kept from
             // frame to frame until one of them changes. A frame that only moves the label (a
@@ -666,11 +669,12 @@ public partial class TextElement : Element
             if (_paragraph is not { } paragraph || !StillLaidOutAs(paragraph, style, contentBox.Width))
                 _paragraph = paragraph = ctx.LayoutParagraph(Content, style, contentBox.Width, DrawnSpans, MaxLines, Overflow);
             if (_selectable && HasSelection)
-                DrawSelection(ctx, paragraph, style);
+                DrawSelection(ctx, paragraph, style, contentBox);
             // Drawn from it too, rather than looked up again by DrawText: at the box's width a
             // line's LineLeft is DrawText's alignment offset, so the glyphs land where DrawText
             // puts them.
             ctx.DrawParagraph(paragraph, new Point(contentBox.X, contentBox.Y));
+            if (_textSource is not null && AccessibilityClients.Active) NoteDrawnForReader(paragraph);
             return;
         }
 
@@ -732,13 +736,13 @@ public partial class TextElement : Element
     // When the selection continues past a line (onto a wrapped or newline-separated
     // one), its box runs a little past the last glyph so the spanned break reads as
     // selected, like a browser's.
-    private void DrawSelection(IRenderContext ctx, TextParagraph paragraph, ResolvedInheritedStyle style)
+    private void DrawSelection(IRenderContext ctx, TextParagraph paragraph, ResolvedInheritedStyle style, Rect contentBox)
     {
         var boxes = _selectionBoxes ??= [];
         boxes.Clear();
         paragraph.SelectionBoxes(SelectionStart, SelectionEnd, boxes, style.FontSize * 0.35f);
         foreach (var box in boxes)
-            ctx.DrawRect(box with { X = _contentBox.X + box.X, Y = _contentBox.Y + box.Y }, SelectionColor);
+            ctx.DrawRect(box with { X = contentBox.X + box.X, Y = contentBox.Y + box.Y }, SelectionColor);
     }
 
     private List<Rect>? _selectionBoxes;
