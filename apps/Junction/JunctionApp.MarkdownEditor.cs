@@ -66,6 +66,7 @@ public partial class JunctionApp
             .OnLinkRequested(bar.OpenLinkEditor)
             .OnLinkActivated(OpenUrl)
             .Images(url => MdPictureFor(ResolveMarkdownUrl(url, cx.Remote), cx).Source)
+            .SpellCheck(RepoWords(repoPath))
             .TextColor(Nocturne.Text);
         if (cx.Remote is { } remote)
             editor.OnImagePasted(async (picture, ct) =>

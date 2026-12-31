@@ -1,6 +1,6 @@
 # Spell-check in text fields — design
 
-**Status (2026-12-31): decided, and being built in the stages of §6. Stages 1 and 2 are done: `TextInput` and `TextArea` have it.**
+**Status (2026-12-31): decided, and being built in the stages of §6. Stages 1 to 3 are done: the three text fields have it.**
 
 A field where people write prose should underline misspelled words and offer corrections in its menu. In our apps
 that is above all Junction's commit messages and merge request descriptions. This note says how, and what was tried.
@@ -185,7 +185,7 @@ search or a branch name. A forgotten field the other way only lacks something.
 |---|---|---|
 | 1 (done) | The interface, the word rule, the Windows and Linux checkers, languages | M |
 | 2 (done) | Marks and menu in `TextInput` and `TextArea`; Junction's commit message and title; Aperture's two fields | M |
-| 3 | The same in `RichTextEditor`; Junction's descriptions and comments | S |
+| 3 (done) | The same in `RichTextEditor`; Junction's descriptions and comments | S |
 | 4 | Screen readers, heard in NVDA, Narrator and Orca | M |
 | 5 | A setting in Junction to turn it off, docs, the RPMs' recommendation | S |
 

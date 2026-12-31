@@ -461,6 +461,7 @@ public static class Pages
             .OnImagePasted(app.StorePicture, e => app.NotesExported = "Could not add the picture: " + e.Message)
             .HighlightSearch(app.NotesFind.IsOpen ? app.NotesFind.Search : null)
             .OnLinkActivated(url => app.ClickCount++)
+            .SpellCheck()
             .ReadOnly(app.NotesReadOnly)
             .PlaceholderText("Write something. # for a heading, - for a list, **bold**.")
             .AutoHeight(320, 640)
@@ -476,7 +477,8 @@ public static class Pages
                     + "shortcuts work as you type, Ctrl+B/I/U format, Ctrl+K adds a link, Ctrl+F "
                     + "finds, and Tab nests a list item. In a table, Tab moves cell to cell and the "
                     + "context menu adds rows and columns. A picture's address is a file path here, and "
-                    + "one that is pasted, a screenshot say, is kept as a file.")
+                    + "one that is pasted, a screenshot say, is kept as a file. A misspelled word gets a "
+                    + "wavy line, and its context menu corrects it.")
                 .TextColor(p.TextSecondary).Margin(new Thickness(0, 0, 16, 0)),
             Section(p, "Editor",
                 Flex.Column(gap: 10f).Children([

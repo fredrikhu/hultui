@@ -7,14 +7,15 @@ using HultUI.Core.Events;
 using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Primitives;
+using HultUI.Core.RichText;
 using HultUI.Core.Spelling;
 using HultUI.Headless.Recording;
 using Xunit;
 
 namespace HultUI.Headless.Tests;
 
-/// <summary>Misspelled words in <see cref="TextInput"/> and <see cref="TextArea"/>: the wavy lines, read back from what
-/// is drawn, and the menu on them (docs/design/SPELL-CHECK.md §3.5 and §3.6).</summary>
+/// <summary>Misspelled words in <see cref="TextInput"/>, <see cref="TextArea"/> and <see cref="RichTextEditor"/>: the wavy
+/// lines, read back from what is drawn, and the menu on them (docs/design/SPELL-CHECK.md §3.5 and §3.6).</summary>
 public class SpellCheckFieldTests
 {
     private static readonly string[] Right =
@@ -42,9 +43,17 @@ public class SpellCheckFieldTests
         /// <summary>The answers arrive in one frame and are drawn in the next.</summary>
         public void Settle() => Session.PumpFrames(3);
 
-        public string Text => Field is TextInputElement input ? input.Text : ((TextAreaElement)Field).Text;
+        /// <summary>A rich text's blocks are lines here.</summary>
+        public string Text => TextOf(Field);
 
-        private Rect CaretBoxAt(int at) => Field is TextInputElement input ? input.CaretBoxAt(at) : ((TextAreaElement)Field).CaretBoxAt(at);
+        private Rect CaretBoxAt(int at) => SpellCheckFieldTests.CaretBoxAt(Field, at);
+
+        public (int Start, int End) Selection => Field switch
+        {
+            TextInputElement input => (input.SelectionStart, input.SelectionEnd),
+            TextAreaElement area => (area.SelectionStart, area.SelectionEnd),
+            var rich => (((RichTextEditorElement)rich).State.Selection.Start.Offset, ((RichTextEditorElement)rich).State.Selection.End.Offset),
+        };
 
         /// <summary>The words with a line under them, in the order drawn.</summary>
         public string Marked()
@@ -102,13 +111,49 @@ public class SpellCheckFieldTests
         for (int i = 0; menu.ItemAt(i) is { } item; i++) yield return item;
     }
 
-    public enum Kind { Input, Area }
+    public enum Kind { Input, Area, Rich }
 
-    private static Element Field(Kind kind, string text, IReadOnlySet<string>? right = null) => kind == Kind.Input
-        ? TextInput.New(text).SpellCheck(right).Width(400f)
-        : TextArea.New(text).SpellCheck(right).Width(400f).Height(120f);
+    private static Element Field(Kind kind, string text, IReadOnlySet<string>? right = null) => (kind switch
+    {
+        Kind.Input => TextInput.New(text).SpellCheck(right),
+        Kind.Area => TextArea.New(text).SpellCheck(right).Height(120f),
+        _ => (Element)RichTextEditor.New(Doc(text)).SpellCheck(right).Height(120f),
+    }).Width(400f);
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    private static RichDocument Doc(string text) => new([.. text.Split('\n').Select(line => RichBlock.Paragraph(line))]);
+
+    private static string TextOf(Element field) => field switch
+    {
+        TextInputElement input => input.Text,
+        TextAreaElement area => area.Text,
+        var rich => string.Join('\n', ((RichTextEditorElement)rich).Document.Blocks.Select(b => b.Text)),
+    };
+
+    private static void SetText(Element field, string text)
+    {
+        if (field is TextInputElement input) input.Text = text;
+        else if (field is TextAreaElement area) area.Text = text;
+        else ((RichTextEditorElement)field).Document = Doc(text);
+    }
+
+    private static void OnText(Element field, Action<string> told)
+    {
+        if (field is TextInputElement input) input.OnTextChanged(told);
+        else if (field is TextAreaElement area) area.OnTextChanged(told);
+        else ((RichTextEditorElement)field).OnDocumentChanged(_ => told(TextOf(field)));
+    }
+
+    private static Rect CaretBoxAt(Element field, int at)
+    {
+        if (field is TextInputElement input) return input.CaretBoxAt(at);
+        if (field is TextAreaElement area) return area.CaretBoxAt(at);
+        var rich = (RichTextEditorElement)field;
+        int block = 0;
+        for (; at > rich.Document[block].Text.Length; block++) at -= rich.Document[block].Text.Length + 1;
+        return rich.CaretBounds(new RichPosition(block, at));
+    }
+
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void AMisspelledWord_GetsAWavyLine(Kind kind)
     {
         using var rig = new Rig(Field(kind, "teh text of a wrod"));
@@ -117,16 +162,20 @@ public class SpellCheckFieldTests
         Assert.Equal("teh wrod", rig.Marked());
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void WithoutSpellCheck_NothingIsMarked_AndNobodyIsAsked(Kind kind)
     {
-        using var rig = new Rig(kind == Kind.Input ? TextInput.New("teh text") : TextArea.New("teh text").Height(100f));
+        var field = Field(kind, "teh text");
+        if (field is TextInputElement input) input.SpellCheck = false;
+        else if (field is TextAreaElement area) area.SpellCheck = false;
+        else ((RichTextEditorElement)field).SpellCheck = false;
+        using var rig = new Rig(field);
         Assert.Equal("", rig.Marked());
         rig.RightClickAt(1);
         Assert.Equal("(Undo)", rig.MenuLabels[0]);
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void TheLine_IsTheThemesErrorColour_UnderTheBaseline(Kind kind)
     {
         using var rig = new Rig(Field(kind, "teh text"));
@@ -136,7 +185,7 @@ public class SpellCheckFieldTests
         Assert.Contains($"#{error.R:X2}{error.G:X2}{error.B:X2}", line, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void TheWordBeingTyped_IsMarkedWhenTheCaretLeavesIt(Kind kind)
     {
         using var rig = new Rig(Field(kind, ""));
@@ -154,7 +203,7 @@ public class SpellCheckFieldTests
         Assert.Equal("wrd", rig.Marked());
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void TheWordBeingTyped_IsMarkedWhenTheFieldLosesTheFocus(Kind kind)
     {
         using var rig = new Rig(Field(kind, ""));
@@ -164,10 +213,11 @@ public class SpellCheckFieldTests
         Assert.Equal("wrod", rig.Marked());
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void APastedText_AndAnUndoneOne_AreMarkedAtOnce(Kind kind)
     {
         using var rig = new Rig(Field(kind, "the "));
+        rig.Window.PressKey(KeyCode.End);
         rig.Window.Clipboard.SetText("wrod");
         rig.Window.PressKey(KeyCode.V, KeyModifiers.Ctrl);
         Assert.Equal("wrod", rig.Marked());
@@ -177,7 +227,7 @@ public class SpellCheckFieldTests
         Assert.Equal("wrod", rig.Marked());
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void AnEditBeforeAMark_MovesIt(Kind kind)
     {
         using var rig = new Rig(Field(kind, "teh text"));
@@ -239,6 +289,8 @@ public class SpellCheckFieldTests
         Assert.Equal("", Marks(TextInput.New("teh text").SpellCheck().Enabled(false)));
         Assert.Equal("", Marks(TextArea.New("teh text").SpellCheck().Height(80f).ReadOnly()));
         Assert.Equal("", Marks(TextArea.New("teh text").SpellCheck().Height(80f).Enabled(false)));
+        Assert.Equal("", Marks(RichTextEditor.New(Doc("teh text")).SpellCheck().Height(80f).ReadOnly()));
+        Assert.Equal("", Marks(RichTextEditor.New(Doc("teh text")).SpellCheck().Height(80f).Enabled(false)));
         // A password shown for a moment is still one: its words are not for the system's checker.
         var password = TextInput.New("teh text").SpellCheck().Password();
         password.Masked = false;
@@ -251,7 +303,7 @@ public class SpellCheckFieldTests
         }
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void WhileAnInputMethodComposes_NothingIsMarked(Kind kind)
     {
         using var rig = new Rig(Field(kind, "teh text"));
@@ -261,7 +313,7 @@ public class SpellCheckFieldTests
         Assert.Equal("teh", rig.Marked());
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void TheAppsWords_AreRight_AlsoOnesItAddsLater(Kind kind)
     {
         var words = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "swapchain" };
@@ -271,7 +323,7 @@ public class SpellCheckFieldTests
         Assert.Equal("", rig.Marked());
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void AFieldThatIsRebuilt_KeepsItsMarks_AndTheWordBeingTyped(Kind kind)
     {
         using var session = HeadlessSession.Create(400, 300, options: new HeadlessOptions { RecordDrawCalls = true });
@@ -302,14 +354,22 @@ public class SpellCheckFieldTests
     private sealed class Host(Kind kind) : Component
     {
         private string _text = "";
+        private RichDocument _document = RichDocument.Empty;
         public bool Checks = true;
         public Element Field = null!;
 
         public override Element Build()
         {
-            var built = Flex.Column().Padding(10f).Children(kind == Kind.Input
-                ? Checks ? TextInput.New(_text).OnTextChanged(Took).SpellCheck() : TextInput.New(_text).OnTextChanged(Took)
-                : Checks ? TextArea.New(_text).OnTextChanged(Took).SpellCheck().Height(80f) : TextArea.New(_text).OnTextChanged(Took).Height(80f));
+            var input = TextInput.New(_text).OnTextChanged(Took);
+            var area = TextArea.New(_text).OnTextChanged(Took).Height(80f);
+            var rich = RichTextEditor.New(_document).OnDocumentChanged(d => { _document = d; MarkDirty(); }).Height(80f);
+            if (Checks)
+            {
+                input.SpellCheck();
+                area.SpellCheck();
+                rich.SpellCheck();
+            }
+            var built = Flex.Column().Padding(10f).Children(kind switch { Kind.Input => input, Kind.Area => area, _ => rich });
             Field ??= built.Children[0];
             return built;
         }
@@ -319,7 +379,7 @@ public class SpellCheckFieldTests
         private void Took(string text) { _text = text; MarkDirty(); }
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void AFieldThatLeaves_HearsNoMoreOfWords(Kind kind)
     {
         using var rig = new Rig(Field(kind, "teh text"));
@@ -328,7 +388,7 @@ public class SpellCheckFieldTests
         Assert.Equal(0, rig.Session.Application.Spelling.FollowerCount);
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void AWindowThatGetsAnotherRoot_LetsGoOfTheOldOnesFields(Kind kind)
     {
         using var session = HeadlessSession.Create(400, 300);
@@ -352,7 +412,7 @@ public class SpellCheckFieldTests
         }
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void TheMenuOnAMarkedWord_StartsWithWhatItMayBe(Kind kind)
     {
         using var rig = new Rig(Field(kind, "a teh text"));
@@ -360,7 +420,7 @@ public class SpellCheckFieldTests
         Assert.Equal(["the", "it", "-", "Add to dictionary", "Ignore", "-", "(Undo)"], rig.MenuLabels[..7]);
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void TheMenuKey_IsAboutTheWordAtTheCaret_AlsoOneJustTyped(Kind kind)
     {
         using var rig = new Rig(Field(kind, ""));
@@ -370,7 +430,7 @@ public class SpellCheckFieldTests
         Assert.Equal("the", rig.MenuLabels[0]);
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void TheMenuOnARightWord_IsTheUsualOne(Kind kind)
     {
         using var rig = new Rig(Field(kind, "teh text"));
@@ -378,7 +438,7 @@ public class SpellCheckFieldTests
         Assert.Equal("(Undo)", rig.MenuLabels[0]);
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void AWordWithNoSuggestions_SaysSo(Kind kind)
     {
         using var rig = new Rig(Field(kind, "the wrod"));
@@ -386,12 +446,12 @@ public class SpellCheckFieldTests
         Assert.Equal(["(No suggestions)", "-", "Add to dictionary", "Ignore", "-"], rig.MenuLabels[..5]);
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void ACorrection_IsOneUndoStep_AndIsTold(Kind kind)
     {
         var told = new List<string>();
         var field = Field(kind, "a teh text");
-        if (field is TextInputElement input) input.OnTextChanged(told.Add); else ((TextAreaElement)field).OnTextChanged(told.Add);
+        OnText(field, told.Add);
         using var rig = new Rig(field);
         rig.RightClickAt(3);
         rig.Choose("the");
@@ -405,12 +465,12 @@ public class SpellCheckFieldTests
         Assert.Equal("teh", rig.Marked());
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void ACorrection_OfAWordThatHasChangedMeanwhile_IsNotMade(Kind kind)
     {
         using var rig = new Rig(Field(kind, "a teh text"));
         rig.RightClickAt(3);
-        if (rig.Field is TextInputElement input) input.Text = "the"; else ((TextAreaElement)rig.Field).Text = "the";
+        SetText(rig.Field, "the");
         rig.Choose("the");
         Assert.Equal("the", rig.Text);
     }
@@ -423,9 +483,10 @@ public class SpellCheckFieldTests
         session.Application.SpellChecker = checker;
         var input = TextInput.New("the swapchain");
         var area = TextArea.New("teh swapchain").Height(80f);
-        session.Window.SetRoot(Flex.Column().Padding(10f).Children(input.SpellCheck(), area.SpellCheck()));
+        var rich = RichTextEditor.New(Doc("the swapchain")).Height(80f);
+        session.Window.SetRoot(Flex.Column().Padding(10f).Children(input.SpellCheck(), area.SpellCheck(), rich.SpellCheck()));
         session.PumpFrames(3);
-        Assert.Equal(3, Waves());
+        Assert.Equal(4, Waves());
 
         Choose(input, 6, "Ignore");
         Assert.Equal(1, Waves());
@@ -437,7 +498,7 @@ public class SpellCheckFieldTests
 
         void Choose(Element field, int at, string label)
         {
-            var box = field is TextInputElement i ? i.CaretBoxAt(at) : ((TextAreaElement)field).CaretBoxAt(at);
+            var box = CaretBoxAt(field, at);
             session.Window.RightClick(box.X, box.Y + box.Height / 2);
             session.PumpFrame();
             var menu = session.Window.OverlayContents.OfType<ContextMenuElement>().Single();
@@ -454,21 +515,101 @@ public class SpellCheckFieldTests
         }
     }
 
-    [Theory, InlineData(Kind.Input), InlineData(Kind.Area)]
+    [Theory, InlineData(Kind.Input), InlineData(Kind.Area), InlineData(Kind.Rich)]
     public void ARightClick_MovesTheCaret_ButKeepsASelectionItIsIn(Kind kind)
     {
         using var rig = new Rig(Field(kind, "a teh text"));
         rig.RightClickAt(3);
-        Assert.Equal((3, 3), Selection());
+        Assert.Equal((3, 3), rig.Selection);
         rig.Window.PressKey(KeyCode.Escape);
         rig.Window.PressKey(KeyCode.A, KeyModifiers.Ctrl);
         rig.RightClickAt(3);
-        Assert.Equal((0, 10), Selection());
+        Assert.Equal((0, 10), rig.Selection);
         // More than the word is selected: the menu is about that.
         Assert.Equal("(Undo)", rig.MenuLabels[0]);
+    }
 
-        (int, int) Selection() => rig.Field is TextInputElement i ? (i.SelectionStart, i.SelectionEnd)
-            : (((TextAreaElement)rig.Field).SelectionStart, ((TextAreaElement)rig.Field).SelectionEnd);
+    // ── Rich text ──
+
+    private static readonly RichMarks Bold = new(InlineStyle.Bold), Code = new(InlineStyle.Code);
+
+    private static Rig Rich(params RichBlock[] blocks) => new(RichTextEditor.New(new RichDocument([.. blocks])).SpellCheck().Width(300f).Height(220f));
+
+    private static RichEditState StateOf(Rig rig) => ((RichTextEditorElement)rig.Field).State;
+
+    [Fact]
+    public void InARichText_EveryBlockOfProseIsMarked_AndNoCode()
+    {
+        using var rig = Rich(
+            RichBlock.Heading(2, "teh text"),
+            RichBlock.Of(BlockKind.BulletItem, "the wrod"),
+            RichBlock.Of(BlockKind.CodeBlock, "teh code"),
+            RichBlock.Paragraph("the recieve word", new RichSpan(4, 7, Code)),
+            RichBlock.Of(BlockKind.Quote, "a linee"),
+            RichBlock.Cell(0, 0, "teh"), RichBlock.Cell(0, 1, "celll"));
+        Assert.Equal("teh wrod linee teh celll", rig.Marked());
+    }
+
+    [Fact]
+    public void AWordThatBecomesCode_LosesItsMark_AndGetsItBack()
+    {
+        using var rig = Rich(RichBlock.Paragraph("the wrod is"));
+        Assert.Equal("wrod", rig.Marked());
+        StateOf(rig).Select(new RichPosition(0, 4), new RichPosition(0, 8));
+        rig.Window.PressKey(KeyCode.E, KeyModifiers.Ctrl);
+        Assert.Equal("", rig.Marked());
+        rig.RightClickAt(6);
+        Assert.Equal("Undo", rig.MenuLabels[0]);
+        rig.Window.PressKey(KeyCode.Escape);
+        rig.Field.Focus();
+        rig.Window.PressKey(KeyCode.Z, KeyModifiers.Ctrl);
+        Assert.Equal("wrod", rig.Marked());
+    }
+
+    [Fact]
+    public void ACorrectionInARichText_KeepsTheWordsFormat()
+    {
+        using var rig = Rich(RichBlock.Paragraph("a "), RichBlock.Paragraph("a teh text", new RichSpan(2, 3, Bold)));
+        rig.RightClickAt(6);
+        rig.Choose("the");
+        Assert.Equal(RichBlock.Paragraph("a the text", new RichSpan(2, 3, Bold)), StateOf(rig).Document[1]);
+        Assert.Equal(RichSelection.Caret(1, 5), StateOf(rig).Selection);
+    }
+
+    [Fact]
+    public void InARichText_EnterAndTheNextBlock_EndTheWordBeingTyped()
+    {
+        using var rig = Rich(RichBlock.Paragraph(), RichBlock.Paragraph("the text"));
+        StateOf(rig).Select(RichSelection.Caret(0, 0));
+        rig.Window.TypeText("wrod");
+        Assert.Equal("", rig.Marked());
+        rig.Window.PressKey(KeyCode.Enter);
+        Assert.Equal("wrod", rig.Marked());
+        rig.Window.TypeText("linee");
+        Assert.Equal("wrod", rig.Marked());
+        rig.Window.PressKey(KeyCode.Down);
+        Assert.Equal("wrod linee", rig.Marked());
+    }
+
+    [Fact]
+    public void InARichText_AWordOnTheSecondRow_IsMarkedThere()
+    {
+        using var rig = Rich(RichBlock.Paragraph("the long line with many right words in it and here is a wrod"));
+        Assert.True(CaretBoxAt(rig.Field, 57).Y > CaretBoxAt(rig.Field, 0).Y);
+        Assert.Equal("wrod", rig.Marked());
+    }
+
+    [Fact]
+    public void InARichText_OnlyTheBlocksOnScreen_AreAskedAbout()
+    {
+        var asked = new Asked(Right);
+        var blocks = Enumerable.Range(0, 200).Select(i => RichBlock.Paragraph($"the text {(char)('a' + i % 26)}{(char)('a' + i / 26)}zz"));
+        using var session = HeadlessSession.Create(400, 300);
+        session.Application.SpellChecker = asked;
+        session.Window.SetRoot(RichTextEditor.New(new RichDocument([.. blocks])).SpellCheck().Height(100f));
+        session.PumpFrames(3);
+        Assert.InRange(asked.Words.Count, 4, 15);
+        Assert.Contains("aazz", asked.Words);
     }
 
     [Fact]
