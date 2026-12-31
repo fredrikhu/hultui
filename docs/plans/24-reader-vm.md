@@ -1144,6 +1144,7 @@ script's first lines say how to use it.
 | A list of 3,000 rows (served on demand), Down, End | "Lines, List with 3000 items, Line 3", "Line 3000" |
 | Alt+V in the Fluent sample, Down, Escape | "menu, Dark mode, checked", "Animations, checked", "View, collapsed" |
 | A link, a field with an error on arrival | "terms of use, link", "check box not checked required, invalid entry, Accept the terms." |
+| A text that can be selected in (Fluent sample's About page, 2026-12-31, Orca 46.1), Shift+Right, Shift+End, Ctrl+A, Tab | the text and "label", "A, selected", the rest and "selected", "entire document selected", "Text unselected." and the next text |
 
 **What it means.**
 
