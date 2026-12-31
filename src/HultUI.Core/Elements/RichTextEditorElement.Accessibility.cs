@@ -3,6 +3,7 @@ using HultUI.Core.Accessibility;
 using HultUI.Core.Localization;
 using HultUI.Core.Primitives;
 using HultUI.Core.RichText;
+using HultUI.Core.Spelling;
 
 namespace HultUI.Core.Elements;
 
@@ -95,11 +96,13 @@ public partial class RichTextEditorElement
         _uiContext = SynchronizationContext.Current;
         var key = KeyNow();
         var version = _textVersion;
-        if (version is not null && version.Key == key) return version;
+        var misspelled = MisspelledNow(key.Picture);
+        if (version is not null && version.Key == key && ReferenceEquals(version.Misspelled, misspelled)) return version;
 
         var (first, last) = VisibleBlocks(key.Document, laidOut);
         _textVersion = version = new EditorTextVersion(this, key, first, last)
         {
+            Misspelled = misspelled,
             // Only the caret or the selection moved since a version whose text was made: this
             // one's is made from that one's (EditorTextVersion.MakeFromLayout).
             ShareFrom = version?.MadeOrSharing is { } made && made.Key.DiffersOnlyInSelection(key) ? made : null,
@@ -113,6 +116,24 @@ public partial class RichTextEditorElement
             version.MakeFromLayout();
         }
         return version;
+    }
+
+    // The misspelled words, by their place in the reader's text; null when the spelling is not checked.
+    private (int Start, int Length)[]? MisspelledNow(string picture)
+    {
+        if (_spelling is not { } spelling) return null;
+        if (!TakesEdits || !spelling.BeginTelling()) return [];
+        var (doc, caret) = (_state.Document, _state.Selection.Focus);
+        bool all = FieldSpelling.TellsAll(doc.Length);
+        int at = 0;
+        for (int i = 0; i < doc.BlockCount; i++)
+        {
+            var block = doc[i];
+            if (IsProse(block) && (all || i == caret.Block))
+                spelling.TellMarks(spelling.MarksOf(block, i, _focused && i == caret.Block ? caret.Offset : -1), at);
+            at += (block.Kind == BlockKind.Image ? PictureWords(block.Image, picture).Length : block.Text.Length) + 1;
+        }
+        return spelling.EndTelling();
     }
 
     /// <summary>Has the UI thread make <paramref name="version"/>'s text from the layout, if it is
@@ -293,8 +314,8 @@ public partial class RichTextEditorElement
             // would have (the same document laid out alike), so the new text is that one's with
             // this one's caret and selection, its tables shared.
             var text = from is { _fromLayout: true } && from._madeOn == visible && from.LaidOut == LaidOut
-                ? new AccessibleText(from._text!, _focus, _anchor, _focus)
-                : Owner.BuildAccessibleText(Key.Document, Key.Look, LaidOut, Key.Picture);
+                ? new AccessibleText(from._text!, _focus, _anchor, _focus) { Misspelled = Misspelled }
+                : Owner.BuildAccessibleText(Key.Document, Key.Look, LaidOut, Key.Picture, Misspelled);
             _madeOn = visible;
             Volatile.Write(ref _text, text);
             _fromLayout = true;
@@ -309,6 +330,7 @@ public partial class RichTextEditorElement
                 _visibleStart, _visibleEnd, isReadOnly: Key.ReadOnly)
             {
                 RichText = (Key.Document, Key.Look),
+                Misspelled = Misspelled,
             };
             return Interlocked.CompareExchange(ref _text, text, null) ?? text;
         }
@@ -334,7 +356,8 @@ public partial class RichTextEditorElement
     private static string PictureWords(RichImage? image, string picture) =>
         image is { Alt.Length: > 0 } ? image.Alt.ReplaceLineEndings(" ") : picture;
 
-    private AccessibleText BuildAccessibleText(RichDocument doc, RichTextLook look, bool laidOut, string picture)
+    private AccessibleText BuildAccessibleText(RichDocument doc, RichTextLook look, bool laidOut, string picture,
+        (int Start, int Length)[]? misspelled)
     {
         // The text: the plain text, and a picture's words where it has none of its own.
         int count = doc.BlockCount;
@@ -410,6 +433,7 @@ public partial class RichTextEditorElement
             visibleStart, visibleEnd, isReadOnly: ReadOnly, lineStarts: lineStarts)
         {
             RichText = (doc, look),
+            Misspelled = misspelled,
         };
     }
 
@@ -526,7 +550,7 @@ public partial class RichTextEditorElement
 
     /// <summary>
     /// A reader's selection, from <paramref name="anchor"/> to <paramref name="caret"/>: offsets in
-    /// the text the editor offers a reader (<see cref="BuildAccessibleText(RichDocument, RichTextLook, bool, string)"/>: the
+    /// the text the editor offers a reader (<see cref="BuildAccessibleText"/>: the
     /// blocks one after another, a <c>'\n'</c> between two, a picture as its words), made positions in
     /// the document. An offset in a picture's words is the picture. As a click there would leave it:
     /// no edit; told to the reader as a caret move.

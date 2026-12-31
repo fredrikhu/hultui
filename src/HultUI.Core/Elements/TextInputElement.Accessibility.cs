@@ -56,10 +56,11 @@ public partial class TextInputElement
         var source = _textSource ??= new InputTextSource(this);
         source.NoteUiThread();
         var version = _textVersion;
-        if (version is not null && version.Holds(this)) return version;
+        var misspelled = _spelling is null ? null : ChecksSpelling ? _spelling.Tell(_text, _cursorPos, _focused) : [];
+        if (version is not null && version.Holds(this) && ReferenceEquals(version.Misspelled, misspelled)) return version;
         _textVersion = version = Masked
-            ? new MaskedTextVersion(source, _text.Length, _cursorPos, _selectionStart, ReadOnly)
-            : new InputTextVersion(source, Map?.Shown ?? _text, ToShown(_cursorPos), ToShown(_selectionStart), ReadOnly);
+            ? new MaskedTextVersion(source, _text.Length, _cursorPos, _selectionStart, ReadOnly) { Misspelled = misspelled }
+            : new InputTextVersion(source, Map?.Shown ?? _text, ToShown(_cursorPos), ToShown(_selectionStart), ReadOnly) { Misspelled = misspelled };
         // A reader asked where something was since the last version: this one's places are made now.
         source.MakeIfAsked();
         return version;
@@ -297,7 +298,7 @@ public partial class TextInputElement
             Volatile.Read(ref _text) ?? Interlocked.CompareExchange(ref _text, Make(), null) ?? _text!;
 
         // A reader may move the caret, and set the value unless it is read-only. Its boxes come from the source.
-        private AccessibleText Make() => new(Characters, Cursor, Anchor, Cursor, source, isReadOnly: ReadOnly);
+        private AccessibleText Make() => new(Characters, Cursor, Anchor, Cursor, source, isReadOnly: ReadOnly) { Misspelled = Misspelled };
     }
 
     /// <summary>An unmasked field's version: the string as shown, and the caret and the anchor in it.</summary>

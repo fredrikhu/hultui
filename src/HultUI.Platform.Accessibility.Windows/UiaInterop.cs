@@ -117,6 +117,34 @@ internal static partial class UiaInterop
     [LibraryImport("oleaut32.dll")]
     private static partial int SafeArrayUnaccessData(IntPtr psa);
 
+    [LibraryImport("oleaut32.dll")]
+    private static partial int SafeArrayGetUBound(IntPtr psa, uint nDim, out int plUbound);
+
+    [LibraryImport("oleaut32.dll")]
+    public static partial int SafeArrayDestroy(IntPtr psa);
+
+    /// <summary>A SAFEARRAY of int (VT_I4). UIA takes ownership.</summary>
+    public static IntPtr BuildIntArray(ReadOnlySpan<int> values)
+    {
+        const ushort VT_I4 = 3;
+        IntPtr psa = SafeArrayCreateVector(VT_I4, 0, (uint)values.Length);
+        if (psa == IntPtr.Zero || values.Length == 0 || SafeArrayAccessData(psa, out IntPtr data) != 0) return psa;
+        Marshal.Copy(values.ToArray(), 0, data, values.Length);
+        SafeArrayUnaccessData(psa);
+        return psa;
+    }
+
+    /// <summary>What a SAFEARRAY of int that starts at 0 holds, as <see cref="BuildIntArray"/> makes one.</summary>
+    public static int[] ReadIntArray(IntPtr psa)
+    {
+        if (psa == IntPtr.Zero || SafeArrayGetUBound(psa, 1, out int last) != 0 || last < 0
+            || SafeArrayAccessData(psa, out IntPtr data) != 0) return [];
+        var values = new int[last + 1];
+        Marshal.Copy(data, values, 0, values.Length);
+        SafeArrayUnaccessData(psa);
+        return values;
+    }
+
     /// <summary>
     /// Builds a UIA runtime id as a SAFEARRAY of int:
     /// <c>[UiaAppendRuntimeId, hi32, lo32]</c>. The <see cref="UiaAppendRuntimeId"/>
@@ -317,6 +345,9 @@ internal static partial class UiaInterop
     public const int UIA_StrikethroughStyleAttributeId = 40026;
     public const int UIA_UnderlineStyleAttributeId = 40030;
     /// <summary>The style's name in the app's language.</summary>
+    /// <summary>What is said of a stretch of text besides its look: an array of annotation types.</summary>
+    public const int UIA_AnnotationTypesAttributeId = 40031;
+    public const int AnnotationType_SpellingError = 60001;
     public const int UIA_StyleNameAttributeId = 40033;
     /// <summary>What kind of paragraph a text is: <see cref="StyleId_Normal"/>, a heading
     /// (<see cref="StyleId_Custom"/> and its level: 70001 to 70009), a list or a quote.</summary>

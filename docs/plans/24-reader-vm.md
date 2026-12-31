@@ -1080,6 +1080,38 @@ In Junction the commit's title says "E selected", then "xtend the top file selec
   `labels-1a8c-winui-click`), Shift with the arrows, Home and End selected nothing, and Ctrl+A selected all of it with nothing said. The check
   clicks now.
 
+### 7.16 Misspelled words (docs/design/SPELL-CHECK.md, stage 4)
+
+`checks/spelling.json` goes to the walk app's Subject (a text input), Message (a text area) and Description (a rich text), which are checked against
+English by the VM's own Windows, and types a misspelled word in a WinUI `TextBox`, which checks spelling too.
+`Publish-GuestApps.ps1 -Apps walk,winui` builds both.
+
+**What was heard (2026-12-31, runs `spelling-8877` and `spelling-8877-again`)**. A step done in more than one field was the same in each:
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Ctrl+Right onto the word | "spelling error teh out of spelling error" | "misspelled, teh" |
+| Right, letter by letter, onto it | "spelling error, t" | "misspelled, t" |
+| Down to its line | "A spelling error wrod here." | "A misspelled wrod here." |
+| Tab to the field | "Subject edit Fix spelling error teh typo" | the text, with nothing of the error |
+| "teh" typed, then a space | the keys, and its own sound (see below) | the keys, then "misspelled, teh" |
+| Shift+F10 on it | "the 1 of 12" | "The, menu item, one of twelve" |
+| Enter | "Subject edit Fix the typo" | the same |
+| In a heading | "heading level 2 spelling error Teh title" | "misspelled, Teh", by word |
+
+In WinUI NVDA says the same words. Narrator says "misspelled" there as the word is typed, and nothing as the caret comes back to it.
+
+**What it means.**
+
+- **The words are right:** in the tree dumps the annotation is on the misspelled words alone, and every other run has an empty list. The step
+  screenshots have a red line under the same words, and nothing drawn twice or cut off.
+- **NVDA's sound was not heard, as its runs are not recorded.** Its log shows that it read the typed word's last letter 80 ms after the space, with
+  `invalid-spelling`, and its source plays `textError.wav` on exactly that.
+- **WinUI corrects common slips by itself:** "wrod" became "word". The check types "gropf", for which it has no correction.
+- **NVDA's log has "Error fetching formatting for last character of previous word" at each Tab out of a field.** Tab counts as the end of a word, and by the time
+  NVDA looks, it has let go of the field it left. It is NVDA's own, and nothing is lost by it.
+- **Whisper writes Narrator's "teh" as "tay" and "wrod" as "rod",** and once "A misspelled" as "Aim is spelled". The check allows for that.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

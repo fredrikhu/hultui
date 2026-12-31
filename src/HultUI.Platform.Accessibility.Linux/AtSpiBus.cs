@@ -22,6 +22,7 @@ internal interface IAtSpiSignals
     void EmitTextChanged(string path, bool insert, int offset, string text);
     void EmitTextCaretMoved(string path, int offset);
     void EmitTextSelectionChanged(string path);
+    void EmitTextAttributesChanged(string path) { }
     void EmitAnnouncement(string path, string text, int politeness);
     void EmitWindowEvent(string member, string path, string title) { }
     void EmitCacheAdd(IAtSpiTree tree, AtSpiAccessible node);
@@ -337,6 +338,9 @@ internal sealed class AtSpiBus : IAtSpiSignals, IAtSpiStatus, IDisposable
 
     public void EmitTextSelectionChanged(string path) =>
         EmitEvent("TextSelectionChanged", path, "", 0, 0, static (ref MessageWriter w) => w.WriteVariantInt32(0));
+
+    public void EmitTextAttributesChanged(string path) =>
+        EmitEvent("TextAttributesChanged", path, "", 0, 0, static (ref MessageWriter w) => w.WriteVariantInt32(0));
 
     /// <summary>
     /// An announcement (seam A2): <c>Object:Announcement</c>, AT-SPI 2.46's, which Orca speaks;

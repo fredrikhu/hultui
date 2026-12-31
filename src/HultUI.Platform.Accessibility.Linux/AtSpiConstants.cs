@@ -275,6 +275,9 @@ internal static class AtSpiConstants
 
     /// <summary>The name of the style a paragraph has ("Heading 2"), as LibreOffice gives it.</summary>
     public const string AttributeParagraphStyle = "paragraph-style";
+    /// <summary>What is wrong with a stretch of text, as browsers tell it: <c>spelling</c>. Orca says "misspelled".</summary>
+    public const string AttributeInvalid = "invalid";
+    public const string InvalidSpelling = "spelling";
 
     /// <summary>A text's language as a tag ("sv-SE"), as ATK and browsers give it: what Orca speaks it by.</summary>
     public const string AttributeLanguage = "language";

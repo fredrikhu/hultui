@@ -101,9 +101,11 @@ public partial class TextAreaElement
         _uiContext = SynchronizationContext.Current;
         var key = CurrentKey();
         var version = _textVersion;
-        if (version is not null && version.Key == key) return version;
+        var misspelled = _spelling is null ? null : TakesEdits ? _spelling.Tell(_text, _cursorPos, _focused) : [];
+        if (version is not null && version.Key == key && ReferenceEquals(version.Misspelled, misspelled)) return version;
         _textVersion = version = new AreaTextVersion(this, key)
         {
+            Misspelled = misspelled,
             ShareFrom = version?.MadeOrSharing is { } made && made.Key.DiffersOnlyInSelection(key) ? made : null,
             SurrogatePairsFrom = ReferenceEquals(version?.Key.Text, key.Text) ? version : null,
         };
@@ -191,8 +193,8 @@ public partial class TextAreaElement
             var from = ShareFrom;
             ShareFrom = null;
             var text = from is { _fromLayout: true }
-                ? new AccessibleText(from._text!, Key.Cursor, Key.Anchor, Key.Cursor)
-                : Owner.BuildAccessibleText(Key);
+                ? new AccessibleText(from._text!, Key.Cursor, Key.Anchor, Key.Cursor) { Misspelled = Misspelled }
+                : Owner.BuildAccessibleText(Key, Misspelled);
             Volatile.Write(ref _text, text);
             _fromLayout = true;
             return text;
@@ -201,7 +203,7 @@ public partial class TextAreaElement
         // Any thread: from the string alone, its paragraphs as its lines, no boxes.
         private AccessibleText MakeFromString()
         {
-            var text = new AccessibleText(Key.Text, Key.Cursor, Key.Anchor, Key.Cursor, isReadOnly: Key.ReadOnly);
+            var text = new AccessibleText(Key.Text, Key.Cursor, Key.Anchor, Key.Cursor, isReadOnly: Key.ReadOnly) { Misspelled = Misspelled };
             return Interlocked.CompareExchange(ref _text, text, null) ?? text;
         }
     }
@@ -209,10 +211,10 @@ public partial class TextAreaElement
     /// <summary>The text from the layout: the rows as drawn, the part on screen, and where each
     /// character of the rows on screen (and one either side) is drawn. On the UI thread, with the
     /// area as <paramref name="key"/> has it.</summary>
-    private AccessibleText BuildAccessibleText(AreaKey key)
+    private AccessibleText BuildAccessibleText(AreaKey key, (int Start, int Length)[]? misspelled)
     {
         if (!key.LaidOut || _renderCtx is null)
-            return new AccessibleText(key.Text, key.Cursor, key.Anchor, key.Cursor, isReadOnly: key.ReadOnly);
+            return new AccessibleText(key.Text, key.Cursor, key.Anchor, key.Cursor, isReadOnly: key.ReadOnly) { Misspelled = misspelled };
 
         var style = ResolvedInherited;
         float areaWidth = Layout.AbsoluteContentBox.Width;
@@ -251,7 +253,7 @@ public partial class TextAreaElement
         var (visibleStart, _) = VisualLineRange(starts, first);
         var (_, visibleEnd) = VisualLineRange(starts, last);
         return new AccessibleText(key.Text, key.Cursor, key.Anchor, key.Cursor,
-            new AreaGeometry(this, lh, from, xs, charWidth), visibleStart, visibleEnd, key.ReadOnly, starts);
+            new AreaGeometry(this, lh, from, xs, charWidth), visibleStart, visibleEnd, key.ReadOnly, starts) { Misspelled = misspelled };
     }
 
     /// <summary>Character boxes from a snapshot of the rows, placed where the area is drawn now.

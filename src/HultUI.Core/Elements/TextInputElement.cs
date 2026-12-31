@@ -550,8 +550,10 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     // A password is nobody's to check, nor one revealed after it was masked: its words would go to the
     // system's checker, and to the user's dictionary. An address or a number is not made of words, and with
     // atomic runs what is shown is not the value.
-    private bool ShowsSpelling => _spelling is not null && !_masked && !_wasMasked && !ReadOnly
-        && _inputKind == TextInputKind.Text && Map is null && !_composition.IsActive;
+    private bool ChecksSpelling => _spelling is not null && !_masked && !_wasMasked && TakesEdits
+        && _inputKind == TextInputKind.Text && Map is null;
+
+    private bool ShowsSpelling => ChecksSpelling && !_composition.IsActive;
 
     /// <summary>True while the user is dragging to select text. Used by Application for pointer capture.</summary>
     public bool IsDragging => _isDragging;
@@ -1367,7 +1369,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
                 ? composing ? ShiftPast(map.RunSpans, caretShown, _composition.Text.Length) : map.Spans
                 : Masked || composing ? null : _spans;
             ctx.DrawText(displayText, textRect, style, TextOverflow.Clip, 1, spans);
-            if (ShowsSpelling && IsEffectivelyEnabled) DrawSpellingMarks(ctx, contentBox, textTop, style);
+            if (ShowsSpelling) DrawSpellingMarks(ctx, contentBox, textTop, style);
         }
 
         // Preedit underline

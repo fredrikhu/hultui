@@ -15,7 +15,8 @@ Two clients:
 -Tree prints instead every element in the control view of the focused element's window (core client): its
 control type, name and heading level, what a form says of it (its label, required, valid, its help text and what
 describes it) where it says any, what a table, a row or a cell says (its patterns, counts, place and headers), and for
-one with the Text pattern the style (StyleId) of each paragraph and the font of each run of one format.
+one with the Text pattern the style (StyleId) of each paragraph, and of each run of one format its font and its
+annotations (a misspelled word's).
 #>
 param([int]$MaxLevels = 8, [switch]$Tree)
 $ErrorActionPreference = 'Stop'
@@ -208,6 +209,11 @@ namespace ReaderUia {
                     if (v == null || Marshal.IsComObject(v)) continue;   // not supported, or mixed
                     sb.Append(' ').Append(names[k]).Append(' ').Append(k >= 6 && v is int ? "0x" + ((int)v).ToString("X6") : v.ToString());
                 }
+                // AnnotationTypes: 60001 is a spelling error. An empty list is a word that was looked at and is right.
+                object note = r.GetAttributeValue(40031);
+                var notes = note as int[];
+                if (notes != null) sb.Append(" AnnotationTypes [").Append(string.Join(", ", notes)).Append(']');
+                else if (note is int) sb.Append(" AnnotationTypes ").Append((int)note);
                 sb.AppendLine();
                 if (r.Move(1, 1) == 0) break;
             }

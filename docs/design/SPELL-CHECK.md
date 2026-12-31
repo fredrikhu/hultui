@@ -1,6 +1,6 @@
 # Spell-check in text fields — design
 
-**Status (2026-12-31): decided, and being built in the stages of §6. Stages 1 to 3 are done: the three text fields have it.**
+**Status (2026-12-31): decided, and being built in the stages of §6. Stages 1 to 4 are done: the three text fields have it, and tell a screen reader.**
 
 A field where people write prose should underline misspelled words and offer corrections in its menu. In our apps
 that is above all Junction's commit messages and merge request descriptions. This note says how, and what was tried.
@@ -21,7 +21,7 @@ that is above all Junction's commit messages and merge request descriptions. Thi
   no spell-check, and no place to plug one in.
 - `TextSpan.Decoration` can underline a piece of text, but only straight or dotted, and in the text's own colour.
 - `Element.Language` can say what language a field's content is in (docs/LOCALIZATION.md).
-- Plain fields tell a screen reader their text, but nothing about how parts of it are marked. The rich text editor does tell its formatting.
+- Plain fields told a screen reader their text, but nothing about how parts of it are marked. The rich text editor did tell its formatting.
 - Web pages in `WebView` are not part of this. The browser engine has its own checker.
 
 The fields that hold prose:
@@ -155,7 +155,18 @@ A mark that is only drawn is no help to someone who can't see it. Both readers' 
 - **NVDA** takes the UIA annotation type [`SpellingError`](https://learn.microsoft.com/en-ca/Windows/win32/winauto/uiauto-annotation-type-identifiers) on a stretch of text.
 - **Orca** takes the AT-SPI text attribute `invalid=spelling`.
 
-Plain fields get this too, which means they tell their first text attributes. None of it has been tried by ear.
+Plain fields tell this too: it is the first thing they say about a part of their text.
+
+| | Windows (UI Automation) | Linux (AT-SPI) |
+|---|---|---|
+| The caret comes into the word | The text attribute `AnnotationTypes` holds `SpellingError` over the word, and is an empty list over the rest | The attribute `invalid` is `spelling` over the word |
+| The word was just typed | NVDA looks at the word before the caret when a space is typed, and plays a sound | The signal `TextAttributesChanged`, sent after the caret's move. Orca then says "misspelled" |
+| A field that does not check | "Not supported" | No such attribute |
+
+- **All of the text is told, not only what shows,** because a reader reads ahead. In a text of over 20,000 characters it is the line with the caret:
+  looking through more at every key would cost too much.
+- **The word being typed is told by nobody.** It is asked about as it is typed when a reader listens, so the answer is there when the space comes.
+- **It costs nothing without a reader.** The words are collected only while an assistive tool is listening.
 
 ## 4. What an app does
 
@@ -186,7 +197,7 @@ search or a branch name. A forgotten field the other way only lacks something.
 | 1 (done) | The interface, the word rule, the Windows and Linux checkers, languages | M |
 | 2 (done) | Marks and menu in `TextInput` and `TextArea`; Junction's commit message and title; Aperture's two fields | M |
 | 3 (done) | The same in `RichTextEditor`; Junction's descriptions and comments | S |
-| 4 | Screen readers, heard in NVDA, Narrator and Orca | M |
+| 4 (done) | Screen readers, heard in NVDA, Narrator and Orca | M |
 | 5 | A setting in Junction to turn it off, docs, the RPMs' recommendation | S |
 
 Each stage is a pull request of its own. After stage 2 it is useful in Junction.
@@ -210,7 +221,22 @@ Windows' checker was tried by itself, in a small program on a Windows 11 PC.
 Since then, in the build: a NativeAOT Junction on Linux marks a commit message and opens the menu on a word, and the build machines' tests add a word to
 the user's dictionary on both systems.
 
-**Not tried:** the marks and the menu in a window on Windows, and any screen reader.
+**Heard in Orca 46** (2026-12-31, `scripts/orca/Walk`, with Enchant's English), in all three fields:
+
+| Step | Orca |
+|---|---|
+| Right, letter by letter, into "teh" in "Fix teh typo" | "misspelled", "t", then "e", "h" |
+| Ctrl+Right, word by word, over "Fix teh typo" | "Fix", "misspelled", "teh", "typo" |
+| The Menu key on it, Down, Up | "menu", "the.", "tech.", "the." |
+| Enter, which puts "the" there | The word is right, and Orca says no more of it |
+| "wrod" typed, then a space | "w", "r", "o", "d", "misspelled" |
+| "word" typed, then a space | "w", "o", "r", "d" |
+
+Orca says it once for a word, until another has been read, and does not say it when it reads a whole line. That is how Orca is.
+
+**Heard in NVDA and Narrator** (2026-12-31, in the reader VM, `scripts/reader-vm/checks/spelling.json`), in all three fields: NVDA says "spelling error teh
+out of spelling error" and Narrator "misspelled, teh", as the caret comes into the word by letter, by word or by line. Narrator says it of a word just typed
+too, where NVDA plays a sound. The marks and the menu were right in that window on Windows. What each step said is in `docs/plans/24-reader-vm.md`, 7.16.
 
 Five traps:
 

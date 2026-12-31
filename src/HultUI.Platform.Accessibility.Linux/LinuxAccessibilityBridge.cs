@@ -957,7 +957,8 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                 && change.PropertyName switch
                 {
                     AccessibilityProperties.IsSelected => true,
-                    AccessibilityProperties.Text or AccessibilityProperties.TextSelection => change.Node.TextSource is not null,
+                    AccessibilityProperties.Text or AccessibilityProperties.TextSelection or AccessibilityProperties.TextAttributes
+                        => change.Node.TextSource is not null,
                     // Not the application's own object, which is named as the application. A node that offers
                     // text too (a text input named by its placeholder): its name is its own, as any leaf's.
                     AccessibilityProperties.Name or AccessibilityProperties.Description
@@ -1158,6 +1159,10 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
                     _signals!.EmitTextSelectionChanged(path);
                 return true;
             }
+            // After the caret's move, about which Orca asks: a word just finished is told as misspelled then.
+            case AccessibilityProperties.TextAttributes:
+                _signals!.EmitTextAttributesChanged(path);
+                return true;
             default:
                 return false;
         }

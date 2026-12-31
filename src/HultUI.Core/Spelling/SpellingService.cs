@@ -107,10 +107,11 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
     /// <param name="right">Words that are right in this text whatever a dictionary says.</param>
     /// <param name="typedAt">Where the last character was typed; -1 for nowhere.</param>
     /// <param name="caret">Where the caret is. A word that holds both is being typed: it is not looked at yet.</param>
+    /// <param name="askTyped">Asks about that word all the same, for the answer to be there when it is done.</param>
     /// <param name="marks">Gets the misspelled words, first to last.</param>
     /// <param name="typing">Whether there was a word being typed.</param>
     public bool FindMarks(ReadOnlySpan<char> line, string? language, IReadOnlySet<string>? right, int typedAt, int caret,
-        List<(int Start, int Length)> marks, out bool typing)
+        List<(int Start, int Length)> marks, out bool typing, bool askTyped = false)
     {
         marks.Clear();
         typing = false;
@@ -126,6 +127,7 @@ internal sealed class SpellingService(Action<Action> work, Action<Action> post, 
             if (typedAt >= start && typedAt <= start + length && caret >= start && caret <= start + length)
             {
                 typing = true;
+                if (askTyped) IsRight(line.Slice(start, length), answers, checker, language ?? "", right);
                 continue;
             }
             looked++;
