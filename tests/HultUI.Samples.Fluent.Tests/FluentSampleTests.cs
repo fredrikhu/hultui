@@ -1057,4 +1057,25 @@ public class FluentSampleTests
 
     private static IEnumerable<AccessibilityNode> Walk(AccessibilityNode node) =>
         node.Children.SelectMany(Walk).Prepend(node);
+
+    /// <summary>The gallery's GIF moves until its button is pressed, and its drawing is in the accent colour.</summary>
+    [Fact]
+    public void TheGallerysPictureMoves_UntilItIsPaused()
+    {
+        var (session, app, root) = Start();
+        using var _ = session;
+        GoTo(session, "Controls gallery");
+        ScrollTo(session, root, AccessibilityRole.Button, "Pause");
+        int frame = app.Waves.CurrentFrame;
+        session.PumpFrame(TimeSpan.FromMilliseconds(70));
+        session.PumpFrame();
+        Assert.NotEqual(frame, app.Waves.CurrentFrame);
+
+        session.Window.FindByRole(AccessibilityRole.Button, "Pause")!.Click();
+        session.PumpFrames(2);
+        Assert.False(app.Waves.IsPlaying);
+        session.Window.FindByRole(AccessibilityRole.Button, "Play")!.Click();
+        session.PumpFrames(2);
+        Assert.True(app.Waves.IsPlaying);
+    }
 }

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="currentColor"/>
+      <stop offset="1" stop-color="currentColor" stop-opacity=".55"/>
+    </linearGradient>
+    <mask id="crescent">
+      <circle cx="47" cy="15" r="8" fill="#fff"/>
+      <circle cx="43.5" cy="12.5" r="7" fill="#0"/>
+    </mask>
+  </defs>
+  <rect x="35" y="3" width="24" height="24" fill="#e8b93c" mask="url(#crescent)"/>
+  <g fill="currentColor">
+    <path d="M14 8l1.2 2.8L18 12l-2.8 1.2L14 16l-1.2-2.8L10 12l2.8-1.2zM27 4l.8 1.9L29.7 6.7l-1.9.8L27 9.4l-.8-1.9L24.3 6.7l1.9-.8z" opacity=".7"/>
+    <rect x="4" y="54" width="56" height="4" rx="2"/>
+  </g>
+  <path d="M30 20l22 34H8z" fill="url(#tent)"/>
+  <path d="M30 34l10 20H20z" fill="#fff" fill-opacity=".85"/>
+  <path d="M26 22l4-6 4 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

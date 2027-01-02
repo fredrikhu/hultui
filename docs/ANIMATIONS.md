@@ -347,6 +347,7 @@ changes while the app runs. An app does nothing for it.
 | an endless `Animate.Value` that names no element | goes on: it may be a clock, and it has no end to go to |
 | a spinner, an indeterminate progress bar, a combo box's busy ring | stands still and fades slowly down and up |
 | `.Enter` and `.Exit` | the element is there, or gone, at once |
+| a GIF (`SkiaAnimatedImageSource`) | stands on its first frame until the app calls `Play()`: give it a button |
 | a flame graph's zoom, a diagram's camera and moves | jump, unless told otherwise with `ReducedMotion(false)` |
 
 What follows the user's own hand is not a tween and stays: scrolling, dragging, a fling after the finger

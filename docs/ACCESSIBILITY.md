@@ -122,7 +122,8 @@ own (2.1.2): see [Out of a terminal](FOCUS.md#out-of-a-terminal).
 - **A spinner and a progress bar need a name:** what is loading.
 - **Nothing should move, blink or play for more than five seconds** beside other content without a way to stop it (2.2.2).
   Animations made with `Animate`, `.Enter` and `.Exit` stop for a user who asked for less motion. One that you draw
-  yourself asks `Animate.ReducedMotion`. A program in a terminal may blink its text: the terminal's menu stops that, and
+  yourself asks `Animate.ReducedMotion`. A GIF stands still for that user until you call `Play()`, and for everyone else it
+  needs a button to pause it ([Elements, "ImageElement"](ELEMENTS.md#8-imageelement)). A program in a terminal may blink its text: the terminal's menu stops that, and
   so does `TerminalOptions.Blinking`.
 - **What leaves with `.Exit`** is gone for a screen reader at once, while it still fades.
 
