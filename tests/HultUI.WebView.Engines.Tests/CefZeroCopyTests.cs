@@ -45,6 +45,8 @@ public sealed class CefZeroCopyTests
         Assert.Contains("page 1: shows its colour, zero-copy", run.Output);
         // A still page changed by script sends its next frame as well.
         Assert.Contains("after a change by script: shows it", run.Output);
+        // A restart of the graphics driver, played: the same pages again, in a new context.
+        Assert.Contains("after lost graphics, twice: every page is back, zero-copy, the engine's context made again", run.Output);
         // CEF's popup arrives as a shared texture of its own, drawn over the page in one frame.
         Assert.Matches(@"the select's list: drawn over the page \(.*\), popups [1-9]", run.Output);
         Assert.Contains("done", run.Output);

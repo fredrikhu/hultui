@@ -133,6 +133,12 @@ language preference applied at the first tracks report can pick one. An https lo
 through the same .NET client as the video. A file that will not load is left out with a line
 on stderr; the video plays. `FakeMediaBackend` lists them after its own `SubtitleTracks`.
 
+## When the graphics driver restarts
+
+The video goes on where it was, a paused or an ended one with the frame it stood at, and the sound plays on
+([THREADING.md](THREADING.md#when-the-graphics-driver-restarts)). A backend of your own that draws with OpenGL
+(`IGpuFrameRenderer`) gets `ReleaseGL` and then `PrepareGL` again, in another context.
+
 ## Traps
 
 **`Play()` straight after `Open()` is a no-op with mpv.** A backend loads
