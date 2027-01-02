@@ -122,11 +122,15 @@ public sealed class SkiaImageSource : IImageSource, IDisposable
     internal static int DrawnDisposals => Volatile.Read(ref s_drawnDisposals);
     private static int s_drawnDisposals;
 
-    public void Dispose()
+    public void Dispose() => Dispose(frame: false);
+
+    /// <param name="frame">A frame of an animation, with another of its size to come, which takes the
+    /// spare texture: that is not worth a purge.</param>
+    internal void Dispose(bool frame)
     {
         // The image is made on first draw, so it says whether anything was uploaded. Any
         // thread may dispose a source, hence the interlocked count.
-        if (_image is not null) Interlocked.Increment(ref s_drawnDisposals);
+        if (_image is not null && !frame) Interlocked.Increment(ref s_drawnDisposals);
         _image?.Dispose();
         _image = null;
         _bitmap?.Dispose();

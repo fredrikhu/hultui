@@ -1860,7 +1860,30 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
     /// <summary>What a still picture is drawn from: its own image, which Skia uploads when it first has to, or on
     /// a host's device the texture the context keeps of it (<see cref="SkiaCardContext.Textured"/>).</summary>
-    private SKImage? Still(SkiaImageSource source) => _card is { } context ? context.Textured(source) : source.Image;
+    /// <param name="moves">Whether the next frame may show another picture: an animation.</param>
+    private SKImage? Still(IImageSource source, out bool moves)
+    {
+        moves = false;
+        var still = source as SkiaImageSource;
+        if (still is null)
+        {
+            if (source is not SkiaAnimatedImageSource animated) return null;
+            still = animated.FrameToDraw();
+            moves = true;
+        }
+        if (still is null) return null;
+        return _card is { } context ? context.Textured(source, still.Image) : still.Image;
+    }
+
+    /// <summary>How a still picture is resampled. An animation's frame is a new picture many times a second,
+    /// so its smaller sizes are made only where it is drawn at less than half its own, where it would
+    /// shimmer without them.</summary>
+    private SKSamplingOptions StillSampling(bool moves, float drawnWidth, float ownWidth)
+    {
+        if (!moves) return DownscaleSampling;
+        if (!_deviceMatrixKnown) ReadDeviceMatrix();
+        return drawnWidth * _deviceMaxScale * 2f >= ownWidth ? FrameSampling : DownscaleSampling;
+    }
 
     // Whether a source can be put on a page of PDF. A GPU source draws for its window's surface alone,
     // and one asked for pixels before that surface has drawn it would make pixels from then on.
@@ -1889,12 +1912,11 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             return;
         }
 
-        if (source is not SkiaImageSource skiaSource || skiaSource.Bitmap is not { } bitmap
-            || Still(skiaSource) is not { } image)
+        if (Still(source, out bool moves) is not { } image)
             return;
 
-        var srcW = (float)bitmap.Width;
-        var srcH = (float)bitmap.Height;
+        var srcW = (float)image.Width;
+        var srcH = (float)image.Height;
         var destW = destRect.Width;
         var destH = destRect.Height;
 
@@ -1910,7 +1932,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         // Every downscaled image was therefore point-sampled — icons came out visibly
         // aliased, and geometry thinner than a destination pixel (Phosphor's `minus`
         // bar is 6% of its box) could land between samples and vanish outright.
-        Canvas.DrawImage(image, srcRect, ToSkRect(drawRect), DownscaleSampling, _pooledPaint);
+        Canvas.DrawImage(image, srcRect, ToSkRect(drawRect), StillSampling(moves, drawRect.Width, srcRect.Width), _pooledPaint);
     }
 
     /// <summary>
@@ -1921,17 +1943,16 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     bool IFadingImageContext.TryDrawImage(IImageSource source, Rect destRect, ImageFit fit, float opacity)
     {
         if (source is IGpuImageSource || source is IPixelImageSource) return false;
-        if (source is not SkiaImageSource skiaSource || skiaSource.Bitmap is not { } bitmap
-            || Still(skiaSource) is not { } image)
+        if (Still(source, out bool moves) is not { } image)
             return true;   // nothing to draw, as DrawImage draws nothing
 
-        var (drawRect, srcRect) = ComputeImageFit(fit, bitmap.Width, bitmap.Height, destRect.Width, destRect.Height, destRect);
+        var (drawRect, srcRect) = ComputeImageFit(fit, image.Width, image.Height, destRect.Width, destRect.Height, destRect);
         // Where DrawImage would put it, so a fade neither starts nor ends with a jump.
         FrameOnWholePixels(ref drawRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
         _pooledPaint.Color = new SKColor(255, 255, 255, (byte)(opacity * 255));
-        Canvas.DrawImage(image, srcRect, ToSkRect(drawRect), DownscaleSampling, _pooledPaint);
+        Canvas.DrawImage(image, srcRect, ToSkRect(drawRect), StillSampling(moves, drawRect.Width, srcRect.Width), _pooledPaint);
         return true;
     }
 
@@ -1943,7 +1964,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
     /// </summary>
     public void DrawImage(IImageSource source, Rect destRect, Rect sourceRect)
     {
-        if (source is not SkiaImageSource skiaSource || Still(skiaSource) is not { } image)
+        if (Still(source, out bool moves) is not { } image)
         {
             DrawImage(source, destRect, ImageFit.Fill);
             return;
@@ -1953,7 +1974,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         FrameOnWholePixels(ref destRect, ref srcRect);
         _pooledPaint.Reset();
         _pooledPaint.IsAntialias = true;
-        Canvas.DrawImage(image, srcRect, ToSkRect(destRect), DownscaleSampling, _pooledPaint);
+        Canvas.DrawImage(image, srcRect, ToSkRect(destRect), StillSampling(moves, destRect.Width, srcRect.Width), _pooledPaint);
     }
 
     /// <summary>
@@ -2193,7 +2214,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
             forceOpaque = NeedsForcedOpacity(format);
             frameSource = true;
         }
-        else if (source is SkiaImageSource skiaSource && Still(skiaSource) is { } still)
+        else if (Still(source, out _) is { } still)
         {
             image = still;
         }
