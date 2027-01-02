@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -42,6 +43,7 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
     private int _width, _height;
     private double _sampleAspect = 1;
     private long _lastPositionTicks;
+    private double _time;                  // the playhead as mpv last said it, in seconds
 
     // Rendering.
     private GpuSinkMode _mode;
@@ -412,6 +414,12 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
                 }
                 break;
 
+            case MPV_EVENT_PLAYBACK_RESTART:
+                // Paused, no later position corrects one that fell to the throttle below.
+                if (_loaded && _paused && GetDouble(_mpv, "time-pos") is { } stoodAt)
+                    Raise(new BackendEvent.PositionChanged(TimeSpan.FromSeconds(stoodAt)));
+                break;
+
             case MPV_EVENT_END_FILE:
                 var end = (mpv_event_end_file*)e->data;
                 if (end->reason == MPV_END_FILE_REASON_ERROR)
@@ -433,6 +441,7 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
                             Raise(new BackendEvent.StateChanged(_paused ? PlaybackState.Paused : PlaybackState.Playing));
                         break;
                     case ObservePosition:
+                        Volatile.Write(ref _time, *(double*)prop->data);
                         // mpv reports every frame; a scrubber needs a few a second.
                         long now = Stopwatch.GetTimestamp();
                         if (now - _lastPositionTicks < Stopwatch.Frequency / 10) break;
@@ -707,6 +716,18 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
     public void PrepareGL(Func<string, nint> getProcAddress)
     {
         if (_render == 0) CreateGLContext(getProcAddress);
+        // The video ReleaseGL turned off, if this is a context after the first. mpv decodes from the
+        // keyframe before the playhead up to it, paused or not, with a decoder it makes anew: a
+        // hardware decoder is lost with the graphics.
+        if (_released && _render != 0)
+        {
+            _released = false;
+            SetStringAsync(_mpv, 0, "vid", "auto");
+            // Paused, with sound, the picture would be that of the sound already buffered ahead. Ended,
+            // it is the last one by itself, and a seek would start the file again as far as mpv says.
+            if (_pausedAt is { } at && _paused && _loaded && !_eof)
+                CommandAsync(_mpv, 0, "seek", at.ToString("R", CultureInfo.InvariantCulture), "absolute+exact");
+        }
         LoadPending();
     }
 
@@ -1099,10 +1120,27 @@ public sealed unsafe class MpvBackend : IMediaBackend, IGpuFrameRenderer, IPictu
     public void ReleaseGL()
     {
         if (_mode != GpuSinkMode.Gpu || _render == 0) return;
+        // Freeing the context under a playing video is an error to mpv (MPV_ERROR_VO_INIT_FAILED): it
+        // gives the video track up and plays the sound on, but ends a file that has none. So the video
+        // is turned off first, which ends nothing. mpv's core runs the two in this order, and the free
+        // waits for it, serving what the decoder asks of this thread meanwhile.
+        _pausedAt = _paused && _loaded ? Volatile.Read(ref _time) : null;   // without a video it moves
+        SetStringAsync(_mpv, 0, "vid", "no");
         mpv_render_context_free(_render);
         _render = 0;
         if (_procAddressHandle.IsAllocated) _procAddressHandle.Free();
+        // mpv also draws when it has no frame yet, and that is black.
+        _lastGLFrameDrawn = false;
+        _updateWaiting = false;
+        _released = true;
     }
+
+    /// <summary>The GL context was freed with the graphics it was made for, and the video turned off
+    /// until there is another (<see cref="PrepareGL"/>). UI thread.</summary>
+    private bool _released;
+
+    /// <summary>Where it was paused then, in seconds, to show the same picture again. UI thread.</summary>
+    private double? _pausedAt;
 
     // ──── Teardown ────
 

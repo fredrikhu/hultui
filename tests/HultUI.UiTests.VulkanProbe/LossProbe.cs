@@ -9,6 +9,8 @@ using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
+using HultUI.Media;
+using HultUI.Media.Mpv;
 using HultUI.Platform.SDL3;
 using HultUI.Rendering.Skia;
 using SkiaSharp;
@@ -127,7 +129,7 @@ internal static class LossProbe
         return frames;
     }
 
-    private static bool Check(Application app, string when, bool gpu)
+    private static SKBitmap Capture(Application app)
     {
         string path = Path.Combine(Path.GetTempPath(), $"hultui-loss-{Guid.NewGuid():N}.png");
         try
@@ -139,30 +141,145 @@ internal static class LossProbe
                 Thread.Sleep(2);
             }
             saved.GetAwaiter().GetResult();
-            using var frame = SKBitmap.Decode(path);
-            (string Name, SKColor Wanted, bool Gpu)[] strips =
-            [
-                ("box", new(255, 0, 0), false), ("picture", new(255, 128, 0), false),
-                ("own source", new(0, 255, 0), true), ("shown sink", new(255, 0, 255), true),
-                ("away sink", new(0, 255, 255), true),
-            ];
-            bool ok = true;
-            for (int i = 0; i < strips.Length; i++)
-            {
-                if (strips[i].Gpu && !gpu) continue;
-                var got = frame.GetPixel(frame.Width * (2 * i + 1) / 10, frame.Height / 2);
-                var want = strips[i].Wanted;
-                if (Math.Abs(got.Red - want.Red) <= 8 && Math.Abs(got.Green - want.Green) <= 8 && Math.Abs(got.Blue - want.Blue) <= 8)
-                    continue;
-                ok = false;
-                Console.WriteLine($"probe: {when}: the {strips[i].Name} is {got}, expected {want}");
-            }
-            return ok;
+            return SKBitmap.Decode(path);
         }
         finally
         {
             File.Delete(path);
         }
+    }
+
+    private static bool Check(Application app, string when, bool gpu)
+    {
+        using var frame = Capture(app);
+        (string Name, SKColor Wanted, bool Gpu)[] strips =
+        [
+            ("box", new(255, 0, 0), false), ("picture", new(255, 128, 0), false),
+            ("own source", new(0, 255, 0), true), ("shown sink", new(255, 0, 255), true),
+            ("away sink", new(0, 255, 255), true),
+        ];
+        bool ok = true;
+        for (int i = 0; i < strips.Length; i++)
+        {
+            if (strips[i].Gpu && !gpu) continue;
+            var got = frame.GetPixel(frame.Width * (2 * i + 1) / 10, frame.Height / 2);
+            var want = strips[i].Wanted;
+            if (Math.Abs(got.Red - want.Red) <= 8 && Math.Abs(got.Green - want.Green) <= 8 && Math.Abs(got.Blue - want.Blue) <= 8)
+                continue;
+            ok = false;
+            Console.WriteLine($"probe: {when}: the {strips[i].Name} is {got}, expected {want}");
+        }
+        return ok;
+    }
+
+    /// <summary>
+    /// <c>--lose-graphics-video --clip=&lt;file&gt;</c>: loses the graphics under a video through
+    /// MpvBackend, while it plays, while it is paused and where it has ended, and checks that the picture
+    /// comes back each time: moving where it played, the same one where it stood. The clip has to move in
+    /// every frame, and last ten seconds or more.
+    /// </summary>
+    public static int RunVideo(RendererKind renderer, string clip)
+    {
+        if (!MpvBackend.IsAvailable) { Console.WriteLine("probe: no libmpv"); return 4; }
+        using var app = Foreground.NoActivate(new Application("loss-probe", 640, 360, renderer: renderer));
+        var window = app.PrimaryWindow;
+        using var player = new MediaPlayer(new MpvBackend()) { Muted = true };
+        app.SetRoot(Flex.Row().Width(640f).Height(360f).Children(VideoElement.New(player).FlexGrow(1)));
+        player.Open(MediaSource.FromFile(clip), autoPlay: true);
+        Run(app, 1500);
+        Console.WriteLine($"probe: {((SDL3Window)window.PlatformWindow).DescribeGraphics()}");
+        Console.WriteLine($"probe: {player.State}, {player.VideoSize}, {player.SinkMode}");
+        bool ok = true;
+
+        // Playing.
+        ok &= Lose("playing", PlaybackState.Playing, still: false);
+        player.Pause();
+        Run(app, 300);
+        ok &= Lose("paused", PlaybackState.Paused, still: true);
+        // And it plays on from there.
+        player.Play();
+        Run(app, 500);
+        ok &= Moves("played on");
+        player.Seek(player.Duration!.Value - TimeSpan.FromSeconds(1));
+        Run(app, 2500);
+        ok &= Lose("ended", player.State, still: true);
+        Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
+        return ok ? 0 : 1;
+
+        bool Lose(string when, PlaybackState state, bool still)
+        {
+            using var before = Capture(app);
+            var at = player.Position;
+            RestoredAt.SetValue(window, 0L);
+            window.SimulateGraphicsLoss();
+            long start = Stopwatch.GetTimestamp();
+            while (!window.PlatformWindow.GraphicsLost && Stopwatch.GetElapsedTime(start).TotalSeconds < 2) Run(app, 1);
+            double back = double.NaN;
+            while (Stopwatch.GetElapsedTime(start).TotalSeconds < 3)
+            {
+                Run(app, 1);
+                using var now = Capture(app);
+                if (Shows(now) && !window.PlatformWindow.GraphicsLost)
+                {
+                    back = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    break;
+                }
+            }
+            Run(app, 500);
+            using var after = Capture(app);
+            double difference = Difference(before, after);
+            bool good = !double.IsNaN(back) && Shows(after) && player.State == state && player.Error is null
+                && (still ? difference < 1 && Math.Abs((player.Position - at).TotalSeconds) < 0.15 : Moves(when));
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"probe: {when}: picture back after {back:0} ms, {player.State} at {at.TotalSeconds:0.0} s then "
+                + $"{player.Position.TotalSeconds:0.0} s, differs by {difference:0.0} from before: {(good ? "good" : "BAD")} {player.Error}"));
+            return good;
+        }
+
+        bool Moves(string when)
+        {
+            using var one = Capture(app);
+            Run(app, 300);
+            using var two = Capture(app);
+            double difference = Difference(one, two);
+            if (difference < 0.5) Console.WriteLine($"probe: {when}: the picture stands still");
+            return difference >= 0.5;
+        }
+
+        // Neither the window's own white nor mpv's black, over most of it.
+        static bool Shows(SKBitmap frame)
+        {
+            int plain = 0, count = 0;
+            for (int y = 5; y < frame.Height; y += 10)
+                for (int x = 5; x < frame.Width; x += 10, count++)
+                    if (frame.GetPixel(x, y) is { Red: 255, Green: 255, Blue: 255 } or { Red: 0, Green: 0, Blue: 0 }) plain++;
+            return plain < count / 2;
+        }
+
+        static double Difference(SKBitmap a, SKBitmap b)
+        {
+            double sum = 0;
+            int count = 0;
+            for (int y = 2; y < Math.Min(a.Height, b.Height); y += 5)
+                for (int x = 2; x < Math.Min(a.Width, b.Width); x += 5, count++)
+                {
+                    var (p, q) = (a.GetPixel(x, y), b.GetPixel(x, y));
+                    sum += Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue);
+                }
+            return sum / count;
+        }
+    }
+
+    /// <summary>The loop's passes for so many milliseconds.</summary>
+    private static void Run(Application app, int ms)
+    {
+        long start = Stopwatch.GetTimestamp();
+        do
+        {
+            app.RunFrame(TimeSpan.FromMilliseconds(16));
+            Thread.Sleep(1);
+        }
+        while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < ms);
     }
 
     /// <summary>Draws its source before there is a frame, as a video element does: a sink learns from
