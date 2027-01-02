@@ -11,10 +11,11 @@ public sealed partial class LayoutEngine
     /// column tracks first, then row tracks (since row heights depend on the
     /// widths cells receive), then positions each cell. Phase 6 calls
     /// <see cref="ComputeLayout"/> exactly once per cell — same single-authoritative-pass
-    /// contract as the flex path.
+    /// contract as the flex path. <paramref name="ownWidth"/> and <paramref name="mirrorWidth"/> are
+    /// as in <see cref="LayoutFlexChildren"/>.
     /// </summary>
     private Size LayoutGridChildren(Element container, IReadOnlyList<Element> children,
-        float contentAvailW, float contentAvailH, float contentAbsX, float contentAbsY)
+        float contentAvailW, float contentAvailH, float contentAbsX, float contentAbsY, SizeRange ownWidth, ref float mirrorWidth)
     {
         var grid = container.GridRead;
 
@@ -55,6 +56,7 @@ public sealed partial class LayoutEngine
             float rowTotal = SumWithGaps(rowSizes, rowCount, grid.RowGap);
             TrackOrigins(colSizes, colCount, grid.ColumnGap, colOrigins);
             TrackOrigins(rowSizes, rowCount, grid.RowGap, rowOrigins);
+            if (float.IsPositiveInfinity(mirrorWidth)) mirrorWidth = ownWidth.Hold(colTotal);
 
             // ── Phase 6: position each cell ──
             for (int i = 0; i < children.Count; i++)
@@ -104,7 +106,7 @@ public sealed partial class LayoutEngine
                 float xOffset = JustifyOffsetInCell(justifySelf, cellW, prelimChildOuterW);
                 float yOffset = AlignOffsetInCell(alignSelf, cellH, prelimChildOuterH);
 
-                float childAbsX = cellX + xOffset;
+                float childAbsX = Mirrored(cellX + xOffset, prelimChildOuterW, contentAbsX, mirrorWidth);
                 float childAbsY = cellY + yOffset;
 
                 ComputeLayout(child, childConstraint, childAbsX, childAbsY,
@@ -116,7 +118,7 @@ public sealed partial class LayoutEngine
                 float finalXOffset = JustifyOffsetInCell(justifySelf, cellW, actualOuterW);
                 float finalYOffset = AlignOffsetInCell(alignSelf, cellH, actualOuterH);
 
-                float newAbsX = cellX + finalXOffset + child.Layout.Margin.Left;
+                float newAbsX = Mirrored(cellX + finalXOffset, actualOuterW, contentAbsX, mirrorWidth) + child.Layout.Margin.Left;
                 float newAbsY = cellY + finalYOffset + child.Layout.Margin.Top;
                 float deltaX = newAbsX - child.Layout.AbsoluteX;
                 float deltaY = newAbsY - child.Layout.AbsoluteY;

@@ -1,3 +1,4 @@
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Core.Styling;
@@ -13,7 +14,12 @@ public sealed class InheritedStyle
     public FontWeight? FontWeight { get; set; }
     public FontSlant? FontSlant { get; set; }
     public Color? TextColor { get; set; }
+    /// <summary>How a paragraph is ordered. Left out, it follows the layout: left to right in a
+    /// left-to-right one, <see cref="Styling.TextDirection.AnyRtl"/> in a right-to-left one.</summary>
     public TextDirection? TextDirection { get; set; }
+    /// <summary>Which side a line starts on, for the element and everything in it. See
+    /// <see cref="Layout.LayoutDirection"/>.</summary>
+    public LayoutDirection? LayoutDirection { get; set; }
     public TextAlign? TextAlign { get; set; }
     public TextDecoration? Decoration { get; set; }
     /// <summary>Absolute line box height in pixels; 0 or null means use font metrics.</summary>
@@ -34,6 +40,7 @@ public sealed class InheritedStyle
         FontSlant = source.FontSlant;
         TextColor = source.TextColor;
         TextDirection = source.TextDirection;
+        LayoutDirection = source.LayoutDirection;
         TextAlign = source.TextAlign;
         Decoration = source.Decoration;
         LineHeight = source.LineHeight;
@@ -56,7 +63,30 @@ public readonly record struct ResolvedInheritedStyle(
     TextAlign TextAlign = TextAlign.Start,
     TextDecoration Decoration = TextDecoration.None,
     float LineHeight = 0f,
-    float LetterSpacing = 0f);
+    float LetterSpacing = 0f)
+{
+    /// <summary>Which side a line starts on. See <see cref="InheritedStyle.LayoutDirection"/>.</summary>
+    public LayoutDirection LayoutDirection { get; init; }
+
+    /// <summary>Whether a line starts on the right: <see cref="LayoutDirection"/> is
+    /// <see cref="Layout.LayoutDirection.Rtl"/>.</summary>
+    public bool IsRightToLeft => LayoutDirection == LayoutDirection.Rtl;
+
+    /// <summary>This style in a layout of <paramref name="direction"/>. Text that was ordered as its
+    /// layout is follows it to the new one; text told otherwise (<see cref="TextDirection.Rtl"/>,
+    /// <see cref="TextDirection.Auto"/>) stays as it was.</summary>
+    internal ResolvedInheritedStyle In(LayoutDirection direction) => direction == LayoutDirection
+        ? this
+        : this with { LayoutDirection = direction, TextDirection = TextDirectionIn(direction) };
+
+    /// <summary>The <see cref="TextDirection"/> of text inside this style that turns to
+    /// <paramref name="direction"/> and says nothing of its own text.</summary>
+    internal TextDirection TextDirectionIn(LayoutDirection direction) =>
+        direction == LayoutDirection ? TextDirection
+        : direction == LayoutDirection.Rtl && TextDirection == TextDirection.Ltr ? TextDirection.AnyRtl
+        : direction == LayoutDirection.Ltr && TextDirection == TextDirection.AnyRtl ? TextDirection.Ltr
+        : TextDirection;
+}
 
 public enum FontWeight : ushort
 {
@@ -89,21 +119,33 @@ public enum TextDirection : byte
     /// content decides and the UI cannot know in advance. Text with no strong
     /// character at all reads left to right.
     /// </summary>
-    Auto
+    Auto,
+
+    /// <summary>
+    /// Right to left when the text has any right-to-left letter, else left to right: what text in
+    /// a right-to-left layout gets unless it says otherwise (<see cref="LayoutDirection"/>). "2.4 MB",
+    /// "/home/user" and a file's name keep their own order there, where <see cref="Rtl"/> would turn
+    /// them into "MB 2.4" and "home/user/"; and a Hebrew sentence that begins with a product's name
+    /// is right to left, where <see cref="Auto"/> goes by that name.
+    /// </summary>
+    AnyRtl
 }
 
 public enum TextAlign : byte
 {
     /// <summary>
     /// Align to where reading starts: left in a left-to-right paragraph, right in
-    /// a right-to-left one. The default, and the only value that follows the text.
+    /// a right-to-left one. The default, and with <see cref="End"/> the only value that follows
+    /// the text. In a right-to-left layout (<see cref="LayoutDirection"/>) it is the right for every
+    /// text: a size or a path lines up with the Hebrew round it, whatever its own order.
     /// </summary>
     Start,
     Left,
     Center,
     Right,
 
-    /// <summary>Align to where reading ends — right in Ltr, left in Rtl.</summary>
+    /// <summary>Align to where reading ends — right in Ltr, left in Rtl and in a right-to-left
+    /// layout.</summary>
     End
 }
 
@@ -116,6 +158,14 @@ public static class TextAlignment
     /// which for <see cref="TextDirection.Auto"/> is only known once the text has
     /// been analysed — while Left and Right stay absolute.
     /// </summary>
+    /// <param name="align">How the text is aligned.</param>
+    /// <param name="rtlParagraph">Whether the paragraph came out right-to-left.</param>
+    /// <param name="layout">The layout the text is in. In a right-to-left one every paragraph
+    /// starts at the right.</param>
+    public static float Factor(TextAlign align, bool rtlParagraph, LayoutDirection layout) =>
+        Factor(align, rtlParagraph || layout == LayoutDirection.Rtl);
+
+    /// <summary><see cref="Factor(TextAlign, bool, LayoutDirection)"/> in a left-to-right layout.</summary>
     public static float Factor(TextAlign align, bool rtlParagraph) => align switch
     {
         TextAlign.Left => 0f,

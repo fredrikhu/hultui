@@ -1,4 +1,5 @@
 using HultUI.Core.Elements;
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 
 namespace HultUI.Core.Styling;
@@ -87,6 +88,13 @@ public static class StyleResolver
         ResolveRecursive(root, theme.ToResolvedStyle(), theme);
     }
 
+    /// <summary><see cref="Resolve(Element, Theme)"/> with what <paramref name="root"/> is in laid out
+    /// in <paramref name="direction"/>.</summary>
+    public static void Resolve(Element root, Theme theme, LayoutDirection direction)
+    {
+        ResolveRecursive(root, theme.ToResolvedStyle().In(direction), theme);
+    }
+
     /// <summary>Resolves <paramref name="element"/> as the style pass would as a child of a
     /// parent that resolved to <paramref name="parent"/> — for an element realized outside the
     /// pass that must come out the same as one the pass resolved.</summary>
@@ -118,25 +126,30 @@ public static class StyleResolver
             element.ApplyTheme(theme);
 
         var own = element.InheritedRead;
+        var direction = own.LayoutDirection ?? parent.LayoutDirection;
         var resolved = new ResolvedInheritedStyle(
             FontFamily: own.FontFamily ?? parent.FontFamily,
             FontSize: own.FontSize ?? parent.FontSize,
             FontWeight: own.FontWeight ?? parent.FontWeight,
             TextColor: own.TextColor ?? parent.TextColor,
-            TextDirection: own.TextDirection ?? parent.TextDirection,
+            TextDirection: own.TextDirection ?? parent.TextDirectionIn(direction),
             Cursor: own.Cursor ?? parent.Cursor,
             FontSlant: own.FontSlant ?? parent.FontSlant,
             TextAlign: own.TextAlign ?? parent.TextAlign,
             Decoration: own.Decoration ?? parent.Decoration,
             LineHeight: own.LineHeight ?? parent.LineHeight,
-            LetterSpacing: own.LetterSpacing ?? parent.LetterSpacing);
+            LetterSpacing: own.LetterSpacing ?? parent.LetterSpacing)
+        {
+            LayoutDirection = direction,
+        };
 
         // What text is measured with changed — a theme with another font size, a FontSize set on
         // a live element — so its measured size has: lay it out again. Without this the layout
         // kept the old size until something else touched the element (the style pass is the only
         // place that sees the change), and the measure cache, which answers for unchanged
         // elements, kept it for good. A colour or decoration changes nothing measured.
-        if (!SameMetrics(element.ResolvedInherited, resolved))
+        bool turned = element.ResolvedInherited.LayoutDirection != direction;
+        if (turned || !SameMetrics(element.ResolvedInherited, resolved))
             element.MarkLayoutDirty();
         // The children inherit what this resolved to: when it changed, each is resolved again;
         // when it did not, only the ones marked for style are. A rebuild marks only the elements
@@ -153,6 +166,9 @@ public static class StyleResolver
             // Propagate overlay host and focus manager down the tree
             child.OverlayHost = element.OverlayHost;
             child.FocusManager = element.FocusManager;
+            // Its margin is on the side this direction says, also when it has one of its own and
+            // nothing of its style changes.
+            if (turned) child.MarkLayoutDirty();
 
             if (changed || (child.DirtyFlags & DirtyFlags.Style) != 0)
                 ResolveRecursive(child, resolved, theme);

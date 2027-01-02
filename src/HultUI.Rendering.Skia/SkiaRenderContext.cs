@@ -1089,7 +1089,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         // Start/End follow the direction the text actually resolved to, which for
         // TextDirection.Auto is only known now that it has been laid out.
-        float alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph);
+        float alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph, style.LayoutDirection);
 
         // Indexed, here and in every text draw below: Lines and Runs are interfaces, and a
         // foreach over one boxes its enumerator — 72 B per label per frame, on every frame.
@@ -1149,7 +1149,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
 
         // Start/End follow the direction the text actually resolved to, which for
         // TextDirection.Auto is only known now that it has been laid out.
-        float alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph);
+        float alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph, style.LayoutDirection);
 
         var lines = layout.Lines;
         bool cull = lines.Count > 1 && CullsTextLines;
@@ -1294,7 +1294,7 @@ public sealed class SkiaRenderContext : IRenderContext, IFadingImageContext, IDi
         var layout = spans is { Count: > 0 }
             ? _pipeline.Layout(text, style, bounds.Width, maxLines, overflow, spans)
             : _pipeline.Layout(text, style, bounds.Width, maxLines, overflow);
-        float alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph);
+        float alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph, style.LayoutDirection);
         // Decorations hang below the baseline by a fraction of the size (DrawDecorationRects).
         float underlineBottom = Math.Max(1f, style.FontSize * 0.12f) + Math.Max(1f, style.FontSize * 0.07f);
 

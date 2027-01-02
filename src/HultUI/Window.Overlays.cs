@@ -1,6 +1,7 @@
 using HultUI.Core.Accessibility;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -100,7 +101,7 @@ public sealed partial class Window
 
         // Resolve style and layout immediately so we can clamp to viewport
         var theme = Application.Theme;
-        StyleResolver.Resolve(content, theme);
+        StyleResolver.Resolve(content, theme, DirectionOf(entry));
         entry.StyleResolved = true;
 
         LayOutOverlay(entry);
@@ -118,6 +119,12 @@ public sealed partial class Window
         if (entry.IsModal) ResolveTextInput();
         return new OverlayHandle { Id = entry.Id };
     }
+
+    /// <summary>The direction an overlay is laid out in: that of the element it belongs to (a dropdown's
+    /// list, a popover), or the application's for one that belongs to none (a dialog, and a menu, whose
+    /// words are the application's also when it opens on a page of code).</summary>
+    private LayoutDirection DirectionOf(OverlayEntry entry) =>
+        entry.Anchor is { } anchor ? anchor.ResolvedInherited.LayoutDirection : Application.LayoutDirection;
 
     /// <summary>Lays an overlay out, no larger than the window less a margin (<see cref="PopupFit"/>).
     /// Every layout of every overlay is this one.</summary>
@@ -311,7 +318,7 @@ public sealed partial class Window
 
             if (!overlay.StyleResolved || (content.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(content, theme);
+                StyleResolver.Resolve(content, theme, DirectionOf(overlay));
                 // As the root's: what the pass resolved is not resolved again under a list that
                 // realizes rows while it is drawn.
                 ClearFlags(content, DirtyFlags.Style | DirtyFlags.StyleSubtree);
@@ -403,7 +410,7 @@ public sealed partial class Window
             // changed since, while the root was drawn.
             if (!overlay.StyleResolved || (content.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(content, theme);
+                StyleResolver.Resolve(content, theme, DirectionOf(overlay));
                 overlay.StyleResolved = true;
             }
 

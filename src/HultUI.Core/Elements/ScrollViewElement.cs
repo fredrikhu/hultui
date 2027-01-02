@@ -19,8 +19,10 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     private float _heldOffsetX = float.NaN, _heldOffsetY = float.NaN;
 
     /// <summary>
-    /// How far the content is scrolled sideways, from its left edge. Setting it clamps it to the
-    /// content: between 0 and how far the content reaches past the view.
+    /// How far the content is scrolled sideways, from the side a line starts on: from its left edge, or
+    /// from its right one in a right-to-left view (<see cref="Element.IsRightToLeft"/>), so 0 is the start
+    /// in both. Setting it clamps it to the content: between 0 and how far the content reaches past the
+    /// view.
     ///
     /// <para>Set before the view has a size or content to clamp against (before its first layout,
     /// say, on the build that makes it), the offset is kept as given, and the layout pass applies
@@ -58,6 +60,24 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
             MoveOffsetY(value);
         }
     }
+
+    /// <summary>What scrolling adds to a place on screen across to give the place in the layout there, and
+    /// drawing takes off: <see cref="ScrollOffsetX"/>, or its negative in a right-to-left view, whose
+    /// content goes on to the left.</summary>
+    internal float ScrollShiftX => IsRightToLeft ? -ScrollOffsetX : ScrollOffsetX;
+
+    /// <summary>How far <paramref name="box"/>, in the layout space of this view's content, is from the side
+    /// the content starts on: what <see cref="ScrollRangeIntoViewHorizontal"/> takes as its left.</summary>
+    public float FromContentStart(in Rect box)
+    {
+        var content = Layout.AbsoluteContentBox;
+        return IsRightToLeft ? content.Right - box.Right : box.X - content.X;
+    }
+
+    /// <summary>Where <paramref name="cell"/>, a place in the content measured from its start and top, is
+    /// drawn in the view's content box as given, which says in which space: on screen, or in the layout.</summary>
+    internal Rect ShownAt(in Rect contentBox, in Rect cell) => FromStart(contentBox,
+        new Rect(contentBox.X + cell.X - ScrollOffsetX, contentBox.Y + cell.Y - ScrollOffsetY, cell.Width, cell.Height));
 
     /// <summary>Moves the view sideways now, clamped to the content, and drops an offset held for
     /// a layout to come: the setter once the view can clamp, and the user's input, which moves what
@@ -287,6 +307,9 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
 
     public ScrollViewElement()
     {
+        _vBar = new Scrollbar(this);
+        _hBar = new Scrollbar(this);
+
         // Default: vertical scroll. OverflowY=Scroll gives children unlimited
         // vertical space in layout. OverflowX=Hidden clips horizontally.
         Box.OverflowX = Overflow.Hidden;
@@ -309,7 +332,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     private void OnScroll(ScrollEvent evt)
     {
         if (!evt.IsFor(this)) return;
-        float dx = evt.RemainingDeltaX * SidewaysWheelStep;
+        float dx = evt.RemainingAlongLine * SidewaysWheelStep;
         float dy = evt.RemainingDeltaY * ScrollSpeed;
         if (dx == 0 && dy == 0) return;
 
@@ -335,7 +358,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     }
 
     /// <summary>Moves the content sideways by a wheel's <paramref name="delta"/> (positive is
-    /// back towards the start, as a wheel turned up is), through <see cref="SidewaysScroller"/>
+    /// back towards the start of a line, as a wheel turned up is), through <see cref="SidewaysScroller"/>
     /// when one is set. True when something moved.</summary>
     private bool ScrollSideways(float delta)
     {
@@ -374,6 +397,7 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     {
         float maxRight = 0;
         float maxBottom = 0;
+        bool rtl = IsRightToLeft;
 
         // By index: this runs for every scroll view every frame, and foreach over the
         // Children interface boxes an enumerator.
@@ -381,7 +405,8 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         for (int i = 0; i < children.Count; i++)
         {
             var childBox = children[i].Layout;
-            float childRight = childBox.X + childBox.Width + childBox.Margin.Right;
+            // From the start of a line, so its end margin is the one on the left from right to left.
+            float childRight = childBox.X + childBox.Width + (rtl ? childBox.Margin.Left : childBox.Margin.Right);
             float childBottom = childBox.Y + childBox.Height + childBox.Margin.Bottom;
             maxRight = Math.Max(maxRight, childRight);
             maxBottom = Math.Max(maxBottom, childBottom);
@@ -457,8 +482,8 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     /// child's box is <paramref name="box"/> and <paramref name="view"/> is this view's content box:
     /// everything that scrolls. <see cref="VirtualListElement{T}"/> ends it at the next sticky row.
     /// </summary>
-    internal virtual Rect StickyRoom(in Rect box, in Rect view) =>
-        new(view.X, view.Y, MathF.Max(view.Width, ContentWidth), MathF.Max(view.Height, ContentHeight));
+    internal virtual Rect StickyRoom(in Rect box, in Rect view) => FromStart(view,
+        new Rect(view.X, view.Y, MathF.Max(view.Width, ContentWidth), MathF.Max(view.Height, ContentHeight)));
 
     /// <summary>How far one wheel notch moves the content sideways, the vertical wheel turned
     /// sideways included. <see cref="ScrollSpeed"/> unless a view has a step of its own (a list
@@ -495,12 +520,16 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
         }
     }
 
-    /// <summary>Moves the view by a scroll delta — positive is further down and further
-    /// right through the content, the same sense as <see cref="ScrollOffsetY"/>. The
+    /// <summary>Moves the view by a scroll delta — positive is further down and further along
+    /// a line through the content, the same sense as <see cref="ScrollOffsetY"/> and
+    /// <see cref="ScrollOffsetX"/>: to the right, or to the left in a right-to-left view. The
     /// horizontal part goes to the <see cref="SidewaysScroller"/> when there is one.</summary>
     /// <returns>True when something actually moved, so a caller can tell a scroll that ran
     /// from one already pinned against its end.</returns>
     public bool ScrollBy(float dx, float dy) => ScrollBy(dx, dy, user: false);
+
+    // The gesture's, by where the pointer is: positive is to the right.
+    bool IAutoScrollable.ScrollBy(float dx, float dy) => ScrollBy(AlongLine(dx), dy);
 
     /// <summary><see cref="ScrollBy"/> for the window's autoscroll (the middle button held, a
     /// selection held past the edge), which is the user's and so tells <see cref="UserScrolled"/>.
@@ -562,16 +591,19 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     /// down them does not drift sideways. False: a two-way view follows the finger both ways.</summary>
     internal virtual bool PansOneAxisAtATime => false;
 
+    // A finger goes right or left whichever way a line goes, so what it says across is turned here
+    // (AlongLine) to go along one, and back.
+
     bool IPanScrollable.CanPan(PanAxis axis, int direction) => axis switch
     {
         PanAxis.Vertical => FingerPansDown
             && Math.Abs(ClampY(_scrollOffsetY + direction) - _scrollOffsetY) > 0.01f,
         PanAxis.Horizontal => SidewaysScroller switch
         {
-            Builders.HorizontalPan pan => direction > 0 ? pan.Offset < pan.MaxOffset - 0.01f : pan.Offset > 0.01f,
+            Builders.HorizontalPan pan => AlongLine(direction) > 0 ? pan.Offset < pan.MaxOffset - 0.01f : pan.Offset > 0.01f,
             { } sideways => sideways.CanScrollSideways,
             null => FingerPansAcross
-                && Math.Abs(ClampX(_scrollOffsetX + direction) - _scrollOffsetX) > 0.01f,
+                && Math.Abs(ClampX(_scrollOffsetX + AlongLine(direction)) - _scrollOffsetX) > 0.01f,
         },
         _ => ((IPanScrollable)this).CanPan(PanAxis.Vertical, direction) || ((IPanScrollable)this).CanPan(PanAxis.Horizontal, direction),
     };
@@ -579,21 +611,21 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     Point IPanScrollable.PanBy(float dx, float dy)
     {
         float beforeX = SidewaysOffset, beforeY = _scrollOffsetY;
-        bool movedSideways = ScrollByUser(dx, dy) && _scrollOffsetY == beforeY;
+        bool movedSideways = ScrollByUser(AlongLine(dx), dy) && _scrollOffsetY == beforeY;
         float movedX = SidewaysScroller is null or Builders.HorizontalPan
-            ? SidewaysOffset - beforeX
+            ? AlongLine(SidewaysOffset - beforeX)
             : movedSideways ? dx : 0;   // a scroller that keeps its offset to itself
         return new Point(movedX, _scrollOffsetY - beforeY);
     }
 
     Point IPanScrollable.PanOffset
     {
-        get => new(SidewaysOffset, ScrollOffsetY);
+        get => new(AlongLine(SidewaysOffset), ScrollOffsetY);
         set
         {
             ScrollOffsetY = value.Y;
-            if (SidewaysScroller is Builders.HorizontalPan pan) pan.PanTo(value.X);
-            else if (SidewaysScroller is null) ScrollOffsetX = value.X;
+            if (SidewaysScroller is Builders.HorizontalPan pan) pan.PanTo(AlongLine(value.X));
+            else if (SidewaysScroller is null) ScrollOffsetX = AlongLine(value.X);
         }
     }
 
@@ -739,8 +771,9 @@ public partial class ScrollViewElement : BoxElement, IScrollbarDraggable, IAutoS
     /// <summary>
     /// Horizontal counterpart of <see cref="ScrollRangeIntoView(float, float)"/>: scrolls the
     /// minimum distance needed to bring the horizontal band <c>[left, left + width]</c>
-    /// fully into the viewport. Coordinates are in this scroll's own content space
-    /// (0 is the left edge of the content).
+    /// fully into the viewport. Coordinates are in this scroll's own content space: 0 is the
+    /// edge the content starts on, as for <see cref="ScrollOffsetX"/>, the right one in a right-to-left
+    /// view, and <paramref name="left"/> the band's distance from it.
     /// </summary>
     public void ScrollRangeIntoViewHorizontal(float left, float width)
     {

@@ -1,7 +1,8 @@
 # Right-to-left layout — design
 
-**Status (2026-12-31): kept for later, not built.** The user chose to build it when an app needs Hebrew or Arabic (§9). The choices in
-§3 are recommendations, not yet approved.
+**Status (2027-01-02): being built.** Stages 1 and 2 of §6 are done. The user first chose to keep the design for later (2026-12-31), and
+two days on to build it now, with both choices of §3 as recommended: `Left` mirrors, and text without a Hebrew or Arabic letter keeps
+its order. How to use it is in [RIGHT-TO-LEFT.md](../RIGHT-TO-LEFT.md).
 
 Hebrew and Arabic *text* is done: it is ordered, edited and selected correctly (docs/plans/14-bidi.md). The
 *interface* round it still runs from the left. An app translated to Hebrew or Arabic needs the mirror image: the sidebar on
@@ -14,7 +15,6 @@ the right, the scrollbar on the left, "back" pointing right. This note is about 
 - **So waiting costs less than we thought.** We took it for a change to the whole layout API, which gets harder with every
   app. It is an addition. What grows with time is the number of controls that draw themselves.
 - **Most of the work is in our own controls,** not in the layout engine (§6).
-- **Decided: the design is kept, and built when an app has Hebrew or Arabic users in sight** (§9).
 
 ## 1. What exists
 
@@ -191,13 +191,11 @@ fixed place on the left. The rest were not looked at.
 
 ## 9. When to build it
 
-**The question was: build it now, keep the design, or drop it? The user chose to keep it (2026-12-31).**
+**The question was: build it now, keep the design, or drop it? The user chose to keep it (2026-12-31), and then to build it
+(2027-01-02): HultUI has apps outside this repository, so what is built does not wait for one in it.**
 
-- **Keep it, and build when a Hebrew or Arabic app is in sight (recommended, and chosen).** Nothing in the repository asks for it today.
-  [LAYOUT.md](../LAYOUT.md#1-box-model) says that `Left` will mean the start side, so that new code is written that way.
+- **Keep it, and build when a Hebrew or Arabic app is in sight (recommended, and chosen at first).** Nothing in the repository asks for it
+  today.
 - **Build it now.** Right if you expect such users within the coming months, or want a 1.0 that has it. Stages 1 to 6, each its own
   pull request.
 - **Drop it.** Right if there will never be such users. The note in `docs/DECISIONS.md` then says declined.
-
-The choices in §3 can wait until it is built. The two worth a second look then are §3.1 (`Left` mirrors, rather than new names) and §3.4
-(text without a Hebrew or Arabic letter keeps its order).

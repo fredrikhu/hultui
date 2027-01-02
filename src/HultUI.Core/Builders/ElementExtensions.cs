@@ -114,6 +114,12 @@ public static class ElementExtensions
     public static T Italic<T>(this T el, bool italic = true) where T : Element { el.Inherited.FontSlant = italic ? FontSlant.Italic : FontSlant.Normal; return el; }
     public static T TextColor<T>(this T el, Color color) where T : Element { el.Inherited.TextColor = color; return el; }
     public static T TextAlign<T>(this T el, TextAlign align) where T : Element { el.Inherited.TextAlign = align; return el; }
+    /// <summary>How the element's text and the text in it is ordered: see <see cref="Styling.TextDirection"/>.</summary>
+    public static T TextDirection<T>(this T el, TextDirection direction) where T : Element { el.Inherited.TextDirection = direction; return el; }
+    /// <summary>Which side a line starts on in the element and everything in it, where it is not the
+    /// application's: <c>LayoutDirection.Ltr</c> for what reads from the left in every language, such as
+    /// code. See <see cref="Layout.LayoutDirection"/>.</summary>
+    public static T LayoutDirection<T>(this T el, LayoutDirection direction) where T : Element { el.Inherited.LayoutDirection = direction; return el; }
     /// <summary>Absolute line-box height in pixels (0 = derive from font metrics).</summary>
     public static T LineHeight<T>(this T el, float px) where T : Element { el.Inherited.LineHeight = px; return el; }
     /// <summary>Extra spacing in pixels inserted after each glyph.</summary>
@@ -171,6 +177,9 @@ public static class ElementExtensions
 
     // ──── Image properties ────
     public static T ImageFit<T>(this T el, ImageFit fit) where T : ImageElement { el.Fit = fit; return el; }
+    /// <summary>Draws the picture mirrored in a right-to-left layout: for one that points along the line, such
+    /// as an arrow back. See <see cref="ImageElement.MirroredWhenRightToLeft"/>.</summary>
+    public static T MirroredWhenRightToLeft<T>(this T el, bool mirrored = true) where T : ImageElement { el.MirroredWhenRightToLeft = mirrored; return el; }
     public static T ImageSource<T>(this T el, IImageSource source) where T : ImageElement { el.Source = source; return el; }
 
     // ──── ScrollView properties ────

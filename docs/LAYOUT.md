@@ -52,10 +52,10 @@ var card = Box.New()
 The layout engine computes the final size as:
 **Margin > Border > Padding > Content**.
 
-**Write `Left` for the side a line starts on.** HultUI lays out from the left only today. If right-to-left layout is built
-([its design](design/RIGHT-TO-LEFT.md)), `Left` in spacing, borders, corners and `Position` will be on the right in a Hebrew or
-Arabic window, so an indent, an accent bar or a badge written that way mirrors by itself. What must stay on one side of the screen
-in every language, such as the parts of a code view, will say so with a direction of its own.
+**`Left` is the side a line starts on.** In an app shown in Hebrew or Arabic (`app.LayoutDirection = LayoutDirection.Rtl`), `Left` in
+spacing, borders, corners and `Position` is on the right, and a row starts there. So an indent, an accent bar or a badge mirrors by
+itself. What reads from the left in every language, such as the parts of a code view, says so:
+`.LayoutDirection(LayoutDirection.Ltr)`. See [Right-to-left layout](RIGHT-TO-LEFT.md).
 
 ---
 

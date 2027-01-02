@@ -253,7 +253,10 @@ public sealed class Locator
     {
         float x = sv.ScrollOffsetX, y = sv.ScrollOffsetY;
         sv.ScrollOffsetY = y + Delta(box.Y, box.Bottom, viewport.Y, viewport.Bottom);
-        sv.ScrollOffsetX = x + Delta(box.X, box.Right, viewport.X, viewport.Right);
+        // From the side the content starts on, which the offset counts from.
+        sv.ScrollOffsetX = x + (sv.IsRightToLeft
+            ? Delta(-box.Right, -box.X, -viewport.Right, -viewport.X)
+            : Delta(box.X, box.Right, viewport.X, viewport.Right));
         return sv.ScrollOffsetX != x || sv.ScrollOffsetY != y;
     }
 

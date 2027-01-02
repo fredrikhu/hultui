@@ -26,7 +26,7 @@ namespace HultUI.Core.Elements;
 public class ScrollbarElement : Element, IRangeValueElement
 {
     // The looks, the hover animation and the paint, shared with ScrollViewElement's bars.
-    private readonly Scrollbar _bar = new();
+    private readonly Scrollbar _bar;
 
     private ScrollbarAxis _axis;
     private long _content;
@@ -207,10 +207,11 @@ public class ScrollbarElement : Element, IRangeValueElement
 
     public ScrollbarElement()
     {
+        _bar = new Scrollbar(this);
         ExtendsHitArea = true;
         Inherited.Cursor = CursorType.Default;
-        OnOwn<PointerEnterEvent>(_ => _bar.SetHover(true, this));
-        OnOwn<PointerLeaveEvent>(_ => { if (!_dragging) _bar.SetHover(false, this); });
+        OnOwn<PointerEnterEvent>(_ => _bar.SetHover(true));
+        OnOwn<PointerLeaveEvent>(_ => { if (!_dragging) _bar.SetHover(false); });
         OnOwn<PointerDownEvent>(OnPointerDown);
         OnOwn<PointerMoveEvent>(e =>
         {
@@ -234,7 +235,7 @@ public class ScrollbarElement : Element, IRangeValueElement
             var box = Layout.AbsoluteContentBox;
             var local = e.LocalPosition;
             if (!HitTester.PointerArea(this).Contains(new Point(box.X + local.X, box.Y + local.Y)))
-                _bar.SetHover(false, this);
+                _bar.SetHover(false);
         });
         OnOwn<ScrollEvent>(OnWheel);
         OnOwn<FocusEvent>(_ => _focused = true);
@@ -248,7 +249,7 @@ public class ScrollbarElement : Element, IRangeValueElement
     {
         _follow?.Flush();
         _dragging = false;
-        _bar.SetHover(false, this);
+        _bar.SetHover(false);
     }
 
     public static ScrollbarElement New(ScrollbarAxis axis = ScrollbarAxis.Vertical,
@@ -262,6 +263,10 @@ public class ScrollbarElement : Element, IRangeValueElement
     // ──── Geometry ────
 
     private bool Vertical => _axis == ScrollbarAxis.Vertical;
+
+    /// <summary>Whether 0 is at the right end of the track: a horizontal bar where a line starts on the
+    /// right.</summary>
+    private bool StartsRight => !Vertical && IsRightToLeft;
 
     private float Track(in Rect box) => Vertical ? box.Height : box.Width;
 
@@ -285,6 +290,7 @@ public class ScrollbarElement : Element, IRangeValueElement
     {
         long max = MaxValue;
         double ratio = max == 0 ? 0.0 : (double)_value / max;
+        if (StartsRight) ratio = 1.0 - ratio;
         return TrackOrigin(box) + (float)(ratio * (Track(box) - thumbLength));
     }
 
@@ -301,6 +307,7 @@ public class ScrollbarElement : Element, IRangeValueElement
         if (travel <= 0) return _value;
 
         double r = Math.Clamp((along - _grab - TrackOrigin(box)) / (double)travel, 0, 1);
+        if (StartsRight) r = 1.0 - r;
         double p = Math.Round(r * max);
         return p >= max ? max : (long)p;
     }
@@ -345,7 +352,7 @@ public class ScrollbarElement : Element, IRangeValueElement
         if (!evt.IsFor(this)) return;
 
         bool sideways = !Vertical && evt.RemainingDeltaX != 0;
-        float delta = sideways ? evt.RemainingDeltaX : evt.RemainingDeltaY;
+        float delta = sideways ? evt.RemainingAlongLine : evt.RemainingDeltaY;
         if (delta == 0) return;
 
         // A wheel turned up (positive) moves back towards the start. Three units a notch, and
@@ -366,7 +373,7 @@ public class ScrollbarElement : Element, IRangeValueElement
         if (!_focused) return;
         _follow?.Flush();
 
-        long? target = e.Key switch
+        long? target = AlongLine(e.Key) switch
         {
             KeyCode.Up when Vertical => SaturatingAdd(_value, -_smallChange),
             KeyCode.Down when Vertical => SaturatingAdd(_value, _smallChange),

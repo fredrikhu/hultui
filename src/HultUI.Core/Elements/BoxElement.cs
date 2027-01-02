@@ -108,10 +108,15 @@ public class BoxElement : Element
     /// </summary>
     protected virtual CornerRadius RenderCornerRadius(in Rect box) => CornerRadius;
 
+    /// <summary><see cref="CornerRadius"/>, corner by corner as on the screen: mirrored in a
+    /// right-to-left layout.</summary>
+    internal CornerRadius CornersOnScreen => CornerRadius.In(ResolvedInherited.LayoutDirection);
+
     public override void Render(IRenderContext ctx)
     {
         var box = Layout.AbsoluteBorderBox;
-        var radius = RenderCornerRadius(in box);
+        var direction = ResolvedInherited.LayoutDirection;
+        var radius = RenderCornerRadius(in box).In(direction);
 
         // Shadows sit behind the box; draw them first so the background paints over
         // the portion beneath the box. Enumerate the field directly — DirtyList
@@ -123,7 +128,7 @@ public class BoxElement : Element
                 ctx.DrawBoxShadow(box, radius, shadow);
         }
 
-        var w = BoxRead.BorderWidth;
+        var w = BoxRead.BorderWidth.In(direction);
         bool hasBorder = HasBorder;
         bool uniformWidth = w.Top == w.Right && w.Right == w.Bottom && w.Bottom == w.Left;
         // The simple case (uniform width, solid style) uses the combined draw call
@@ -228,7 +233,7 @@ public class BoxElement : Element
         {
             var box = Layout.AbsoluteBorderBox;
             var c = BackgroundColor;
-            ctx.DrawRoundedRect(box, RenderCornerRadius(in box),
+            ctx.DrawRoundedRect(box, RenderCornerRadius(in box).In(ResolvedInherited.LayoutDirection),
                 c with { A = (byte)MathF.Round(c.A * opacity) }, Color.Transparent, default);
         }
         return true;

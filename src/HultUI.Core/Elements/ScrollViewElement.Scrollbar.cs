@@ -12,8 +12,8 @@ public partial class ScrollViewElement
 {
     // One per axis, so pointing at the vertical bar expands the vertical bar and leaves the
     // horizontal one where it was.
-    private readonly Scrollbar _vBar = new();
-    private readonly Scrollbar _hBar = new();
+    private readonly Scrollbar _vBar;
+    private readonly Scrollbar _hBar;
 
     public bool IsDraggingScrollbar { get; private set; }
 
@@ -115,8 +115,8 @@ public partial class ScrollViewElement
         bool onHorizontal = ShowScrollbarX && position is { } q
             && _hBar.Contains(HorizontalBarBox(box), _contentWidth, q, vertical: false);
 
-        _vBar.SetHover(onVertical, this);
-        _hBar.SetHover(onHorizontal, this);
+        _vBar.SetHover(onVertical);
+        _hBar.SetHover(onHorizontal);
     }
 
     // ──── Press, drag, release ────
@@ -198,9 +198,10 @@ public partial class ScrollViewElement
     internal Point? BesideScrollbar(Point position)
     {
         var box = ScreenContentBox;
-        if (ShowScrollbarY && position.X >= box.Right - HitTester.MinTarget && position.X <= box.Right)
+        float across = FromStart(box, position.X);
+        if (ShowScrollbarY && across >= box.Right - HitTester.MinTarget && across <= box.Right)
         {
-            var on = position with { X = box.Right };
+            var on = position with { X = FromStart(box, box.Right) };
             if (_vBar.HitTest(VerticalBarBox(box), VerticalBarLength, _scrollOffsetY, on, vertical: true, out _, out _)
                 == ScrollbarHit.Thumb) return on;
         }
@@ -246,7 +247,7 @@ public partial class ScrollViewElement
     private Rect VerticalBarBox(Rect contentBox)
     {
         if (BarOutset.Right is not 0f and var right)
-            contentBox = new Rect(contentBox.X, contentBox.Y, contentBox.Width + right, contentBox.Height);
+            contentBox = FromStart(contentBox, new Rect(contentBox.X, contentBox.Y, contentBox.Width + right, contentBox.Height));
         float inset = ViewportTopInset;
         if (inset <= 0f) return contentBox;
         inset = Math.Min(inset, contentBox.Height);
@@ -256,7 +257,8 @@ public partial class ScrollViewElement
     private Rect HorizontalBarBox(Rect contentBox) => BarOutset.Bottom is not 0f and var bottom
         ? new Rect(contentBox.X, contentBox.Y, contentBox.Width, contentBox.Height + bottom) : contentBox;
 
-    /// <summary>How far past the viewport's right edge the vertical bar runs, and past its bottom edge
+    /// <summary>How far past the viewport's right edge (its left one in a right-to-left view, where the bar
+    /// is then) the vertical bar runs, and past its bottom edge
     /// the horizontal one: in the padding of a popup's part (<see cref="PopupScrollElement"/>), whose
     /// content is not laid out to leave room for a bar. None for a scroll view.</summary>
     private protected virtual Thickness BarOutset => default;

@@ -650,7 +650,8 @@ public sealed unsafe partial class WindowsAccessibilityBridge : IAccessibilityBr
         double maxY = Math.Max(0, content.Height - vp.Height);
         double maxX = Math.Max(0, content.Width - vp.Width);
         double vPercent = maxY > 0 ? offset.Y / maxY * 100 : NoScroll;
-        double hPercent = maxX > 0 ? offset.X / maxX * 100 : NoScroll;
+        // From where the content starts, on either side, as WPF's provider says it.
+        double hPercent = maxX > 0 ? Math.Abs(offset.X) / maxX * 100 : NoScroll;
         double vView = content.Height > 0 ? Math.Min(100, vp.Height / content.Height * 100) : 100;
         double hView = content.Width > 0 ? Math.Min(100, vp.Width / content.Width * 100) : 100;
         info = new ScrollInfo(hPercent, vPercent, hView, vView, maxX > 0, maxY > 0);
