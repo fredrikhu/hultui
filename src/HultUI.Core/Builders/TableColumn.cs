@@ -86,7 +86,8 @@ public sealed class TableColumn<T>
     /// will. Until then the cell stays open with that under it.</summary>
     public Func<T, string, string?>? Validate { get; init; }
 
-    /// <summary>Whether this row's cell can be edited; null for every row's.</summary>
+    /// <summary>Whether this row's cell can be edited; null for every row's. Asked off the UI thread too, as
+    /// <see cref="Text"/> is, when a screen reader looks at the cell.</summary>
     public Func<T, bool>? CanEdit { get; init; }
 
     /// <summary>

@@ -181,6 +181,14 @@ public interface IAccessibleItemSource
     /// </summary>
     internal string? GetCellText(int index, int column) => null;
 
+    /// <summary>Whether the item's cell in a table's column, by the column's place, can be edited in place
+    /// (<see cref="AccessibleColumns{T}.CanEdit"/>). Asked when a reader asks for the cell, off the UI thread too.</summary>
+    internal bool CellIsEditable(int index, int column) => false;
+
+    /// <summary>Begins editing the item's cell in the table's column whose own number is
+    /// <paramref name="key"/> (<see cref="AccessibleColumns.KeyOf"/>); nothing for one that cannot be.</summary>
+    internal void EditCell(int index, int key) { }
+
     /// <summary>
     /// Performs the item's primary action (as a click would) when assistive tech
     /// invokes it — the container routes this to the item at <paramref name="index"/>,

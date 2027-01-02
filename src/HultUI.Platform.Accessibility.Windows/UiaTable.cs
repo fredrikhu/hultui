@@ -78,6 +78,20 @@ internal sealed class UiaCellScrollProvider(WindowsAccessibilityBridge bridge, E
     }
 }
 
+/// <summary>Invoke for a cell that can be edited in place: its editor opens, and has the focus.</summary>
+[SupportedOSPlatform("windows")]
+internal sealed class UiaCellEditProvider(WindowsAccessibilityBridge bridge, ElementId tableId, int row, int key)
+    : INativeInvoke, IElementBound
+{
+    public bool Gone => bridge.CellGone(tableId, row, key);
+
+    public int Invoke()
+    {
+        bridge.EditCell(tableId, row, key);
+        return 0;
+    }
+}
+
 /// <summary>
 /// Provider logic for a cell of a table's row that has no node: made when a client goes into a row, asks
 /// the table for a cell or points at one, and read through the table's node and its columns each time it is

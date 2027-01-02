@@ -41,6 +41,13 @@ public interface IAccessibilityActionHost
     /// view, as moving the keyboard to it would.</summary>
     void ScrollElementIntoView(ElementId id) { }
 
+    /// <summary>Begins editing a cell of a table in place, as the keyboard would, which gives its editor the
+    /// focus. The default does nothing.</summary>
+    /// <param name="tableId">The table.</param>
+    /// <param name="row">The row's index.</param>
+    /// <param name="column">The column's own number, which it keeps as others are shown, hidden and moved.</param>
+    void EditCell(ElementId tableId, int row, int column) { }
+
     /// <summary>
     /// The bridge's <see cref="IAccessibilityBridge.IsActive"/> may have changed, on any thread:
     /// assistive technology was switched on or off, or a client attached. The window reads

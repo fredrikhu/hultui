@@ -405,6 +405,10 @@ public sealed partial class TableView<T>
             _edit = edit;
             Align = edit.Column.Align;
             AddChild(edit.Host);
+            // The editor's, not the row's. Here and not on the host, which a click handler made a button to a reader.
+            OnOwn<PointerDownEvent>(e => e.StopPropagation = true);
+            OnOwn<ClickEvent>(e => e.StopPropagation = true);
+            OnOwn<DoubleClickEvent>(e => e.StopPropagation = true);
         }
 
         internal override void PatchFrom(Element source)
@@ -436,7 +440,7 @@ public sealed partial class TableView<T>
     /// <summary>
     /// Holds the editor of a cell, from the start of the edit to its end, in whichever row element a build makes.
     /// It gives the editor the keyboard once it is drawn, ends the edit when the keyboard goes elsewhere, and
-    /// keeps what is typed and pressed in the editor from the row and the list, whose keys those are otherwise.
+    /// keeps what is typed in the editor from the row and the list, whose keys those are otherwise.
     /// </summary>
     internal sealed class EditorHost : BoxElement
     {
@@ -470,9 +474,6 @@ public sealed partial class TableView<T>
 
             OnOwn<KeyDownEvent>(OnKey);
             OnOwn<TextInputEvent>(OnText);
-            OnOwn<PointerDownEvent>(e => e.StopPropagation = true);
-            OnOwn<ClickEvent>(e => e.StopPropagation = true);
-            OnOwn<DoubleClickEvent>(e => e.StopPropagation = true);
         }
 
         public static EditorHost? Of(Element? element)

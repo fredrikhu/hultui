@@ -25,6 +25,13 @@ public interface IUiaHostBridge
     /// <summary>ExpandCollapse: opens or closes what the element opens. The default invokes it.</summary>
     void ExpandCollapseElement(ElementId id, bool expand) => InvokeElement(id);
 
+    /// <summary>Invoke on a table's cell that can be edited in place: begins that, as the keyboard would. The
+    /// default does nothing.</summary>
+    /// <param name="tableId">The table.</param>
+    /// <param name="row">The row's index.</param>
+    /// <param name="column">The column's own number, which it keeps as others are shown, hidden and moved.</param>
+    void EditCell(ElementId tableId, int row, int column) { }
+
     /// <summary>ScrollItem: scrolls the element (or list item) into view. The default does nothing.</summary>
     void ScrollElementIntoView(ElementId id) { }
 

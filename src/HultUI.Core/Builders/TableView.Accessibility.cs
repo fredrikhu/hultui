@@ -46,6 +46,15 @@ public sealed partial class TableView<T>
         public override ElementId HeaderCellOf(int column) => _table.HeaderOf(_shown[column].Id)?.Id ?? default;
         public override string? TextOf(T item, int column) => _shown[column].Text?.Invoke(item);
 
+        // Where F2 begins it: an app that only begins edits itself has its own way to (a button, a menu).
+        public override bool CanEdit(T item, int column) =>
+            _table.EditTrigger != TableEditTrigger.None && TableView<T>.CanEdit(item, _shown[column]);
+
+        public override void Edit(T item, int column)
+        {
+            if (CanEdit(item, column)) _table.BeginEdit(item, _shown[column].Id);
+        }
+
         // As the grid lays a row on Tracks(): the fill columns share what the fixed ones leave.
         public override (float Left, float Width) SpanOf(int column, float rowWidth)
         {

@@ -257,6 +257,24 @@ public sealed partial class StringsTests
             scene.Key(KeyCode.Menu);
             Assert.NotEmpty(scene.Bridge.Announcements);
         },
+        ["a column moved from its header"] = scene =>
+        {
+            scene.Show(Sorted().Mount());
+            scene.Key(KeyCode.Tab);
+            scene.Key(KeyCode.Right, KeyModifiers.Ctrl | KeyModifiers.Shift);
+            Assert.NotEmpty(scene.Bridge.Announcements);
+        },
+        ["a table's cell edited, its text refused"] = scene =>
+        {
+            var page = Sorted();
+            scene.Show(page.Mount());
+            page.Edit();
+            scene.Look();
+            scene.Key(KeyCode.Home);
+            scene.Key(KeyCode.Delete);
+            scene.Key(KeyCode.Enter);
+            Assert.NotEmpty(scene.Window.OverlayContents);
+        },
         ["an edge picked up, placed and put back"] = scene =>
         {
             PaneSplitter split = null!;
@@ -387,6 +405,7 @@ public sealed partial class StringsTests
         nameof(HultUIStrings.RoleMenuBar), nameof(HultUIStrings.RoleTreeItem), nameof(HultUIStrings.RoleSpinButton),
         nameof(HultUIStrings.RoleComboBox), nameof(HultUIStrings.RoleTable), nameof(HultUIStrings.RoleHeading),
         nameof(HultUIStrings.ActionClick), nameof(HultUIStrings.ActionToggle), nameof(HultUIStrings.ActionSelect),
+        nameof(HultUIStrings.ActionEdit),
         nameof(HultUIStrings.WindowsCredentialManager), nameof(HultUIStrings.DesktopKeyring), nameof(HultUIStrings.DeviceSecureStorage),
         nameof(HultUIStrings.ProgramNotInstalled), nameof(HultUIStrings.OtherSettingWins), nameof(HultUIStrings.SystemSettingWins),
         nameof(HultUIStrings.DefaultNotSaved), nameof(HultUIStrings.ProgramNeedsTerminal), nameof(HultUIStrings.NothingOpensFiles),
@@ -444,13 +463,16 @@ public sealed partial class StringsTests
             _table = new TableView<Entry>(
             [
                 new TableColumn<Entry> { Id = "name", Header = App("name"), Fill = 1, CanSort = true, Text = e => e.Name },
-                new TableColumn<Entry> { Id = "size", Header = App("size"), Width = 200, CanSort = true, Text = e => $"{e.Size}" },
+                new TableColumn<Entry> { Id = "size", Header = App("size"), Width = 200, CanSort = true, Text = e => $"{e.Size}",
+                    SetText = (_, _) => { }, Validate = (_, _) => App("no number") },
             ], MarkDirty) { SortMode = TableSortMode.External };
             _table.SortRequested = request => _table.SetSortKeys(request.Suggested);
             _table.SetSortKeys([new TableSortKey("name", SortDirection.Ascending), new TableSortKey("size", SortDirection.Descending)]);
         }
+        private readonly Entry _entry = new(App("a"), 1);
         public void Unsort() => _table.SortRequested = _ => _table.SetSortKeys([]);
-        public override Element Build() => Flex.Column(gap: 0).Children(_table.Header(), _table.Body([new(App("a"), 1)]).FlexGrow(1));
+        public void Edit() => _table.BeginEdit(_entry);
+        public override Element Build() => Flex.Column(gap: 0).Children(_table.Header(), _table.Body([_entry]).FlexGrow(1));
     }
 
     private static SortedPage Sorted() => new();

@@ -122,4 +122,12 @@ internal abstract class AccessibleColumns<T> : AccessibleColumns
     /// <summary>What a row's cell says in a shown column, from the item; null for a column that gives its
     /// cells no text.</summary>
     public abstract string? TextOf(T item, int column);
+
+    /// <summary>Whether a row's cell in a shown column can be edited in place, as the item is now. Asked on a
+    /// bridge's thread.</summary>
+    public virtual bool CanEdit(T item, int column) => false;
+
+    /// <summary>Begins that, as the user does from the keyboard: the editor takes the focus. On the UI
+    /// thread.</summary>
+    public virtual void Edit(T item, int column) { }
 }

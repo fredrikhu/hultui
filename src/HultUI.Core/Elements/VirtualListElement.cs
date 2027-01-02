@@ -547,6 +547,16 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             ? AccessibilityTreeBuilder.GetContentText(cell) : null;
     }
 
+    bool IAccessibleItemSource.CellIsEditable(int index, int column) =>
+        (uint)index < (uint)_items.Count && AccessibleColumns is AccessibleColumns<T> columns
+        && (uint)column < (uint)columns.Count && columns.CanEdit(_items[index], column);
+
+    void IAccessibleItemSource.EditCell(int index, int key)
+    {
+        if ((uint)index < (uint)_items.Count && AccessibleColumns is AccessibleColumns<T> columns
+            && columns.IndexOf(key) is >= 0 and var column) columns.Edit(_items[index], column);
+    }
+
     private static Element? CellIn(Element element, int column)
     {
         if (element.Semantics?.Column == column) return element;

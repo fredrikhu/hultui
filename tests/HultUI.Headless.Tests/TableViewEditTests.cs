@@ -209,6 +209,50 @@ public sealed class TableViewEditTests
         Assert.Equal("1", f.Field!.Text);
     }
 
+    /// <summary>An app that has its page built again by what it writes.</summary>
+    [Fact]
+    public void WhatIsWritten_MayBuildTheTable()
+    {
+        Page<Row> page = null!;
+        TableColumn<Row>[] columns =
+        [
+            new() { Id = "name", Header = "Name", Width = 150, Text = r => r.Name, SetText = (r, t) => { r.Name = t; page.Refresh(); } },
+            new() { Id = "size", Header = "Size", Width = 100, Text = r => r.Size, SetText = (r, t) => { r.Size = t; page.Refresh(); } },
+        ];
+        using var f = new Fixture<Row>(columns, Three(), p => page = p);
+        f.DoubleClick(0, 0);
+        f.Type("first");
+        f.Press(KeyCode.Tab);
+        Assert.Equal(("first", "size of first:1"), (f.Page.Rows[0].Name, f.Editing));
+        f.Type("10");
+        f.Press(KeyCode.Enter);
+        Assert.Equal(("10", null), (f.Page.Rows[0].Size, f.Editing));
+        Assert.Same(f.Page.List.Current, f.Focused);
+    }
+
+    private readonly record struct Point3(int Id, string Name, int Z);
+
+    /// <summary>Rows that are structs, which the app puts back into its list changed.</summary>
+    [Fact]
+    public void ARowMayBeAStruct()
+    {
+        List<Point3> rows = [new(1, "a", 1), new(2, "b", 2), new(3, "c", 3)];
+        int At(Point3 p) => rows.FindIndex(r => r.Id == p.Id);
+        TableColumn<Point3>[] columns =
+        [
+            new() { Id = "name", Header = "Name", Width = 150, Text = p => p.Name, SetText = (p, t) => rows[At(p)] = p with { Name = t } },
+            new() { Id = "z", Header = "Z", Width = 100, Text = p => $"{p.Z}", SetText = (p, t) => rows[At(p)] = rows[At(p)] with { Z = int.Parse(t) } },
+        ];
+        using var f = new Fixture<Point3>(columns, rows);
+        f.DoubleClick(1, 0);
+        f.Type("bee");
+        f.Press(KeyCode.Tab);
+        f.Type("20");
+        f.Press(KeyCode.Tab);
+        Assert.Equal(new Point3(2, "bee", 20), rows[1]);
+        Assert.Equal(("name", 3), (f.Table.Editing!.Column.Id, f.Table.Editing.Item.Id));
+    }
+
     /// <summary>A row the app adds and has the user name.</summary>
     [Fact]
     public void ARowAddedJustNow_IsBroughtIntoView_AndEdited()
@@ -221,6 +265,83 @@ public sealed class TableViewEditTests
         f.Session.PumpFrames(3);
         Assert.Equal("new", f.Field!.Text);
         Assert.InRange(f.Field.WindowBorderBox.Bottom, 30, 201);
+    }
+
+    /// <summary>Numbers stay at the cell's end, and words in its middle, as they are edited: where the cell
+    /// drew them.</summary>
+    [Fact]
+    public void TheText_StaysWhereTheCellHadIt()
+    {
+        (float Before, float After) Room(ColumnAlign align)
+        {
+            TableColumn<Row>[] columns =
+                [new() { Id = "name", Header = "Name", Width = 200, Align = align, Text = r => r.Name, SetText = (r, t) => r.Name = t }];
+            using var f = new Fixture<Row>(columns, Three());
+            f.DoubleClick(0, 0);
+            var cell = f.RowAt(0).Children[0].WindowBorderBox;
+            return (f.Field!.CaretBoxAt(0).X - cell.X, cell.Right - f.Field.CaretBoxAt(3).Right);
+        }
+        var start = Room(ColumnAlign.Start);
+        var center = Room(ColumnAlign.Center);
+        var end = Room(ColumnAlign.End);
+        Assert.InRange(start.Before, 4f, 12f);
+        Assert.True(start.After > 100f);
+        Assert.Equal(center.Before, center.After, 1f);
+        Assert.Equal((start.After, start.Before), (end.Before, end.After));
+    }
+
+    // ── A screen reader ──
+
+    /// <summary>A reader at a cell hears that it can be edited, by an action on it, and begins it with that.</summary>
+    [Fact]
+    public void AReader_BeginsIt_AtACell_AndIsInANamedField()
+    {
+        using var f = Open();
+        var reader = f.Window.InstallActionRouter();
+        IAccessibleItemSource rows = f.Page.List.Current!;
+        bool[] Editable(int row) => [.. Enumerable.Range(0, 3).Select(c => rows.CellIsEditable(row, c))];
+        Assert.Equal([false, true, true], Editable(0));
+        Assert.Equal([false, true, false], Editable(1));   // a folder has no size to set
+        Assert.Equal([false, false, false], Editable(3));
+        Assert.False(rows.CellIsEditable(0, 3));
+
+        reader.EditCell(f.Page.List.Current!.Id, 1, 2);
+        f.Session.PumpFrames(2);
+        Assert.Null(f.Table.Editing);
+        reader.EditCell(f.Page.List.Current!.Id, 2, 1);
+        f.Session.PumpFrames(2);
+        Assert.Equal("name of three:3", f.Editing);
+
+        static IEnumerable<AccessibilityNode> All(AccessibilityNode node) => node.Children.SelectMany(All).Prepend(node);
+        var field = All(f.Window.Window.BuildAccessibilityTree()!).Single(n => n.Role == AccessibilityRole.TextInput);
+        Assert.Equal(("Name", "three", true), (field.Name, field.Value, field.IsFocused));
+        Assert.Equal((AccessibilityRole.Cell, 1), (field.Parent!.Role, field.Parent.Column));
+        f.Type("3rd");
+        f.Press(KeyCode.Enter);
+        Assert.Equal("3rd", f.Page.Rows[2].Name);
+    }
+
+    /// <summary>By the column's own number, which it keeps where it is moved to.</summary>
+    [Fact]
+    public void AReader_BeginsIt_InTheColumnItWasAt_ThoughThatIsMoved()
+    {
+        using var f = Open();
+        var reader = f.Window.InstallActionRouter();
+        reader.EditCell(f.Page.List.Current!.Id, 0, 2);
+        f.Table.MoveColumn("size", 0);
+        f.Session.PumpFrames(2);
+        Assert.Equal("size of one:1", f.Editing);
+    }
+
+    [Fact]
+    public void WhereOnlyTheAppStartsIt_AReaderIsToldOfNoEdit()
+    {
+        using var f = Open(setUp: p => p.Table.EditTrigger = TableEditTrigger.None);
+        IAccessibleItemSource rows = f.Page.List.Current!;
+        Assert.False(rows.CellIsEditable(0, 1));
+        f.Window.InstallActionRouter().EditCell(f.Page.List.Current!.Id, 0, 1);
+        f.Session.PumpFrames(2);
+        Assert.Null(f.Table.Editing);
     }
 
     // ── Ending ──

@@ -499,6 +499,8 @@ public class HultUIStrings : StringTable
     public virtual string ActionToggle => "toggle";
     /// <summary>On Linux: what a reader can do to an item of a list.</summary>
     public virtual string ActionSelect => "select";
+    /// <summary>On Linux: what a reader can do to a table's cell that is edited in place.</summary>
+    public virtual string ActionEdit => "edit";
 
     // ── The system: notifications, secrets, other programs ──
 

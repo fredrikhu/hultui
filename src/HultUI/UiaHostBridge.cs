@@ -45,6 +45,7 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
     //      queue drained by the Window each frame).
 
     public void InvokeElement(ElementId id) => _router.InvokeElement(id);
+    public void EditCell(ElementId tableId, int row, int column) => _router.EditCell(tableId, row, column);
     public void ToggleElement(ElementId id) => _router.ToggleElement(id);
     public void SelectElement(ElementId id) => _router.SelectElement(id);
     public void SetValue(ElementId id, string value) => _router.SetValue(id, value);
