@@ -102,6 +102,12 @@ public sealed class TableColumn<T>
     /// <summary>Whether the user may hide it. The column that names the row should not.</summary>
     public bool CanHide { get; init; } = true;
 
+    /// <summary>Whether the user may move it among the others, by dragging its header or from the header's
+    /// menu. One that may not stays where it is, and the others do not move past it: a first column
+    /// that names the row stays first. Frozen columns (<see cref="Frozen"/>) move among
+    /// themselves.</summary>
+    public bool CanMove { get; init; } = true;
+
     /// <summary>Starts hidden, until the user shows it.</summary>
     public bool HiddenByDefault { get; init; }
 
@@ -123,7 +129,7 @@ public sealed class TableColumn<T>
 
 /// <summary>
 /// What a <see cref="TableView{T}"/> remembers between runs: the sort, the widths the user
-/// dragged, the columns they hid. Plain data, for a settings file.
+/// dragged, the columns they hid, the order they put them in. Plain data, for a settings file.
 /// </summary>
 public sealed record TableState
 {
@@ -133,4 +139,7 @@ public sealed record TableState
     public List<string> Hidden { get; init; } = [];
     /// <summary>Hidden-by-default columns the user chose to show.</summary>
     public List<string> Shown { get; init; } = [];
+    /// <summary>Every column, hidden ones too, in the order the user put them in; empty while that is the
+    /// app's own.</summary>
+    public List<string> Order { get; init; } = [];
 }

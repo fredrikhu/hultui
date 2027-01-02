@@ -28,7 +28,8 @@ public sealed partial class TableView<T>
         {
             _table = table;
             _shown = [.. table.VisibleColumns];
-            _keys = Array.ConvertAll(_shown, table._columns.IndexOf);
+            // By the order the app gave, which a moved column keeps its number in.
+            _keys = Array.ConvertAll(_shown, column => Array.IndexOf(table._declared, column));
             _widths = new float[_shown.Length];
             foreach (var column in _shown) _shares += column.Fill ?? 0f;
         }

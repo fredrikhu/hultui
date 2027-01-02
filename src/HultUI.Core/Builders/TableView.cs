@@ -21,8 +21,11 @@ namespace HultUI.Core.Builders;
 /// the user dragged it to) or a fill, taking a share of what the fixed ones leave. Header and
 /// rows share one set of grid tracks, so a cell can never drift from its header.</para>
 ///
-/// <para><b>State.</b> <see cref="State"/> is the sort, the dragged widths and the hidden
-/// columns as plain data; <see cref="StateChanged"/> runs when one of them settles (a click, a
+/// <para><b>Order.</b> The user moves a column by dragging its header, or from the header's menu;
+/// <see cref="TableColumn{T}.CanMove"/> keeps one where it is.</para>
+///
+/// <para><b>State.</b> <see cref="State"/> is the sort, the dragged widths, the hidden columns and
+/// the order as plain data; <see cref="StateChanged"/> runs when one of them settles (a click, a
 /// drag let go), which is when to save it.</para>
 ///
 /// <para><b>Sorting by the app.</b> With <see cref="SortMode"/> = <see cref="TableSortMode.External"/>
@@ -33,7 +36,9 @@ namespace HultUI.Core.Builders;
 public sealed partial class TableView<T>
 {
     private readonly Action _onChanged;
+    // In the order they are in, hidden ones too, and as the app gave them.
     private readonly List<TableColumn<T>> _columns;
+    private readonly TableColumn<T>[] _declared;
     private readonly Dictionary<string, float> _widths = new(StringComparer.Ordinal);
     private readonly HashSet<string> _hidden = new(StringComparer.Ordinal);
     private readonly HashSet<string> _shown = new(StringComparer.Ordinal);
@@ -55,12 +60,13 @@ public sealed partial class TableView<T>
     private Func<T, int>? _sortedGroup;
     private IReadOnlyList<T> _sorted = [];
 
-    /// <param name="columns">The columns, in order. Ids must be distinct.</param>
+    /// <param name="columns">The columns, in the order they have until the user moves one. Ids must be distinct.</param>
     /// <param name="onChanged">Runs when anything the table shows changes — the app's
     /// <c>MarkDirty</c>.</param>
     public TableView(IEnumerable<TableColumn<T>> columns, Action onChanged)
     {
-        _columns = [.. columns];
+        _declared = [.. columns];
+        _columns = [.. _declared];
         _onChanged = onChanged;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         bool pastUnfrozen = false;
@@ -78,7 +84,7 @@ public sealed partial class TableView<T>
         }
     }
 
-    /// <summary>Runs when the sort, a width or the hidden columns settle: save
+    /// <summary>Runs when the sort, a width, the hidden columns or the order settle: save
     /// <see cref="State"/> here.</summary>
     public Action? StateChanged { get; set; }
 
@@ -89,6 +95,7 @@ public sealed partial class TableView<T>
     /// </summary>
     public Func<T, int>? Group { get; set; }
 
+    /// <summary>All the columns, hidden ones too, in the order they are in now.</summary>
     public IReadOnlyList<TableColumn<T>> Columns => _columns;
 
     /// <summary>The columns shown, in order.</summary>
@@ -117,8 +124,7 @@ public sealed partial class TableView<T>
         {
             if (visible) _hidden.Remove(id); else _hidden.Add(id);
         }
-        _visible = null;
-        _told = null;
+        ShownChanged();
         Changed(settled: true);
     }
 
@@ -403,7 +409,7 @@ public sealed partial class TableView<T>
 
     // ──── State ────
 
-    /// <summary>The sort, the dragged widths and the hidden columns, for a settings file.</summary>
+    /// <summary>The sort, the dragged widths, the hidden columns and the order, for a settings file.</summary>
     public TableState State => new()
     {
         SortColumn = _sortColumn,
@@ -411,6 +417,7 @@ public sealed partial class TableView<T>
         Widths = new Dictionary<string, float>(_widths, StringComparer.Ordinal),
         Hidden = [.. _hidden],
         Shown = [.. _shown],
+        Order = SavedOrder(),
     };
 
     /// <summary>Puts back what <see cref="State"/> gave. Columns that no longer exist are
@@ -429,12 +436,12 @@ public sealed partial class TableView<T>
         _shown.Clear();
         foreach (var id in state.Shown)
             if (Column(id) is { HiddenByDefault: true }) _shown.Add(id);
+        RestoreOrder(state.Order);
         // The app keeps the sort of a table it sorts: it sets the keys.
         if (_sortMode == TableSortMode.Internal)
             SetPrimary(state.SortColumn is { } sort && Column(sort) is { } sorted && CanSortBy(sorted) ? sort : null,
                 state.SortDirection);
-        _visible = null;
-        _told = null;
+        ShownChanged();
         _onChanged();
     }
 

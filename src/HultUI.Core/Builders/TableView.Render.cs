@@ -35,10 +35,10 @@ public sealed partial class TableView<T>
     private readonly Ref<Element> _headerRef = new();
 
     /// <summary>Whether Tab stops on the headers that do something: sort (Enter or Space), resize
-    /// (Ctrl+Left and Ctrl+Right), or open a menu (the Menu key or Shift+F10). On by default. Off for a
-    /// list that owns Tab itself (a two-pane file manager switches panes): it offers the same another
-    /// way, with <see cref="SortBy"/>, <see cref="SetWidth"/>, <see cref="FitWidth"/> and
-    /// <see cref="SetVisible"/>.</summary>
+    /// (Ctrl+Left and Ctrl+Right), move (with Shift), or open a menu (the Menu key or Shift+F10). On by
+    /// default. Off for a list that owns Tab itself (a two-pane file manager switches panes): it offers the
+    /// same another way, with <see cref="SortBy"/>, <see cref="SetWidth"/>, <see cref="FitWidth"/>,
+    /// <see cref="MoveColumn"/> and <see cref="SetVisible"/>.</summary>
     public bool HeadersTakeFocus { get; set; } = true;
 
     /// <summary>
@@ -46,24 +46,30 @@ public sealed partial class TableView<T>
     /// mark. A press on a sortable header sorts by it (again: the other way; in
     /// <see cref="TableSortMode.External"/> mode, asks the app: <see cref="SortRequested"/>); dragging the grip
     /// at a fixed column's end resizes it, a click on the grip picks the edge up until the next click
-    /// places it (Escape puts it back), and a double click puts the column's own width back. A header's
-    /// context menu makes its column wider, narrower or as wide as what it shows, and lists the columns
-    /// to show or hide; Ctrl+Left and Ctrl+Right on the focused header resize too.
+    /// places it (Escape puts it back), and a double click puts the column's own width back. Dragging the
+    /// header itself moves the column (<see cref="TableColumn{T}.CanMove"/>). A header's
+    /// context menu makes its column wider, narrower or as wide as what it shows, moves it left or right, and lists the columns
+    /// to show or hide; on the focused header Ctrl+Left and Ctrl+Right resize, and with Shift they move.
     /// </summary>
     public Element Header()
     {
         var header = new HeaderElement { Columns = Tracks(), Table = this };
         var visible = VisibleColumns;
-        bool pastFill = false;
+        bool pastFill = false, movable = false;
         float frozenAt = 0f;
         for (int i = 0; i < visible.Count; i++)
         {
-            var cell = HeaderCell(visible[i], pastFill);
+            var (first, last) = PlacesOf(i);
+            movable |= first < last;
+            var cell = HeaderCell(visible[i], pastFill, movable: first < last);
+            cell.Table = this;
+            cell.Place = i;
             cell.Last = i == visible.Count - 1;
             Freeze(cell, visible, i, ref frozenAt);
             header.AddChild(cell.GridColumn(i));
             pastFill |= visible[i].IsFill;
         }
+        if (movable) TakeColumns(header);
         header.WithRef(_headerRef);
         return header;
     }
@@ -116,6 +122,7 @@ public sealed partial class TableView<T>
             .AccessibleItemLabel(RowLabel)
             .ItemHeight(RowHeight);
         list.AccessibleColumns = Told();
+        if (HasMovable()) TakeColumns(list);
         return list;
     }
 
@@ -227,7 +234,8 @@ public sealed partial class TableView<T>
     /// <param name="pastFill">Whether a fill column comes before this one. The fixed columns
     /// after a fill are pinned to the table's end, so their end edges cannot follow a drag: they
     /// resize from the start edge, the divider they share with the fill.</param>
-    private HeaderCellElement HeaderCell(TableColumn<T> column, bool pastFill)
+    /// <param name="movable">Whether it can be moved: it may be, and there is another place for it.</param>
+    private HeaderCellElement HeaderCell(TableColumn<T> column, bool pastFill, bool movable)
     {
         int rank = RankOf(column.Id);
         bool sortable = CanSortBy(column);
@@ -255,7 +263,7 @@ public sealed partial class TableView<T>
         else cell.ReplaceChildren(label, mark);
 
         bool resizable = column.Resizable && !column.IsFill;
-        bool menu = resizable || _columns.Exists(c => c.CanHide);
+        bool menu = resizable || movable || _columns.Exists(c => c.CanHide);
         if (menu) cell.ContextMenuItems = () => HeaderMenu(column);
         if (sortable || menu)
         {
@@ -270,11 +278,20 @@ public sealed partial class TableView<T>
                 Activate(column, e.Modifiers);
             });
         }
-        if (sortable || resizable)
+        if (movable) MakeDraggable(cell, column);
+        if (sortable || resizable || movable)
         {
             cell.On<KeyDownEvent>(e =>
             {
                 if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
+                bool right = MoveRightKey.Matches(e);
+                if (movable && (right || MoveLeftKey.Matches(e)))
+                {
+                    // Stopped at the ends too, so the key does nothing else there.
+                    MoveFromHeader(column.Id, PlaceOf(column.Id) + (right ? 1 : -1));
+                    e.StopPropagation = true;
+                    return;
+                }
                 bool wider = WiderKey.Matches(e);
                 if (resizable && (wider || NarrowerKey.Matches(e)))
                 {
@@ -307,8 +324,8 @@ public sealed partial class TableView<T>
         else Request(column, null, modifiers, fromHeader: true);
     }
 
-    /// <summary>The menu of <paramref name="column"/>'s header: its width, when it can be resized, and
-    /// every column that can be hidden, checked when shown.</summary>
+    /// <summary>The menu of <paramref name="column"/>'s header: its width, when it can be resized, its place,
+    /// when it can be moved, and every column that can be hidden, checked when shown.</summary>
     private List<ContextMenuItem> HeaderMenu(TableColumn<T> column)
     {
         var items = new List<ContextMenuItem>();
@@ -327,6 +344,20 @@ public sealed partial class TableView<T>
             items.Add(Resize(words.ColumnWider, WiderKey, width >= column.MaxWidth, () => WidthOf(column) + WidthStep));
             items.Add(Resize(words.ColumnNarrower, NarrowerKey, width <= column.MinWidth, () => WidthOf(column) - WidthStep));
             items.Add(Resize(words.ColumnFit, null, false, () => ContentWidth(column)));
+        }
+        if (PlaceOf(column.Id) is >= 0 and var place && PlacesOf(place) is var (from, to) && from < to)
+        {
+            var words = HultUIStrings.Current;
+            ContextMenuItem Move(string label, KeyChord chord, bool disabled, int by) => new()
+            {
+                Label = label,
+                Chord = HeadersTakeFocus ? chord : null,
+                IsDisabled = disabled,
+                Action = () => MoveFromHeader(column.Id, PlaceOf(column.Id) + by),
+            };
+            if (items.Count > 0) items.Add(ContextMenuItem.Separator());
+            items.Add(Move(words.MoveColumnLeft, MoveLeftKey, place == from, -1));
+            items.Add(Move(words.MoveColumnRight, MoveRightKey, place == to, 1));
         }
         bool first = items.Count > 0;
         foreach (var shown in _columns)
@@ -651,7 +682,11 @@ public sealed partial class TableView<T>
         public bool Sortable;
         /// <summary>The last column has no neighbour to be divided from.</summary>
         public bool Last;
-        private Color _hover, _divider, _fill;
+        /// <summary>Whose header it is in, and its place there: a header dragged between two is marked by one of
+        /// them.</summary>
+        public TableView<T>? Table;
+        public int Place;
+        private Color _hover, _divider, _fill, _dropMark;
         private bool _dividers;
 
         public HeaderCellElement()
@@ -678,6 +713,7 @@ public sealed partial class TableView<T>
             var t = theme.Table;
             _hover = t.HeaderHoverBackground ?? theme.SurfaceVariant;
             _divider = t.Divider ?? theme.Border;
+            _dropMark = theme.Primary;
             _dividers = t.ColumnDividers;
             Inherited.Cursor = Sortable ? CursorType.Pointer : CursorType.Default;
             // A frozen header cell is the header's fill over the frozen fill; any other shows the
@@ -694,16 +730,24 @@ public sealed partial class TableView<T>
             {
                 Sortable = cell.Sortable;
                 Last = cell.Last;
+                Table = cell.Table;
+                Place = cell.Place;
             }
         }
 
         public override void Render(IRenderContext ctx)
         {
             base.Render(ctx);
+            var box = Layout.AbsoluteBorderBox;
+            if (Table is { _dropGap: >= 0 and var gap } table && gap == (table._dropMarkAtEnd ? Place + 1 : Place))
+            {
+                const float width = 2f;
+                ctx.DrawRect(new Rect(table._dropMarkAtEnd ? box.Right - width : box.X, box.Y, width, box.Height), _dropMark);
+                return;
+            }
             // The last frozen column has its rule; the mark would be drawn over it.
             if (!_dividers || Last || FrozenEdge) return;
             // A short mark at the cell's end, a third of its height in from top and bottom.
-            var box = Layout.AbsoluteBorderBox;
             float inset = box.Height / 3f;
             float x = MathF.Round(box.Right) - 0.5f;
             ctx.DrawLine(new Point(x, box.Y + inset), new Point(x, box.Bottom - inset), _divider, 1f);
