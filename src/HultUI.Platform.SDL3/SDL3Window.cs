@@ -3466,7 +3466,8 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         // SDL_EVENT_QUIT along with the last window's close request, in the same poll, so an app
         // that kept the window open (Window.CloseRequested, unsaved work) was quit anyway. The
         // application ends when its last window has closed (Application.IsRunning). A quit SDL
-        // sends for anything else (Cmd+Q, SIGTERM, the session ending) still comes.
+        // sends for anything else (Cmd+Q) still comes. SIGTERM and the end of the session on Windows do
+        // not come from SDL (TerminationSignal, WindowsSessionEnd).
         SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
 
         // Fingers are touch pointers, on every platform, a desktop touchscreen too

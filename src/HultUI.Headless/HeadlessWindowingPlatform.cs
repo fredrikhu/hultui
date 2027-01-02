@@ -14,7 +14,7 @@ namespace HultUI.Headless;
 /// desktop's settings (<see cref="SetColorScheme"/> and the ones beside it).
 /// </summary>
 internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, ISideBySidePlatform,
-    IAppLifecycleSource, IAppFonts, IPermissionSource, ITrayPlatform
+    IAppLifecycleSource, IAppFonts, IPermissionSource, ITrayPlatform, ISessionEndPlatform
 {
     // ──── The tray (HeadlessSession.TrayIcons) ────
 
@@ -175,6 +175,11 @@ internal sealed class HeadlessWindowingPlatform : IWindowingPlatform, IMonitorSo
 
     /// <inheritdoc/>
     public event Action? Terminating { add { } remove { } }
+
+    void ISessionEndPlatform.FollowSessionEnd(ISessionEndFollower follower) => SessionEnd = follower;
+
+    /// <summary>The application, for the session's end (<see cref="HeadlessSession.EndSession"/>).</summary>
+    internal ISessionEndFollower? SessionEnd { get; private set; }
 
     /// <summary>The text services the session's windows share, for the low-memory tests.</summary>
     internal SkiaTextServices? TextServices => _text;

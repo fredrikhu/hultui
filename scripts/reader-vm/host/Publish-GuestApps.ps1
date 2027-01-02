@@ -43,6 +43,8 @@ $projects = @{
     lattice  = @{ Path = 'apps/Lattice/Lattice/Lattice.csproj'; Exe = 'Lattice.exe' }
     # The tray app (plan 24, 7.10). Built only when asked for: -Apps tray.
     tray     = @{ Path = 'scripts/reader-vm/guest/tray-app/TrayApp.csproj'; Exe = 'TrayApp.exe' }
+    # The app that signs out and shuts down (docs/design/SESSION-END.md). Only when asked for: -Apps sessionend.
+    sessionend = @{ Path = 'scripts/reader-vm/guest/session-end-app/SessionEndApp.csproj'; Exe = 'SessionEndApp.exe' }
     # The WinUI reference (plan 24, 7.3): Windows' own XAML, no HultUI. Built only when asked for: -Apps winui.
     winui    = @{ Path = 'scripts/reader-vm/guest/winui-reference/WinUiReference.csproj'; Exe = 'WinUiReference.exe' }
     # HultUI in a Godot game (plan 26, 4.6): the sample game, and the page of "walk". Exported by Godot, when asked for.
