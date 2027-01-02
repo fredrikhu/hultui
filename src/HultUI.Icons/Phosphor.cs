@@ -72,6 +72,18 @@ public static partial class Phosphor
         }
     }
 
+    /// <summary>The icons that are drawn mirrored in a right-to-left layout: the ones that point to where a
+    /// line starts or ends, or show a page or a list laid out from its start. Not the ones of things that
+    /// look the same in every language (a clock, a check mark, a magnifying glass), nor what plays
+    /// media, whose buttons run from left to right everywhere.</summary>
+    internal static readonly HashSet<string> PointsAlongTheLine =
+    [
+        "arrow-left", "arrow-right", "arrow-fat-right", "arrow-line-left", "arrow-bend-down-right", "arrow-square-out",
+        "caret-left", "caret-right", "list-checks", "list-dashes", "paper-plane-tilt", "sidebar", "sign-in",
+        "sign-out", "sort-ascending", "sort-descending", "speaker-high", "speaker-simple-x", "tree-structure",
+        "user-list",
+    ];
+
     private static readonly object Gate = new();
     private static readonly Dictionary<(string, uint, int), SkiaImageSource> Cache = new();
     private static readonly List<SkiaImageSource> Retired = [];
@@ -107,7 +119,7 @@ public static partial class Phosphor
                 };
                 canvas.DrawPath(path, paint);
             }
-            var src = new SkiaImageSource(bmp, alternateText: name);
+            var src = new SkiaImageSource(bmp, alternateText: name) { MirroredWhenRightToLeft = PointsAlongTheLine.Contains(name) };
             Cache[key] = src;
             return src;
         }

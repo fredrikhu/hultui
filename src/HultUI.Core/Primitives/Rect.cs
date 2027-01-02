@@ -34,6 +34,10 @@ public readonly record struct Rect(float X, float Y, float Width, float Height)
     /// <summary>Shifts the rect by (dx, dy) without changing its size.</summary>
     public Rect Translate(float dx, float dy) => new(X + dx, Y + dy, Width, Height);
 
+    /// <summary>This rect on the other side of <paramref name="box"/>: as far from its right edge as it is
+    /// from its left one, at its own size. Where a part goes in a right-to-left layout.</summary>
+    public Rect MirroredIn(in Rect box) => new(box.X + box.Right - X - Width, Y, Width, Height);
+
     /// <summary>True when this rect and <paramref name="other"/> share any area.</summary>
     public bool IntersectsWith(Rect other) =>
         X < other.Right && Right > other.X && Y < other.Bottom && Bottom > other.Y;

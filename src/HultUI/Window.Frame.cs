@@ -392,7 +392,7 @@ public sealed partial class Window : IFrameWindow
         {
             if ((_root.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(_root, theme);
+                StyleResolver.Resolve(_root, theme, Application.LayoutDirection);
                 ClearFlags(_root, DirtyFlags.Style | DirtyFlags.StyleSubtree);
                 ReapplyHoverCursor();
             }
@@ -441,7 +441,7 @@ public sealed partial class Window : IFrameWindow
             // again for what it marked (nothing else is marked by now), so this frame draws it.
             if ((_root.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(_root, theme);
+                StyleResolver.Resolve(_root, theme, Application.LayoutDirection);
                 ClearFlags(_root, DirtyFlags.Style | DirtyFlags.StyleSubtree);
                 ReapplyHoverCursor();
                 styleWasDirty = true;
@@ -880,7 +880,7 @@ public sealed partial class Window : IFrameWindow
             TreeDiffer.DrainDeferred();
             if ((_root.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(_root, theme);
+                StyleResolver.Resolve(_root, theme, Application.LayoutDirection);
                 ClearFlags(_root, DirtyFlags.Style | DirtyFlags.StyleSubtree);
                 ReapplyHoverCursor();
                 styleWasDirty = true;

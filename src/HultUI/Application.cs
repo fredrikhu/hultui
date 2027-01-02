@@ -6,6 +6,7 @@ using HultUI.Core.Components;
 using HultUI.Core.DevTools;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Reactivity;
@@ -595,6 +596,33 @@ public sealed class Application : IDisposable
             foreach (var w in _windows)
                 w.MarkStyleDirty();
             SystemBarsFollow?.Invoke(_theme);
+        }
+    }
+
+    private LayoutDirection _layoutDirection;
+
+    /// <summary>
+    /// Which side a line starts on in every window: <see cref="LayoutDirection.Rtl"/> for an app shown in
+    /// Hebrew, Arabic or another language read from the right, and then the whole interface is the mirror
+    /// image of the left-to-right one. Left to right unless it is set: HultUI does not take it from the
+    /// system, since only the app knows whether it is translated. An app that is sets it as it starts, and
+    /// again when its language changes:
+    /// <code>
+    /// app.LayoutDirection = CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft
+    ///     ? LayoutDirection.Rtl : LayoutDirection.Ltr;
+    /// </code>
+    /// What reads from the left in every language, such as code, says so for itself:
+    /// <c>.LayoutDirection(LayoutDirection.Ltr)</c>. See docs/RIGHT-TO-LEFT.md.
+    /// </summary>
+    public LayoutDirection LayoutDirection
+    {
+        get => _layoutDirection;
+        set
+        {
+            if (_layoutDirection == value) return;
+            _layoutDirection = value;
+            foreach (var w in _windows)
+                w.MarkStyleDirty();
         }
     }
 

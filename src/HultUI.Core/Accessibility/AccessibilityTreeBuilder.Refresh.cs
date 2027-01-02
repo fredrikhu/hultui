@@ -22,7 +22,7 @@ public static partial class AccessibilityTreeBuilder
         internal readonly List<PropertyChange> Changes = [];
         internal readonly List<(AccessibilityNode Node, Rect Rect)> Moves = [];
         internal readonly List<AccessibilityNode> OffscreenFlips = [];
-        internal readonly List<(AccessibilityNode Node, Point Offset, Rect Viewport, Size Content)> Scrolls = [];
+        internal readonly List<(AccessibilityNode Node, Point Offset, Rect Viewport, Size Content, bool RightToLeft)> Scrolls = [];
         internal readonly List<(AccessibilityNode Parent, int Index, AccessibilityNode Node)> Remade = [];
         internal readonly List<(AccessibilityNode Node, AccessibleTextVersion Version)> TextVersions = [];
         internal readonly List<(AccessibilityNode Node, int Count, int[] Selected)> Served = [];
@@ -108,7 +108,7 @@ public static partial class AccessibilityTreeBuilder
             foreach (var (node, rect) in Moves) node.MoveTo(rect);
             foreach (var node in OffscreenFlips) node.IsOffscreen = !node.IsOffscreen;
             foreach (var node in SelectedFlips) node.IsSelected = node.IsSelected != true;
-            foreach (var (node, offset, viewport, content) in Scrolls) node.ReplaceScrollView(offset, viewport, content);
+            foreach (var (node, offset, viewport, content, rtl) in Scrolls) node.ReplaceScrollView(offset, viewport, content, rtl);
             foreach (var (node, version) in TextVersions) node.ReplaceTextVersion(version);
             foreach (var (node, children) in Restructured) node.ReplaceChildren(children);
             foreach (var (parent, index, node) in Remade)
@@ -202,7 +202,7 @@ public static partial class AccessibilityTreeBuilder
                 return false;
             // An overlay's part is built under the root's node with the root's new offset added back to
             // its boxes (BuildAccessibilityTreeWithOverlays): the root may scroll, and the overlay does not.
-            var rootScroll = root is ScrollViewElement sv ? new Point(sv.ScrollOffsetX, sv.ScrollOffsetY) : default;
+            var rootScroll = root is ScrollViewElement sv ? new Point(sv.ScrollShiftX, sv.ScrollOffsetY) : default;
             var appliedRootScroll = tree.ScrollOffset;
             for (int i = 0; i < overlays.Count; i++)
             {
@@ -256,7 +256,7 @@ public static partial class AccessibilityTreeBuilder
         var scrollView = element as ScrollViewElement;
         // A list has a node, so it comes through here, and only a scroll view pays for the ask.
         scrollView?.RealizeForAccessibility();
-        var offset = scrollView is null ? default : new Point(scrollView.ScrollOffsetX, scrollView.ScrollOffsetY);
+        var offset = scrollView is null ? default : new Point(scrollView.ScrollShiftX, scrollView.ScrollOffsetY);
 
         switch (Compare(element, applied, focusManager))
         {
@@ -341,11 +341,11 @@ public static partial class AccessibilityTreeBuilder
         {
             var viewport = place.Unscrolled(element.Layout.AbsoluteContentBox);
             var content = new Size(scrollView.ContentWidth, scrollView.ContentHeight);
-            if (!applied.HasScrollView(offset, viewport, content))
+            if (!applied.HasScrollView(offset, viewport, content, scrollView.IsRightToLeft))
             {
                 if (applied.ScrollOffset != offset)
                     refresh.Changes.Add(new PropertyChange(applied, AccessibilityProperties.ScrollPosition, applied.ScrollStandIn()));
-                refresh.Scrolls.Add((applied, offset, viewport, content));
+                refresh.Scrolls.Add((applied, offset, viewport, content, scrollView.IsRightToLeft));
             }
         }
         var appliedOffset = applied.ScrollOffset;

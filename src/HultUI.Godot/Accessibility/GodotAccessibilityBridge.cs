@@ -408,10 +408,11 @@ internal sealed class GodotAccessibilityBridge(IGodotElements godot, IAccessibil
     private void ServeItems(AccessibilityNode list, AccessibleScrollExtent extent, List<Element> into)
     {
         int count = list.Served.Count, current = list.CurrentItem;
+        // A list in columns goes on to the left where its content starts on the right.
         int first = FirstWhere(0, count, i => ItemBox(list, i) is not { } box
-            || (box.Right > extent.Viewport.X && box.Bottom > extent.Viewport.Y));
+            || ((extent.RightToLeft ? box.X < extent.Viewport.Right : box.Right > extent.Viewport.X) && box.Bottom > extent.Viewport.Y));
         int last = FirstWhere(first, count, i => ItemBox(list, i) is not { } box
-            || box.X >= extent.Viewport.Right || box.Y >= extent.Viewport.Bottom);
+            || (extent.RightToLeft ? box.Right <= extent.Viewport.X : box.X >= extent.Viewport.Right) || box.Y >= extent.Viewport.Bottom);
         (first, last) = (Math.Max(first - 1, 0), Math.Min(Math.Min(last, first + MaxItems), count - 1));
         if (current >= 0 && current < first) Serve(current);
         for (int i = first; i <= last; i++) Serve(i);

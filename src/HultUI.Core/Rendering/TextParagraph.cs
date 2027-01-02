@@ -249,7 +249,7 @@ internal sealed class LineBoxTextParagraph : TextParagraph
 
     public override float LineLeft(int line)
     {
-        float factor = TextAlignment.Factor(Style.TextAlign, rtlParagraph: false);
+        float factor = TextAlignment.Factor(Style.TextAlign, rtlParagraph: false, Style.LayoutDirection);
         float spare = MaxWidth - _lines[line].Width;
         return factor > 0 && spare > 0 && !float.IsInfinity(MaxWidth) ? spare * factor : 0;
     }

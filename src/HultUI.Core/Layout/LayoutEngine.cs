@@ -109,10 +109,14 @@ public sealed partial class LayoutEngine
         }
 
         var box = element.BoxRead;
-        var padding = box.Padding;
-        var border = box.BorderWidth;
-        var margin = box.Margin;
+        var direction = element.ResolvedInherited.LayoutDirection;
+        var padding = box.Padding.In(direction);
+        var border = box.BorderWidth.In(direction);
+        // The parent places the element, so its direction says which side the margin is on.
+        var margin = box.Margin.In(element.Parent?.ResolvedInherited.LayoutDirection ?? direction);
         var outerSpacing = padding + border;
+        // The content width the children are mirrored in (Mirrored): none from left to right.
+        float mirrorWidth = float.NaN;
 
         // Count flow vs absolute children without allocating partition lists
         var children = element.Children;
@@ -148,6 +152,9 @@ public sealed partial class LayoutEngine
             // and an aspect ratio's missing side filled in.
             var (resolvedWidth, contentAvailW, resolvedHeight, contentAvailH, ratio) = ResolveBox(element, forcedWidth, forcedHeight,
                 constraint.AvailableWidth, constraint.AvailableHeight, outerSpacing);
+            // Not contentAvailW, which stops at 0: a box can be narrower than its padding.
+            if (direction == LayoutDirection.Rtl)
+                mirrorWidth = resolvedWidth is { } definite ? definite - outerSpacing.Horizontal : float.PositiveInfinity;
 
             // If leaf node, measure intrinsic content
             Size contentSize;
@@ -157,9 +164,14 @@ public sealed partial class LayoutEngine
             }
             else if (element.GridRead.HasTemplate)
             {
+                // Its width's range is for an auto-sized grid from the right: what it is mirrored in.
+                var ownWidth = float.IsPositiveInfinity(mirrorWidth)
+                    ? OwnSize(box, outerSpacing, constraint, resolvedWidth, contentAvailW, resolvedHeight, contentAvailH).Width
+                    : default;
                 contentSize = LayoutGridChildren(element, children, contentAvailW, contentAvailH,
                     contentAbsX: absoluteX + outerSpacing.Left + margin.Left,
-                    contentAbsY: absoluteY + outerSpacing.Top + margin.Top);
+                    contentAbsY: absoluteY + outerSpacing.Top + margin.Top,
+                    ownWidth, ref mirrorWidth);
             }
             else
             {
@@ -168,7 +180,7 @@ public sealed partial class LayoutEngine
                 contentSize = LayoutFlexChildren(element, children, contentAvailW, contentAvailH,
                     contentAbsX: absoluteX + outerSpacing.Left + margin.Left,
                     contentAbsY: absoluteY + outerSpacing.Top + margin.Top,
-                    own.Width, own.Height);
+                    own.Width, own.Height, ref mirrorWidth);
             }
 
             // Final element size
@@ -186,6 +198,14 @@ public sealed partial class LayoutEngine
             AbsoluteY = absoluteY + margin.Top
         };
 
+        // Mirrored in the width the children were expected to come to, which is the box's own but for
+        // a child that came out at another size than it was measured at.
+        if (hasFlow && direction == LayoutDirection.Rtl)
+        {
+            float off = finalW - outerSpacing.Horizontal - mirrorWidth;
+            if (float.Abs(off) > MirrorSlack) ShiftFlowChildren(children, off);
+        }
+
         // Layout absolute children by scanning directly — no list needed
         if (hasAbsolute)
         {
@@ -193,7 +213,7 @@ public sealed partial class LayoutEngine
             for (int i = 0; i < children.Count; i++)
             {
                 if (children[i].PositionRead.Type == PositionType.Absolute)
-                    LayoutAbsoluteChild(children[i], contentBox);
+                    LayoutAbsoluteChild(children[i], contentBox, direction == LayoutDirection.Rtl ? element : null);
             }
         }
 
@@ -257,10 +277,12 @@ public sealed partial class LayoutEngine
     /// <summary>Lays out a flex container's children. <paramref name="ownWidth"/> and
     /// <paramref name="ownHeight"/> are its own content-box size, each as the range it settles
     /// in (<see cref="OwnSize"/>): lines are justified in the main one and, wrapped, aligned in
-    /// the cross one.</summary>
+    /// the cross one. <paramref name="mirrorWidth"/> is the content width the children are placed
+    /// from the right of (<see cref="Mirrored"/>): not a number in a left-to-right container,
+    /// infinite in one whose width is its content's, and then the width that comes to on return.</summary>
     private Size LayoutFlexChildren(Element container, IReadOnlyList<Element> children,
         float contentAvailW, float contentAvailH, float contentAbsX, float contentAbsY,
-        SizeRange ownWidth, SizeRange ownHeight)
+        SizeRange ownWidth, SizeRange ownHeight, ref float mirrorWidth)
     {
         var flex = container.FlexRead;
         bool isRow = flex.Direction is FlexDirection.Row or FlexDirection.RowReverse;
@@ -339,6 +361,8 @@ public sealed partial class LayoutEngine
             float actualTotalMain = 0;
             float actualTotalCross = 0;
             float justifySpace = JustifySpace(lines, mainGap, ownMain);
+            if (float.IsPositiveInfinity(mirrorWidth))
+                mirrorWidth = isRow ? justifySpace : ownCross.Hold(alignSpace);
 
             // Determine line iteration order for wrap-reverse
             for (int lineIdx = 0; lineIdx < lines.Count; lineIdx++)
@@ -403,12 +427,13 @@ public sealed partial class LayoutEngine
                     float childAbsX, childAbsY;
                     if (isRow)
                     {
-                        childAbsX = contentAbsX + mainOffset;
+                        childAbsX = Mirrored(contentAbsX + mainOffset, item.MainSize, contentAbsX, mirrorWidth);
                         childAbsY = contentAbsY + crossOffset + prelimCrossOffset;
                     }
                     else
                     {
-                        childAbsX = contentAbsX + crossOffset + prelimCrossOffset;
+                        childAbsX = Mirrored(contentAbsX + crossOffset + prelimCrossOffset,
+                            forcedW is { } across ? across + childMargin.Horizontal : item.CrossSize, contentAbsX, mirrorWidth);
                         childAbsY = contentAbsY + mainOffset;
                     }
 
@@ -426,12 +451,12 @@ public sealed partial class LayoutEngine
                     float finalX, finalY;
                     if (isRow)
                     {
-                        finalX = contentAbsX + mainOffset;
+                        finalX = Mirrored(contentAbsX + mainOffset, childMainSize, contentAbsX, mirrorWidth);
                         finalY = contentAbsY + crossOffset + itemCrossOffset;
                     }
                     else
                     {
-                        finalX = contentAbsX + crossOffset + itemCrossOffset;
+                        finalX = Mirrored(contentAbsX + crossOffset + itemCrossOffset, childCrossSize, contentAbsX, mirrorWidth);
                         finalY = contentAbsY + mainOffset;
                     }
 
@@ -1844,7 +1869,37 @@ public sealed partial class LayoutEngine
         }
     }
 
-    private void LayoutAbsoluteChild(Element child, Rect containerContentBox)
+    /// <summary>
+    /// Where a child's margin box goes, given where it goes from left to right: as far from the
+    /// content's right edge as it would be from its left one. <paramref name="mirrorWidth"/> is the
+    /// content's width, and not a number in a left-to-right container, where the child stays put.
+    /// A child's own place (<see cref="LayoutResult.AbsoluteX"/>) is then where it is on the screen, so
+    /// drawing, hit testing, popups and accessibility need not know of the direction.
+    /// </summary>
+    private static float Mirrored(float x, float outerWidth, float contentX, float mirrorWidth) =>
+        float.IsNaN(mirrorWidth) ? x : contentX + (mirrorWidth - (x - contentX) - outerWidth);
+
+    /// <summary>How far off the width an auto-sized container was mirrored in may be before its
+    /// children are moved for it: what adding the same sizes up in another order comes to.</summary>
+    private const float MirrorSlack = 1f / 1024f;
+
+    private static void ShiftFlowChildren(IReadOnlyList<Element> children, float dx)
+    {
+        for (int i = 0; i < children.Count; i++)
+        {
+            var child = children[i];
+            if (child.PositionRead.Type == PositionType.Absolute) continue;
+            child.Layout = child.Layout with { AbsoluteX = child.Layout.AbsoluteX + dx };
+            OffsetDescendants(child, dx, 0);
+        }
+    }
+
+    /// <param name="child">The child to lay out and place.</param>
+    /// <param name="containerContentBox">What its insets are counted from.</param>
+    /// <param name="mirroredIn">The container, when it is laid out from the right: the child's
+    /// <see cref="PositionStyle.Left"/> is then counted from the right, and its
+    /// <see cref="PositionStyle.Right"/> from the left.</param>
+    private void LayoutAbsoluteChild(Element child, Rect containerContentBox, Element? mirroredIn)
     {
         var pos = child.PositionRead;
         var constraint = new LayoutConstraint(containerContentBox.Width, containerContentBox.Height);
@@ -1857,6 +1912,13 @@ public sealed partial class LayoutEngine
             x = containerContentBox.X + left;
         else if (pos.Right.Resolve(containerContentBox.Width) is float right)
             x = containerContentBox.Right - child.Layout.Width - right;
+
+        if (mirroredIn is not null)
+        {
+            // In the width between the real edges, as the children in the flow.
+            var l = mirroredIn.Layout;
+            x = Mirrored(x, child.Layout.Width, containerContentBox.X, l.Width - l.Padding.Horizontal - l.Border.Horizontal);
+        }
 
         if (pos.Top.Resolve(containerContentBox.Height) is float top)
             y = containerContentBox.Y + top;

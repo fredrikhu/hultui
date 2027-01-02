@@ -168,8 +168,8 @@ internal static class AndroidNodeMapper
         {
             var (up, down, left, right) = ScrollRoom(node, extent);
             if (up || down || left || right) flags |= AndroidNodeFlags.Scrollable;
-            if (down || right) actions |= AndroidActions.ScrollForward;
-            if (up || left) actions |= AndroidActions.ScrollBackward;
+            if (down || (extent.RightToLeft ? left : right)) actions |= AndroidActions.ScrollForward;
+            if (up || (extent.RightToLeft ? right : left)) actions |= AndroidActions.ScrollBackward;
             if (up) actions |= AndroidActions.ScrollUp;
             if (down) actions |= AndroidActions.ScrollDown;
             if (left) actions |= AndroidActions.ScrollLeft;
@@ -406,7 +406,8 @@ internal static class AndroidNodeMapper
         var offset = node.ScrollOffset;
         float maxY = extent.Content.Height - extent.Viewport.Height;
         float maxX = extent.Content.Width - extent.Viewport.Width;
-        return (offset.Y > 0.5f, offset.Y < maxY - 0.5f, offset.X > 0.5f, offset.X < maxX - 0.5f);
+        float fromLeft = extent.ScrolledFromLeft(offset);
+        return (offset.Y > 0.5f, offset.Y < maxY - 0.5f, fromLeft > 0.5f, fromLeft < maxX - 0.5f);
     }
 
     private static bool IsItemRole(AccessibilityRole role) => role is AccessibilityRole.ListItem or AccessibilityRole.Row

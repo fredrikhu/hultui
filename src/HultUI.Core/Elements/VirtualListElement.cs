@@ -749,7 +749,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         {
             // Sideways: a column per arrow, a viewport less a column per page.
             float pageX = Math.Max(_columnWidth, Layout.AbsoluteContentBox.Width - _columnWidth);
-            switch (key)
+            switch (AlongLine(key))
             {
                 case KeyCode.Right: MoveOffsetX(beforeX + _columnWidth); break;
                 case KeyCode.Left: MoveOffsetX(beforeX - _columnWidth); break;
@@ -795,7 +795,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         if (held == KeyModifiers.None && !ReferenceEquals(e.Target, this)
             && FocusManager is { ArrowKeysMoveFocus: true }) return false;   // the D-pad's focus move
         float beforeX = _scrollOffsetX;
-        MoveOffsetX(beforeX + (e.Key == KeyCode.Right ? SidewaysWheelStep : -SidewaysWheelStep));
+        MoveOffsetX(beforeX + (AlongLine(e.Key) == KeyCode.Right ? SidewaysWheelStep : -SidewaysWheelStep));
         if (_scrollOffsetX == beforeX) return false;
         e.StopPropagation = true;
         NotifyUserScrolled(beforeX, _scrollOffsetY);
@@ -1115,7 +1115,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     {
         if (HeaderHost is not { } host) return;
         var contentBox = Layout.AbsoluteContentBox;
-        SetAbsolutePosition(host, contentBox.X, contentBox.Y + _scrollOffsetY);
+        PlaceFromStart(host, contentBox, 0f, contentBox.Y + _scrollOffsetY);
     }
 
     /// <summary>Takes the header's height from its box as laid out; when it moved, the rows are placed
@@ -1188,7 +1188,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// <summary>
     /// Where item <paramref name="index"/> sits in content space, as
     /// <see cref="ScrollViewElement.ScrollRangeIntoView(float, float)"/> takes it: its column and
-    /// row in <see cref="ListFlow.Columns"/>, its row's offset and height in rows. UI thread.
+    /// row in <see cref="ListFlow.Columns"/>, its row's offset and height in rows. Across, from the side
+    /// the content starts on, as <see cref="ScrollViewElement.ScrollOffsetX"/> is. UI thread.
     /// </summary>
     public Rect ItemRect(int index)
     {
@@ -1238,7 +1239,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     {
         var r = ItemRect(index);
         var content = WindowContentBox;
-        row = new Rect(content.X + r.X - ScrollOffsetX, content.Y + r.Y - ScrollOffsetY, r.Width, r.Height);
+        row = ShownAt(content, r);
         // In view below the header, where the rows show.
         var rows = _headerHeight <= 0f ? content
             : new Rect(content.X, content.Y + _headerHeight, content.Width, Math.Max(0f, content.Height - _headerHeight));
@@ -1251,7 +1252,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// <summary>
     /// The index a cursor move from <paramref name="index"/> lands on, for this list's flow and
     /// size, clamped to the items; -1 for an empty list. In columns Left and Right move a column
-    /// (so Left in the first goes to the first item and Right in the last to the last), and a page
+    /// (so Left in the first goes to the first item and Right in the last to the last; the other way
+    /// round in a right-to-left list, whose first column is the one on the right), and a page
     /// is every whole column the viewport shows; in rows Left and Right stay, and a page is the
     /// rows a viewport shows less one. Up, Down, Home and End are the same in both. An index
     /// outside the items, -1 for no current item included, is first taken as the nearest end, so
@@ -1271,7 +1273,8 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             case ListMove.Home: target = 0; break;
             case ListMove.End: target = count - 1; break;
             case ListMove.Left or ListMove.Right when _flow == ListFlow.Columns:
-                target = move == ListMove.Left ? index - rows : index + rows;
+                // The first column is on the right where a line starts there.
+                target = move == ListMove.Left != IsRightToLeft ? index - rows : index + rows;
                 break;
             case ListMove.Left or ListMove.Right: target = index; break;
             case ListMove.PageUp or ListMove.PageDown when _flow == ListFlow.Columns:
@@ -1725,7 +1728,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         // A little over its top, so the sum its layout box came from cannot miss the row itself.
         // The rows start below the header.
         float end = StickyRoomEnd(StickyPlaceOf(IndexAt(box.Y - view.Y - _headerHeight + 0.5f)));
-        return new Rect(view.X, view.Y, MathF.Max(view.Width, ContentWidth), _headerHeight + end);
+        return FromStart(view, new Rect(view.X, view.Y, MathF.Max(view.Width, ContentWidth), _headerHeight + end));
     }
 
     /// <summary>The row held at the offset the list is at covers the top of the viewport, unless the
@@ -1858,7 +1861,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         if (columns)
         {
             var cell = CellRect(_selectedIndex, _rowsPerColumn);
-            SetAbsolutePosition(host, contentBox.X + cell.X, contentBox.Y + cell.Y);
+            PlaceFromStart(host, contentBox, cell.X, contentBox.Y + cell.Y);
             return;
         }
         float y = _headerHeight + OffsetOf(_selectedIndex);
@@ -1871,7 +1874,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             if (sticky) y += ShiftOfStickyRow(_selectedIndex);
             host.Position.ZIndex = sticky ? 1 : 0;
         }
-        SetAbsolutePosition(host, contentBox.X, contentBox.Y + y);
+        PlaceFromStart(host, contentBox, 0f, contentBox.Y + y);
     }
 
     /// <summary>Composite rows are what the accessibility tree reads, and drawing, which realizes
@@ -1952,7 +1955,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         // highlight is drawn where the row is.
         var shift = cell.StickyShift;
         if (box.CornerRadius.IsZero) ctx.PushClip(cell.Layout.AbsoluteBorderBox);
-        else ctx.PushRoundedClip(cell.Layout.AbsoluteBorderBox, box.CornerRadius);
+        else ctx.PushRoundedClip(cell.Layout.AbsoluteBorderBox, box.CornersOnScreen);
         ctx.PushTranslate(-shift.X, -shift.Y);
         DrawHighlight(ctx, in highlight, row);
         ctx.Pop();
@@ -1961,20 +1964,22 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
 
     // BoxElement.Render's calls for a background with a solid border, or none: one call for a
     // uniform width, and for widths per side the fill and then the border on its own.
-    private static void DrawHighlight(IRenderContext ctx, in RowHighlight highlight, Element row)
+    private void DrawHighlight(IRenderContext ctx, in RowHighlight highlight, Element row)
     {
         var box = row.Layout.AbsoluteBorderBox;
-        var w = highlight.Widths;
+        var direction = ResolvedInherited.LayoutDirection;
+        var w = highlight.Widths.In(direction);
+        var corners = highlight.CornerRadius.In(direction);
         bool ring = highlight.BorderColor.A > 0 && (w.Top > 0 || w.Right > 0 || w.Bottom > 0 || w.Left > 0);
         if (highlight.Background.A == 0 && !ring) return;
         if (ring && !(w.Top == w.Right && w.Right == w.Bottom && w.Bottom == w.Left))
         {
             if (highlight.Background.A > 0)
-                ctx.DrawRoundedRect(box, highlight.CornerRadius, highlight.Background, Color.Transparent, default);
-            ctx.DrawBorder(box, highlight.CornerRadius, highlight.BorderColor, w, BorderStyle.Solid);
+                ctx.DrawRoundedRect(box, corners, highlight.Background, Color.Transparent, default);
+            ctx.DrawBorder(box, corners, highlight.BorderColor, w, BorderStyle.Solid);
             return;
         }
-        ctx.DrawRoundedRect(box, highlight.CornerRadius, highlight.Background,
+        ctx.DrawRoundedRect(box, corners, highlight.Background,
             ring ? highlight.BorderColor : Color.Transparent,
             ring ? w : default);
     }
@@ -2030,12 +2035,12 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
                 if (child == _overlayHost) continue;   // PlaceSelectionOverlay
                 if (child == _spacer)
                 {
-                    SetAbsolutePosition(child, contentBox.X, contentBox.Y);
+                    PlaceFromStart(child, contentBox, 0f, contentBox.Y);
                     continue;
                 }
                 var cell = CellRect(RowOfChild(i), _rowsPerColumn);
                 var margin = child.BoxRead.Margin;
-                SetAbsolutePosition(child, contentBox.X + cell.X + margin.Left, contentBox.Y + cell.Y + margin.Top);
+                PlaceFromStart(child, contentBox, cell.X + margin.Left, contentBox.Y + cell.Y + margin.Top);
             }
             return;
         }
@@ -2054,7 +2059,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
                 : rowsTop + OffsetOf(RowOfChild(i));
 
             var margin = child.BoxRead.Margin;
-            SetAbsolutePosition(child, contentBox.X + margin.Left, targetY + margin.Top);
+            PlaceFromStart(child, contentBox, margin.Left, targetY + margin.Top);
         }
     }
 
@@ -2065,6 +2070,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         _heldRow < 0 ? _visibleStart + (child - 1)
         : child == 1 ? _heldRow
         : _visibleStart + (child - 3);
+
+    /// <summary>Puts a laid-out child <paramref name="across"/> from the side of the content box the rows
+    /// start on: its left, or its right in a right-to-left list.</summary>
+    private void PlaceFromStart(Element child, in Rect contentBox, float across, float y) =>
+        SetAbsolutePosition(child, IsRightToLeft ? contentBox.Right - across - child.Layout.Width : contentBox.X + across, y);
 
     private static void SetAbsolutePosition(Element element, float targetAbsX, float targetAbsY)
     {

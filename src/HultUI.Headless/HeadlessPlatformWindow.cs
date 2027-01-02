@@ -82,7 +82,7 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
         // frame still renders and pixel capture keeps working.
         if (options?.RecordDrawCalls == true)
         {
-            var recording = new RecordingRenderSurface(_raster, options.MeasureContextOverride);
+            var recording = new RecordingRenderSurface(_raster, options.MeasureContextOverride, options.DrawThrough);
             RenderLog = recording.Log;
             _surface = recording;
         }

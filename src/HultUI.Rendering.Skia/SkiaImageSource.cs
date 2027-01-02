@@ -34,6 +34,9 @@ public sealed class SkiaImageSource : IImageSource, IDisposable
     public bool IsLoaded => _bitmap is not null;
     public string? AlternateText { get; set; }
 
+    /// <inheritdoc/>
+    public bool MirroredWhenRightToLeft { get; init; }
+
     internal SKBitmap? Bitmap => _bitmap;
 
     /// <summary>

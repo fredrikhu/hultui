@@ -67,7 +67,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     // An item a key moved to before the menu was first laid out (a dropdown's choice as it opens):
     // brought into view, at the top, by the first measure.
     private int _revealIndex = -1;
-    private readonly Scrollbar _bar = new();
+    private readonly Scrollbar _bar;
     private bool _draggingBar;
     private float _barGrab;
 
@@ -117,6 +117,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
 
     public ContextMenuElement(IReadOnlyList<ContextMenuItem> items, ContextMenuTheme theme, Action closeMenu, Theme? palette = null)
     {
+        _bar = new Scrollbar(this);
         _items = items;
         _theme = theme;
         Exit = Motion.Popup;
@@ -230,13 +231,13 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         set => ScrollTo(value.Y);
     }
 
-    // The scrollbar, inside the frame's right edge over the rows' band; the mouse drags it, as a
+    // The scrollbar, inside the frame's edge a line ends at, over the rows' band; the mouse drags it, as a
     // scroll view's. Its track is the band, and its range the rows' (the padding left out).
     private Rect BarBox(Rect box)
     {
         float inset = Math.Max(_theme.BorderWidth, 0f);
-        return new Rect(box.X + inset, box.Y + ClipTop, Math.Max(0f, box.Width - inset * 2f - 2f),
-            Math.Max(0f, _viewHeight - ClipTop - ClipBottom));
+        return FromStart(box, new Rect(box.X + inset, box.Y + ClipTop, Math.Max(0f, box.Width - inset * 2f - 2f),
+            Math.Max(0f, _viewHeight - ClipTop - ClipBottom)));
     }
 
     private float BarLength => _contentHeight - ClipTop - ClipBottom;
@@ -275,7 +276,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     bool IScrollbarDraggable.IsPointOverScrollbar(Point position) => OverBar(position);
 
     void IScrollbarDraggable.SetScrollbarHover(Point? position) =>
-        _bar.SetHover(position is { } p && OverBar(p), this);
+        _bar.SetHover(position is { } p && OverBar(p));
 
     // ──── Accessibility ────
     // The menu draws its items itself rather than building an element each, which used to

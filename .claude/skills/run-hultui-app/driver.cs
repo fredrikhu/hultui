@@ -27,10 +27,14 @@
 // Run it with no steps to get --out/frame.png plus the accessibility tree on stdout,
 // which is how you find out what there is to click.
 
+using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Platform;
+using HultUI.Core.Primitives;
 using HultUI.Headless;
+using HultUI.Icons;
 
 string app = "junction", outDir = "shots", repo = "", dir = "", dir2 = "";
 int width = 1400, height = 900;
@@ -47,6 +51,7 @@ bool seerrDemo = false;
 bool seerrReporter = false;
 bool gitlab = false;
 bool spell = false;
+bool rightToLeft = false;
 string theme = "";
 var steps = new List<string>();
 
@@ -94,6 +99,8 @@ for (int i = 0; i < args.Length; i++)
             break;
         case "--gitlab": gitlab = true; break;
         case "--spell": spell = true; break;
+        // The app as its mirror image, as in Hebrew or Arabic (docs/RIGHT-TO-LEFT.md).
+        case "--rtl": rightToLeft = true; break;
         case "--theme": theme = args[++i]; break;
         default: steps.Add(args[i]); break;
     }
@@ -117,6 +124,8 @@ if (spell)
     session.Application.SpellChecker = (ISpellChecker)Activator.CreateInstance(
         typeof(HultUI.Application).Assembly.GetType("HultUI.SystemSpellChecker", throwOnError: true)!)!;
 IDisposable? instance = null;
+Element? mounted = null;
+if (rightToLeft) session.Application.LayoutDirection = LayoutDirection.Rtl;
 try
 {
     Element root = app switch
@@ -128,12 +137,13 @@ try
         "reel" => MountReel(),
         "tempo" => MountTempo(),
         "fluent" => MountFluent(),
+        "hebrew" => MountHebrew(),
         "player" => MountPlayer(),
         "procedural" => MountProcedural(),
         "terminal" => MountTerminal(),
-        _ => throw new ArgumentException($"unknown --app '{app}' (junction | vesper | meridian | aperture | reel | tempo | fluent | player | procedural | terminal)"),
+        _ => throw new ArgumentException($"unknown --app '{app}' (junction | vesper | meridian | aperture | reel | tempo | fluent | hebrew | player | procedural | terminal)"),
     };
-    session.Application.SetRoot(root);
+    session.Application.SetRoot(mounted = root);
     session.PumpFrames(3);
     Settle(1200);
 
@@ -487,6 +497,39 @@ Aperture.Core.Testing.FakeMediaLibrary DemoLibrary()
 
 // The Fluent sample. `--dark false` opens it in light mode, and `--accent <0-5>` picks one of
 // the Windows accent presets, so both palettes can be captured without touching the source.
+// A settings page in Hebrew: words of both directions, sizes and paths, and the controls a page has. With --rtl.
+Element MountHebrew()
+{
+    var grey = new Color(110, 110, 120);
+    return Flex.Column(gap: 14).Padding(24).Background(new Color(250, 250, 252)).Children(
+        Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(Phosphor.Draw("arrow-left", 20, grey), Text.New("הגדרות").FontSize(24)),
+        Text.New("Junction פותח את התיקייה האחרונה בכל הפעלה."),
+        Row("folders", "מסמכים", "/home/user/documents", "2.4 MB"),
+        Row("file-text", "Quarterly report (final).pdf", "12/31/2026 02:59", "367.1 MB"),
+        Checkbox.New(true, "הצג קבצים מוסתרים"),
+        RadioButton.New("sort", true, "לפי שם"),
+        ToggleSwitch.New(true, "התראות"),
+        Flex.Row(gap: 12).AlignItems(AlignItems.Center).Children(Text.New("עוצמה"), Slider.New(30).Width(180), Text.New("30%")),
+        Dropdown.New(["עברית", "العربية", "English"], 0).Width(200),
+        Search(),
+        TextArea.New("שורה ראשונה\nA line in English\nشكرا").Height(80),
+        Flex.Row(gap: 8).Children(Button.New("שמור"), Button.New("ביטול")));
+
+    static Element Search()
+    {
+        var field = TextInput.New().Width(260);
+        field.Placeholder = "חיפוש";
+        return field;
+    }
+
+    Element Row(string icon, string name, string detail, string size) =>
+        Flex.Row(gap: 10).AlignItems(AlignItems.Center).Padding(new Thickness(8, 12, 8, 6)).Border(new Thickness(0, 0, 0, 3), new Color(90, 120, 240))
+            .Children(
+                Phosphor.Draw(icon, 18, grey),
+                Flex.Column(gap: 2).FlexGrow(1).Children(Text.New(name).FontSize(15), Text.New(detail).FontSize(12).TextColor(grey)),
+                Text.New(size).FontSize(13).TextColor(grey));
+}
+
 Element MountFluent()
 {
     var a = new HultUI.Samples.Fluent.FluentApp(session.Application, session.Window.Window);
@@ -563,6 +606,19 @@ void Run(string step)
     switch (verb)
     {
         case "shot": Shot(arg); break;
+        // Every element's box, one a line, to compare two runs by: of --rtl each is at width - x - its own width.
+        case "boxes":
+        {
+            using var file = new StreamWriter(Path.Combine(outDir, arg + ".boxes"));
+            Walk(mounted!, "");
+            void Walk(Element e, string path)
+            {
+                var b = e.WindowBorderBox;
+                file.WriteLine(FormattableString.Invariant($"{path}|{e.GetType().Name}|{b.X}|{b.Y}|{b.Width}|{b.Height}"));
+                for (int i = 0; i < e.Children.Count; i++) Walk(e.Children[i], path + "/" + i);
+            }
+            break;
+        }
         case "dump": Console.WriteLine(session.Window.DumpAccessibilityTree()); break;
         case "settle": Settle(arg.Length > 0 ? int.Parse(arg) : 1200); break;
         // Exactly n frames of virtual time (16.7 ms each). settle races the clock — it pumps

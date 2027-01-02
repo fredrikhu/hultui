@@ -25,7 +25,9 @@ internal enum ScrollbarHit
 /// as arguments (viewport, content length, offset) precisely so it does not care where they
 /// came from.</para>
 /// </summary>
-internal sealed class Scrollbar
+/// <param name="owner">The element it scrolls, which says which way its lines go: in a right-to-left one
+/// the vertical bar is on the left, and the horizontal one has its start on the right.</param>
+internal sealed class Scrollbar(Element owner)
 {
     /// <summary>Shortest a thumb may get, so a very long document still leaves something to
     /// grab.</summary>
@@ -79,17 +81,17 @@ internal sealed class Scrollbar
     public Color TrackColorNow =>
         TrackHoverColor is { } hover ? Lerp.Color(TrackColor, hover, _t) : TrackColor;
 
-    /// <summary>Starts or reverses the expansion. <paramref name="owner"/> is marked dirty on
+    /// <summary>Starts or reverses the expansion. The owner is marked dirty on
     /// every animation step — the bar is painted by its owner, so nothing else would.</summary>
-    public void SetHover(bool hovered, Element owner)
+    public void SetHover(bool hovered)
     {
         if (hovered == _hovered) return;
         _hovered = hovered;
-        if (ExpandOnHover) Expand(hovered, owner);
+        if (ExpandOnHover) Expand(hovered);
     }
 
     // Apart from SetHover, which every pointer move over a bar calls: the closure is made on entry.
-    private void Expand(bool hovered, Element owner)
+    private void Expand(bool hovered)
     {
         float target = hovered ? 1f : 0f;
         _tween.Cancel();
@@ -107,7 +109,7 @@ internal sealed class Scrollbar
         // round 14). Once what is left is under half a pixel, and under half a step of the track's
         // colour, the bar takes its end value in that step and the tween stops. The steps before
         // it are the curve's own.
-        float reach = Reach(owner);
+        float reach = Reach();
 
         // Scaled by the distance left to travel, so reversing part-way through does not take a
         // full duration to cover the little that remains.
@@ -125,7 +127,7 @@ internal sealed class Scrollbar
     /// <summary>How far the whole way moves what is drawn: the track's width in device pixels
     /// (the thumb's moves less), and, when the track changes colour too, the largest step of a
     /// colour channel.</summary>
-    private float Reach(Element owner)
+    private float Reach()
     {
         float scale = owner.OverlayHost is IDisplayScaleHost { DisplayScale: > 0f and var s } ? s : 1f;
         float reach = MathF.Abs(ExpandedWidth - Width) * scale;
@@ -166,13 +168,24 @@ internal sealed class Scrollbar
     private static float ThumbLength(float viewport, float contentLength) =>
         Math.Max(MinThumbLength, viewport * (viewport / contentLength));
 
-    private static float ThumbStart(Rect contentBox, float contentLength, float offset, bool vertical)
+    private float ThumbStart(Rect contentBox, float contentLength, float offset, bool vertical)
     {
         float viewport = Viewport(contentBox, vertical);
         float thumb = ThumbLength(viewport, contentLength);
-        float ratio = Math.Clamp(offset / Math.Max(1, contentLength - viewport), 0, 1);
+        float ratio = Ratio(Math.Clamp(offset / Math.Max(1, contentLength - viewport), 0, 1), vertical);
         return TrackStart(contentBox, vertical) + ratio * (viewport - thumb);
     }
+
+    /// <summary>How far along its track a thumb is for how far the content is scrolled, both 0 to 1, or the
+    /// other way round: the same, but for a horizontal bar whose content starts on the right.</summary>
+    private float Ratio(float ratio, bool vertical) => !vertical && owner.IsRightToLeft ? 1f - ratio : ratio;
+
+    /// <summary>The bar's box, <paramref name="thickness"/> thick, along the edge of the content box it
+    /// runs at: the bottom one, or the one a line ends at.</summary>
+    private Rect BarBox(Rect contentBox, float thickness, bool vertical) =>
+        !vertical ? new Rect(contentBox.X, contentBox.Y + contentBox.Height - thickness, contentBox.Width, thickness)
+        : new Rect(owner.IsRightToLeft ? contentBox.X : contentBox.X + contentBox.Width - thickness,
+            contentBox.Y, thickness, contentBox.Height);
 
     /// <summary>Whether this bar is drawn at all: a view with nothing to scroll has none.</summary>
     public static bool IsVisible(Rect contentBox, float contentLength, bool vertical) =>
@@ -183,11 +196,8 @@ internal sealed class Scrollbar
     {
         if (!IsVisible(contentBox, contentLength, vertical)) return false;
 
-        return vertical
-            ? p.X >= contentBox.X + contentBox.Width - HitWidth && p.X <= contentBox.X + contentBox.Width
-              && p.Y >= contentBox.Y && p.Y <= contentBox.Y + contentBox.Height
-            : p.Y >= contentBox.Y + contentBox.Height - HitWidth && p.Y <= contentBox.Y + contentBox.Height
-              && p.X >= contentBox.X && p.X <= contentBox.X + contentBox.Width;
+        var bar = BarBox(contentBox, HitWidth, vertical);
+        return p.X >= bar.X && p.X <= bar.X + bar.Width && p.Y >= bar.Y && p.Y <= bar.Y + bar.Height;
     }
 
     /// <summary>
@@ -214,8 +224,8 @@ internal sealed class Scrollbar
             return ScrollbarHit.Thumb;
         }
 
-        float ratio = Math.Clamp(
-            (along - TrackStart(contentBox, vertical) - thumb / 2f) / (viewport - thumb), 0, 1);
+        float ratio = Ratio(Math.Clamp(
+            (along - TrackStart(contentBox, vertical) - thumb / 2f) / (viewport - thumb), 0, 1), vertical);
         trackOffset = ratio * (contentLength - viewport);
         return ScrollbarHit.Track;
     }
@@ -227,8 +237,8 @@ internal sealed class Scrollbar
         float viewport = Viewport(contentBox, vertical);
         float thumb = ThumbLength(viewport, contentLength);
         float thumbStart = (vertical ? p.Y : p.X) - grabOffset;
-        float ratio = Math.Clamp(
-            (thumbStart - TrackStart(contentBox, vertical)) / (viewport - thumb), 0, 1);
+        float ratio = Ratio(Math.Clamp(
+            (thumbStart - TrackStart(contentBox, vertical)) / (viewport - thumb), 0, 1), vertical);
         return ratio * (contentLength - viewport);
     }
 
@@ -257,11 +267,8 @@ internal sealed class Scrollbar
     /// <see cref="ScrollbarElement"/>'s <c>long</c> range.</summary>
     public void PaintAt(IRenderContext ctx, Rect contentBox, float thumbStart, float thumbLength, bool vertical)
     {
-        float viewport = Viewport(contentBox, vertical);
         float barW = TrackWidthNow;
         float thumbW = ThumbWidthNow;
-        float thumbLen = thumbLength;
-        float thumbPos = thumbStart;
 
         // Off the drawn width, not the resting one: a radius fixed to the resting width leaves
         // the expanding thumb with blunt ends halfway through the animation.
@@ -271,21 +278,10 @@ internal sealed class Scrollbar
         // The thumb is centred in the track, so it grows outward from the line it rests on.
         float inset = (barW - thumbW) / 2f;
 
-        if (vertical)
-        {
-            float x = contentBox.X + contentBox.Width - barW;
-            ctx.DrawRoundedRect(new Rect(x, contentBox.Y, barW, viewport),
-                trackRadius, TrackColorNow, Color.Transparent, default);
-            ctx.DrawRoundedRect(new Rect(x + inset, thumbPos, thumbW, thumbLen),
-                thumbRadius, ThumbColor, Color.Transparent, default);
-        }
-        else
-        {
-            float y = contentBox.Y + contentBox.Height - barW;
-            ctx.DrawRoundedRect(new Rect(contentBox.X, y, viewport, barW),
-                trackRadius, TrackColorNow, Color.Transparent, default);
-            ctx.DrawRoundedRect(new Rect(thumbPos, y + inset, thumbLen, thumbW),
-                thumbRadius, ThumbColor, Color.Transparent, default);
-        }
+        var bar = BarBox(contentBox, barW, vertical);
+        ctx.DrawRoundedRect(bar, trackRadius, TrackColorNow, Color.Transparent, default);
+        ctx.DrawRoundedRect(
+            vertical ? new Rect(bar.X + inset, thumbStart, thumbW, thumbLength) : new Rect(thumbStart, bar.Y + inset, thumbLength, thumbW),
+            thumbRadius, ThumbColor, Color.Transparent, default);
     }
 }

@@ -66,6 +66,11 @@ Text.New("Tout est bien qui finit bien.").Language("fr")
 
 A reader changes voice only if it has one for the language and its own setting for this is on.
 
+## Languages read from the right
+
+Hebrew, Arabic and others need the interface turned round as well: `app.LayoutDirection = LayoutDirection.Rtl`. See
+[Right-to-left layout](RIGHT-TO-LEFT.md).
+
 ## The names of keys
 
 A menu, a tooltip or a key chip names keys in the app's language. The names are in `HultUIStrings` too:

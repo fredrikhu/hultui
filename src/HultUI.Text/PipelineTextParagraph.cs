@@ -26,7 +26,7 @@ public sealed class PipelineTextParagraph : TextParagraph
     {
         _pipeline = pipeline;
         Layout = layout;
-        _alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph);
+        _alignFactor = TextAlignment.Factor(style.TextAlign, layout.IsRtlParagraph, style.LayoutDirection);
 
         // The pipeline gives empty text no line, and puts none after a final newline: the
         // newline sits between lines and nothing follows it. A caret needs a line in both. With

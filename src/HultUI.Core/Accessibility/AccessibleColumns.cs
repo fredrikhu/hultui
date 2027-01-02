@@ -60,26 +60,28 @@ internal abstract class AccessibleColumns
     /// sideways, by itself: scrolled out, or under the frozen columns.
     /// </summary>
     /// <param name="viewport">The table's viewport, on screen.</param>
-    /// <param name="scrolled">How far the table is scrolled sideways.</param>
-    public (Rect Box, bool Offscreen) Place(int column, Rect row, Rect viewport, float scrolled)
+    /// <param name="scrolled">How far the table is scrolled sideways, from where its rows start.</param>
+    /// <param name="rtl">Whether they start on the right.</param>
+    public (Rect Box, bool Offscreen) Place(int column, Rect row, Rect viewport, float scrolled, bool rtl = false)
     {
         var (left, width) = SpanOf(column, row.Width);
         bool frozen = IsFrozen(column);
         if (frozen) left += Math.Max(0f, scrolled);
-        var box = new Rect(row.X + left, row.Y, width, row.Height);
-        float from = viewport.X;
+        var box = new Rect(rtl ? row.Right - left - width : row.X + left, row.Y, width, row.Height);
+        float covered = 0f;
         if (!frozen)
-            for (int i = 0; i < Count && IsFrozen(i); i++) from += SpanOf(i, row.Width).Width;
-        return (box, box.Right <= from || box.X >= viewport.Right);
+            for (int i = 0; i < Count && IsFrozen(i); i++) covered += SpanOf(i, row.Width).Width;
+        return (box, rtl ? box.X >= viewport.Right - covered || box.Right <= viewport.X
+            : box.Right <= viewport.X + covered || box.X >= viewport.Right);
     }
 
     /// <summary>The column of the row at <paramref name="row"/> that is drawn at <paramref name="x"/>, both
     /// on screen: a frozen one over what scrolls under it. -1 for none.</summary>
-    public int ColumnAt(float x, Rect row, Rect viewport, float scrolled)
+    public int ColumnAt(float x, Rect row, Rect viewport, float scrolled, bool rtl = false)
     {
         for (int i = 0; i < Count; i++)
         {
-            var (box, _) = Place(i, row, viewport, scrolled);
+            var (box, _) = Place(i, row, viewport, scrolled, rtl);
             if (x >= box.X && x < box.Right) return i;
         }
         return -1;

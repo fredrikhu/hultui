@@ -12,7 +12,7 @@ public partial class RichTextEditorElement
 {
     private float _scrollY;
     private bool _needsScrollToCaret;
-    private readonly Scrollbar _bar = new();
+    private readonly Scrollbar _bar;
     private readonly List<Rect> _boxes = [];
 
     // Where the caret is drawn when a wrapped line's end and the next line's start are the same
@@ -528,7 +528,7 @@ public partial class RichTextEditorElement
         _bar.Contains(ScreenContentBox, _documentHeight, position, vertical: true);
 
     public void SetScrollbarHover(Point? position) =>
-        _bar.SetHover(position is { } p && IsPointOverScrollbar(p), this);
+        _bar.SetHover(position is { } p && IsPointOverScrollbar(p));
 
     public void UpdateScrollbarDrag(Point position)
     {

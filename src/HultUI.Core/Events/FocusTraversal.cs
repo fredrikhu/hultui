@@ -99,7 +99,7 @@ internal static class FocusTraversal
         var children = pressed.Children;
         if (children.Count == 0) return new TabPlace(pressed);
         at = pressed.PointerToLayout(at);
-        if (pressed is ScrollViewElement view) at = new Point(at.X + view.ScrollOffsetX, at.Y + view.ScrollOffsetY);
+        if (pressed is ScrollViewElement view) at = new Point(at.X + view.ScrollShiftX, at.Y + view.ScrollOffsetY);
         for (int i = children.Count - 1; i >= 0; i--)
         {
             // Out of the flow (a card's close button, a list's header), its place says nothing of the order.

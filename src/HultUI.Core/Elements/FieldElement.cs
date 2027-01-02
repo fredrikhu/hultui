@@ -201,7 +201,7 @@ public sealed class FieldElement : BoxElement
     /// <summary>The control's own edge, or null for one that has none (a check box, a slider, a group).</summary>
     private (Rect Box, CornerRadius Corners)? Edge() => _error is null || _outlineWidth <= 0 ? null : _link.Target switch
     {
-        BoxElement box and (TextInputElement or TextAreaElement or RichTextEditorElement) => (box.Layout.AbsoluteBorderBox, box.CornerRadius),
+        BoxElement box and (TextInputElement or TextAreaElement or RichTextEditorElement) => (box.Layout.AbsoluteBorderBox, box.CornersOnScreen),
         Element field and (DropdownElement or NumericUpDownElement or DatePickerElement or TimePickerElement or ColorPickerElement) => (field.Layout.AbsoluteBorderBox, _dropdownCorners),
         _ => null,
     };
