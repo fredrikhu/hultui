@@ -123,6 +123,12 @@ public sealed partial class TableView<T>
             .ItemHeight(RowHeight);
         list.AccessibleColumns = Told();
         if (HasMovable()) TakeColumns(list);
+        if (_editable)
+        {
+            TakeRows(list.Items);
+            list.TableKey = _listKey ??= OnListKey;
+            list.WithRef(_listRef);
+        }
         return list;
     }
 
@@ -158,17 +164,23 @@ public sealed partial class TableView<T>
     /// </summary>
     public Element Row(T item)
     {
-        var row = new RowElement { Columns = Tracks(), Table = this };
+        var row = new RowElement { Columns = Tracks(), Table = this, Item = item };
+        if (_editable && EditTrigger == TableEditTrigger.DoubleClick) row.On(_rowDoubleClicked ??= OnRowDoubleClick);
+        else if (_editable && EditTrigger == TableEditTrigger.Click) row.On(_rowClicked ??= OnRowClick);
+        var edit = _edit is { } open && SameRow(open.Item, item) ? open : null;
         var visible = VisibleColumns;
         float frozenAt = 0f;
         for (int i = 0; i < visible.Count; i++)
         {
             var column = visible[i];
-            var cell = new CellElement(i) { Align = column.Align };
-            if (column.Cell is { } build)
-                cell.AddChild(build(item));
+            CellElement cell;
+            if (edit is not null && ReferenceEquals(column, edit.Column))
+                cell = new EditCellElement(i, edit);
             else
-                cell.AddChild(CellText(column.Text?.Invoke(item) ?? "", column.Align));
+            {
+                cell = new CellElement(i) { Align = column.Align };
+                cell.AddChild(column.Cell is { } build ? build(item) : CellText(column.Text?.Invoke(item) ?? "", column.Align));
+            }
             Freeze(cell, visible, i, ref frozenAt);
             row.AddChild(cell.GridColumn(i));
         }
@@ -552,6 +564,9 @@ public sealed partial class TableView<T>
         /// <summary>Whose row it is, for finding the rows on screen (<see cref="ContentWidth"/>).</summary>
         public TableView<T>? Table;
 
+        /// <summary>The row's item; none for the header.</summary>
+        public T Item = default!;
+
         public GridTrack[] Columns
         {
             set
@@ -572,7 +587,9 @@ public sealed partial class TableView<T>
         internal override void PatchFrom(Element source)
         {
             base.PatchFrom(source);
-            if (source is RowElement row) Table = row.Table;
+            if (source is not RowElement row) return;
+            Table = row.Table;
+            Item = row.Item;
         }
     }
 
@@ -627,6 +644,8 @@ public sealed partial class TableView<T>
             Box.OverflowX = Overflow.Hidden;
         }
 
+        private protected virtual Thickness PaddingIn(TableTheme theme) => theme.CellPadding;
+
         // Its padding and placement are the theme's and its alignment's, compared on a themed twin
         // (which carries the incoming alignment).
         private protected override bool PatchMarksOwnLayout => GetType() == typeof(CellElement);
@@ -642,9 +661,10 @@ public sealed partial class TableView<T>
                 ColumnAlign.End => JustifyContent.FlexEnd,
                 _ => JustifyContent.FlexStart,
             };
-            if (BoxRead.Padding != t.CellPadding || FlexRead.JustifyContent != justify)
+            var padding = PaddingIn(t);
+            if (BoxRead.Padding != padding || FlexRead.JustifyContent != justify)
             {
-                Box.Padding = t.CellPadding;
+                Box.Padding = padding;
                 Flex.JustifyContent = justify;
                 MarkLayoutDirty();
             }

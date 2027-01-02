@@ -81,6 +81,7 @@ public sealed partial class TableView<T>
                 throw new ArgumentException(
                     $"Column \"{column.Id}\" is frozen after one that is not: frozen columns come first.", nameof(columns));
             pastUnfrozen |= !column.Frozen;
+            _editable |= column.SetText is not null;
         }
     }
 

@@ -724,8 +724,14 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
     }
 
+    /// <summary>A key that reached the list, for the table whose rows these are
+    /// (<see cref="Builders.TableView{T}.Body"/>): true when it used it. Not a handler of the app's
+    /// (<see cref="AppHasKeys"/>).</summary>
+    internal Func<KeyDownEvent, bool>? TableKey { get; set; }
+
     private protected override void OnKeyDown(KeyDownEvent e)
     {
+        if (TableKey?.Invoke(e) == true) return;
         if (ScrollSidewaysByKey(e)) return;
         if (!KeyboardScrollEnabled) { base.OnKeyDown(e); return; }
         if (!IsScrollKey(e)) return;   // not ours, or someone else's shortcut; let it bubble
@@ -2542,6 +2548,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             // Handlers aren't copied on patch, but this flag gates the mounted
             // instance's own handler, so it has to ride across.
             KeyboardScrollEnabled = vl.KeyboardScrollEnabled;
+            TableKey = vl.TableKey;
             // The live multi-selection lives on the mounted instance (it's mutated
             // by AT, not rebuilt), so only adopt the rebuilt set when it carries one.
             if (vl._multiSelected.Count > 0)

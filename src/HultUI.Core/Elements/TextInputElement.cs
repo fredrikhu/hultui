@@ -19,6 +19,10 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     private SelectionUnit _dragUnit;
     private (int Start, int End) _dragAnchor;
     private float _scrollOffset; // horizontal scroll for text wider than the box
+
+    /// <summary>Where a value narrower than the field stands in it: 0 at the start, 0.5 in the middle, 1 at
+    /// the end, as the numbers of a table's column. Set once, as the field is made.</summary>
+    private protected float TextPlace { get; init; }
     private IRenderContext? _renderCtx; // cached for hit-testing with real font metrics
     private CompositionState _composition;
     private readonly TextUndoHistory _history = new();

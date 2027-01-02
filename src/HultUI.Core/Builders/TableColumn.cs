@@ -66,6 +66,37 @@ public sealed class TableColumn<T>
     /// <summary>A cell of any content — an icon and a name, a badge, a progress bar.</summary>
     public Func<T, Element>? Cell { get; init; }
 
+    /// <summary>
+    /// Writes what the user typed into the row, and makes the column's cells ones that are edited in place
+    /// (<see cref="TableView{T}.BeginEdit"/>; a double click or F2, <see cref="TableView{T}.EditTrigger"/>).
+    /// Runs once, when the edit ends and the text is another than it began with, after
+    /// <see cref="Validate"/> had nothing against it; the table is built again after it. Rows that do not
+    /// change are replaced in the app's list: <c>(row, text) =&gt; rows[rows.IndexOf(row)] = row with { Name = text }</c>.
+    /// Null, the default, for a column that is only read. A cell that is a control already (a check box in a
+    /// <see cref="Cell"/>) needs none.
+    /// </summary>
+    public Action<T, string>? SetText { get; init; }
+
+    /// <summary>What the editor starts with, where that is not what the cell says: the bytes behind "1.5 MB".
+    /// Null for <see cref="Text"/>.</summary>
+    public Func<T, string>? EditText { get; init; }
+
+    /// <summary>What is wrong with a text for this cell, in words for its user ("Enter a number."); null when
+    /// it will do. Asked when the user leaves the cell with another text, and then after each change until it
+    /// will. Until then the cell stays open with that under it.</summary>
+    public Func<T, string, string?>? Validate { get; init; }
+
+    /// <summary>Whether this row's cell can be edited; null for every row's.</summary>
+    public Func<T, bool>? CanEdit { get; init; }
+
+    /// <summary>
+    /// An editor of the app's own in place of a text field: a dropdown, a date picker, or the field set up
+    /// (<see cref="TableCellEdit{T}.TextField"/>). Made once, when the edit starts, and the same element stays in
+    /// the cell to its end; it writes <see cref="TableCellEdit{T}.Text"/>, and calls
+    /// <see cref="TableCellEdit{T}.Commit"/> when a choice is the answer.
+    /// </summary>
+    public Func<TableCellEdit<T>, Element>? Editor { get; init; }
+
     /// <summary>The starting width, in layout units. A column with <see cref="Fill"/> set
     /// takes its share of what is left instead, and cannot be resized.</summary>
     public float Width { get; init; } = 120f;

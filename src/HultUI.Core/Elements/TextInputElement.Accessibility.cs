@@ -86,8 +86,9 @@ public partial class TextInputElement
     }
 
     /// <summary>The scroll that keeps the caret in view: what Render applies, and what a reader's
-    /// boxes are placed with before Render has applied it. Clamped so a value that shrank snaps back.</summary>
-    private static float ScrollToShow(float scroll, float caretX, float textWidth, float boxWidth, float caretWidth,
+    /// boxes are placed with before Render has applied it. Clamped so a value that shrank snaps back; below
+    /// zero where a value that fits stands away from the start (<see cref="TextPlace"/>).</summary>
+    private float ScrollToShow(float scroll, float caretX, float textWidth, float boxWidth, float caretWidth,
         float padding)
     {
         float maxScroll = Math.Max(0, textWidth + padding - boxWidth);
@@ -95,6 +96,7 @@ public partial class TextInputElement
             scroll = caretX - boxWidth + caretWidth + padding;
         if (caretX - scroll < 0)
             scroll = caretX;
+        if (TextPlace > 0f && textWidth + caretWidth < boxWidth) return (textWidth + caretWidth - boxWidth) * TextPlace;
         return Math.Clamp(scroll, 0, maxScroll);
     }
 
@@ -180,7 +182,7 @@ public partial class TextInputElement
             var box = owner.TextBox;
             float scroll = owner._composition.IsActive
                 ? owner._scrollOffset
-                : ScrollToShow(owner._scrollOffset, boundaries.Xs[Math.Clamp(owner.ToShown(owner._cursorPos), 0, shown.Length)],
+                : owner.ScrollToShow(owner._scrollOffset, boundaries.Xs[Math.Clamp(owner.ToShown(owner._cursorPos), 0, shown.Length)],
                     shown.Length > 0 ? ctx.MeasureText(shown, style).Width : 0, box.Width, owner.CursorWidth, style.FontSize);
             float height = ctx.MeasureText("X", style).Height;
             var window = owner.WindowContentBox;
