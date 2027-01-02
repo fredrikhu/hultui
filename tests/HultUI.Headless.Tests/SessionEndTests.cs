@@ -163,12 +163,37 @@ public class SessionEndTests
 
         var answer = rig.Session.AskToEndSession();
         Assert.True(answer.IsBlocked);
-        Assert.Null(answer.Reason);
+        Assert.Equal("Not everything could be saved.", answer.Reason);
         if (listens) Assert.Equal(["disk full"], failures);
 
         // Anyway: asked once more, as after a block.
         fails = false;
         rig.Session.EndSession();
+        Assert.Equal(["ending ShutDown", "ending ShutDown, no block", "terminating", "closed"], rig.Told);
+    }
+
+    /// <summary>Windows is told yes while a long save goes on (it waits at the end instead), so a save that
+    /// fails then cannot block. The app gets its last chance all the same.</summary>
+    [Fact]
+    public void WorkThatFailsAfterTheEndBegan_AsksOnceMore_WithNoBlock()
+    {
+        var saved = new TaskCompletionSource();
+        var draft = new TaskCompletionSource();
+        using var rig = new Rig(request => request.WaitFor(request.CanBlock ? saved.Task : draft.Task, "Saving Report.txt."));
+        var failures = new List<string>();
+        rig.App.UnhandledException += report => { failures.Add(report.Exception.Message); report.Handled = true; };
+
+        rig.Session.AskToEndSession();
+        var end = rig.Session.EndSession();
+        saved.SetException(new IOException("disk full"));
+        rig.Session.PumpFrame();
+        Assert.Equal(["disk full"], failures);
+        Assert.Equal(["ending ShutDown", "ending ShutDown, no block"], rig.Told);
+        Assert.True(end.IsWaiting);
+
+        draft.SetResult();
+        rig.Session.Application.RunFrame(TimeSpan.Zero);
+        Assert.False(end.IsWaiting);
         Assert.Equal(["ending ShutDown", "ending ShutDown, no block", "terminating", "closed"], rig.Told);
     }
 
@@ -188,7 +213,7 @@ public class SessionEndTests
         rig.App.UnhandledException += report => report.Handled = true;
         var answer = rig.Session.AskToEndSession();
         Assert.True(answer.IsBlocked);
-        Assert.Null(answer.Reason);
+        Assert.Equal("Not everything could be saved.", answer.Reason);
     }
 
     /// <summary>An answer given after an <c>await</c> comes too late, and says so.</summary>

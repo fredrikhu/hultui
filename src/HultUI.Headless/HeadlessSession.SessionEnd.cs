@@ -57,9 +57,8 @@ public sealed class HeadlessSessionEnd
     public bool IsWaiting => !_ask.IsAnswered;
 
     /// <summary>The app blocked the session's end (<see cref="SessionEndRequest.Block"/>).</summary>
-    public bool IsBlocked => _ask.IsAnswered && !_ask.Ends;
+    public bool IsBlocked => _ask.IsBlocked;
 
-    /// <summary>What Windows would show beside the app's name while it waits or is blocked; null for its own
-    /// words.</summary>
+    /// <summary>What Windows would show beside the app's name while it waits or is blocked.</summary>
     public string? Reason => _ask.Text;
 }

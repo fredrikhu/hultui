@@ -118,6 +118,64 @@ public sealed class SessionEndTests
         finally { WindowsSessionEnd.ExitMs = before; }
     }
 
+    /// <summary>A question held for over five seconds ends badly: Windows kills the app at its answer, and an
+    /// installer has stopped listening. So the answer is yes in time, and the end waits for the work with
+    /// the reason up.</summary>
+    [Fact]
+    public async Task Windows_LongWork_IsAgreedToInTime_AndWaitedForInTheEnd()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        int answer = WindowsSessionEnd.AnswerMs, exit = WindowsSessionEnd.ExitMs;
+        (WindowsSessionEnd.AnswerMs, WindowsSessionEnd.ExitMs) = (300, 100);
+        try
+        {
+            var (watch, app, window) = Start();
+            using var _ = watch;
+            var question = Send(window, WM_QUERYENDSESSION, 0, 0);
+            app.Next("asked")!.Wait("Saving Report.txt.");
+            Assert.Equal(1, await question);
+            Assert.Equal("Saving Report.txt.", ShownReason(window));
+
+            var end = Send(window, WM_ENDSESSION, 1, 0);
+            var ask = app.Next("ends")!;
+            await Task.Delay(500);
+            Assert.False(end.IsCompleted);
+            Assert.Equal("Saving Report.txt.", ShownReason(window));
+            ask.Agree();
+            await end;
+        }
+        finally { (WindowsSessionEnd.AnswerMs, WindowsSessionEnd.ExitMs) = (answer, exit); }
+    }
+
+    /// <summary>An app that does not hear the question, busy on its UI thread, may have something to lose:
+    /// the user decides. Nor is it ended after five seconds once they have.</summary>
+    [Fact]
+    public async Task Windows_ABusyApp_Blocks_AndItsEndIsHeldWithAReason()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        int answer = WindowsSessionEnd.AnswerMs, exit = WindowsSessionEnd.ExitMs;
+        (WindowsSessionEnd.AnswerMs, WindowsSessionEnd.ExitMs) = (200, 100);
+        try
+        {
+            var (watch, app, window) = Start();
+            using var _ = watch;
+            Assert.Equal(0, await Send(window, WM_QUERYENDSESSION, 0, 0));
+            Assert.Equal("Still working.", ShownReason(window));
+            app.Next("asked");
+            await Send(window, WM_ENDSESSION, 0, 0);
+            app.Next("stays");
+            Assert.Null(ShownReason(window));
+
+            var end = Send(window, WM_ENDSESSION, 1, 0);
+            var ask = app.Next("ends")!;
+            Assert.True(SpinWait.SpinUntil(() => ShownReason(window) == "Still working.", 10_000));
+            Assert.False(end.IsCompleted);
+            ask.Agree();
+            await end;
+        }
+        finally { (WindowsSessionEnd.AnswerMs, WindowsSessionEnd.ExitMs) = (answer, exit); }
+    }
+
     /// <summary>An application disposed while Windows waits for it does not keep Windows waiting.</summary>
     [Fact]
     public async Task Windows_AnAppThatIsGone_Agrees()

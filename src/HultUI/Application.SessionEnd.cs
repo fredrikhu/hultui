@@ -1,4 +1,5 @@
 using HultUI.Core.Events;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 using HultUI.Core.Threading;
 
@@ -104,7 +105,7 @@ public sealed partial class Application
     {
         if (request.IsBlocked)
         {
-            ask.Block(request.BlockText);
+            ask.Block(request.BlockText ?? HultUIStrings.Current.SessionEndNotSaved);
             return;
         }
         WhenWorkIsDone(ask, request, () =>
@@ -113,7 +114,7 @@ public sealed partial class Application
             {
                 // Not saved: the user decides, and shutting down anyway asks the app again.
                 request.Close(failed: true);
-                ask.Block(null);
+                ask.Block(HultUIStrings.Current.SessionEndNotSaved);
             }
             else ask.Agree();
         });
@@ -166,6 +167,18 @@ public sealed partial class Application
         var request = _sessionEnd!;
         WhenWorkIsDone(ask, request, () =>
         {
+            if (TellFailedWork(request) && request.CanBlock)
+            {
+                // It failed when it was too late to block for it: the same last chance.
+                RaiseSessionEnding(ask);
+                request = _sessionEnd!;
+                WhenWorkIsDone(ask, request, End);
+            }
+            else End();
+        });
+
+        void End()
+        {
             try
             {
                 TellFailedWork(request);
@@ -174,6 +187,6 @@ public sealed partial class Application
                 Quit();
             }
             finally { ask.Agree(); }
-        });
+        }
     }
 }

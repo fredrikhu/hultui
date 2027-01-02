@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using HultUI.Core.Localization;
 using HultUI.Core.Platform;
 
 namespace HultUI.Platform.SDL3;
@@ -13,8 +14,12 @@ namespace HultUI.Platform.SDL3;
 /// have returned from <c>WM_ENDSESSION</c>. Taken on the UI thread, everything the app does at its end would
 /// have to happen inside that message, with no loop running: no <c>await</c>, and never what follows
 /// <c>Application.Run</c>. Here the UI thread does it in its own time while this thread keeps Windows
-/// waiting, which it may for as long as it takes, with the app's reason on the screen after five
-/// seconds. The app's own windows agree at once (<c>DefWindowProc</c>), and one no is enough.</para>
+/// waiting. The app's own windows agree at once (<c>DefWindowProc</c>), and one no is enough.</para>
+///
+/// <para><b>The question is answered within four seconds</b>, and long work is waited for in the end instead.
+/// An app that still holds the question after five seconds is ended within 50 ms of its answer, or of
+/// "Shut down anyway", and an installer no longer listens to it. In the end, with a reason text, Windows
+/// waits (all seen in a virtual machine, 2027-01-02).</para>
 ///
 /// <para>The window is never shown, and not a message-only one, which is not asked. Windows lets a hidden
 /// window block only with a reason text.</para>
@@ -25,6 +30,10 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     /// <summary>How long the process has to go by itself once the app has closed: what follows
     /// <c>Application.Run</c>. Windows ends it then. What it gives an app without a window at all.</summary>
     internal static int ExitMs = 5000;
+
+    /// <summary>How long a message of Windows' goes without an answer or a reason text. Windows gives it
+    /// five seconds.</summary>
+    internal static int AnswerMs = 4000;
 
     // The window's procedure runs on the thread that made it, which has one watch.
     [ThreadStatic] private static WindowsSessionEnd? t_watch;
@@ -109,23 +118,35 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     private bool Asked(uint flags)
     {
         bool forced = (flags & ENDSESSION_CRITICAL) != 0;
+        if (!forced) ShowNothing();   // the last question's
         var ask = Begin(flags, canBlock: !forced);
         _follower.SessionEndAsked(ask);
         // Forced, no answer counts, and Windows ends an app that takes over a second to give one. What
         // the app waits for it waits for when the session ends.
         if (forced) return true;
         // Another message may come while this one waits: the end itself, or the question again.
-        WaitUntil(() => Show(ask) && ask.IsAnswered || _ask != ask || _disposed);
+        WaitUntil(() => Show(ask) && ask.IsAnswered || _ask != ask || _disposed, AnswerMs);
         if (_ask != ask || _disposed) return true;
-        // The reason stays for as long as the app blocks: Windows shows it after this returns.
-        if (ask.Ends) ShowNothing();
-        return ask.Ends;
+        // It objects to nothing and has work to finish, which the end waits for. The reason stays up.
+        if (ask.Waits) return true;
+        if (ask.IsAnswered && !ask.IsBlocked)
+        {
+            ShowNothing();
+            return true;
+        }
+        // The reason stays for as long as the app blocks: Windows shows it after this returns. An app
+        // that has not heard the question yet, busy on its UI thread, may have something to lose.
+        if (!ask.IsBlocked) Show(HultUIStrings.Current.SessionEndBusy);
+        return false;
     }
 
     private void Ends(uint flags)
     {
         var ask = Begin(flags, canBlock: false);
         _follower.SessionEnds(ask);
+        // Without a reason text Windows ends the process after five seconds.
+        WaitUntil(() => Show(ask) && ask.IsAnswered || _disposed, AnswerMs);
+        if (_shown is null && !ask.IsAnswered && !_disposed) Show(HultUIStrings.Current.SessionEndBusy);
         WaitUntil(() => Show(ask) && ask.IsAnswered || _disposed);
         // The app has saved and closed its windows, and Run returns. Once this returns Windows ends the
         // process at once; it gets a while to go by itself.
@@ -145,20 +166,22 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
         var reason = (flags & ENDSESSION_CLOSEAPP) != 0 ? SessionEndReason.CloseApp
             : (flags & ENDSESSION_LOGOFF) != 0 ? SessionEndReason.SignOut
             : SessionEndReason.ShutDown;
-        ShowNothing();
         return _ask = new SessionEndAsk(reason, canBlock, () => _changed.Set());
     }
 
     /// <summary>Puts the ask's text on Windows' shutdown screen. Only the window's own thread may.</summary>
     private bool Show(SessionEndAsk ask)
     {
-        if (ask.Text is { } text && text != _shown)
-        {
-            // Beyond this Windows cuts it off.
-            ShutdownBlockReasonCreate(_window, text.Length > MaxReason ? text[..(MaxReason - 1)] + "…" : text);
-            _shown = text;
-        }
+        if (ask.Text is { } text) Show(text);
         return true;
+    }
+
+    private void Show(string text)
+    {
+        if (text == _shown) return;
+        // Beyond this Windows cuts it off.
+        ShutdownBlockReasonCreate(_window, text.Length > MaxReason ? text[..(MaxReason - 1)] + "…" : text);
+        _shown = text;
     }
 
     private void ShowNothing()

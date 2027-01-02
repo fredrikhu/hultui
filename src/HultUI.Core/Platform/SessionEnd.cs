@@ -44,42 +44,41 @@ internal interface ISessionEndFollower
 /// <summary>One question from the system, between the thread it came on and the UI thread.</summary>
 internal sealed class SessionEndAsk(SessionEndReason reason, bool canBlock, Action? changed = null)
 {
+    private enum State { Asked, Waits, Agreed, Blocked }
+
     private volatile string? _text;
-    private volatile int _answer;
+    private volatile State _state;
 
     public SessionEndReason Reason { get; } = reason;
 
     /// <summary>Whether a no would be heard: not when the user shuts down anyway.</summary>
     public bool CanBlock { get; } = canBlock;
 
-    /// <summary>What the system shows beside the app's name while it waits for it, or for as long as it
-    /// blocks; null for the system's own words.</summary>
+    /// <summary>What the system shows beside the app's name while it waits for it or is blocked.</summary>
     public string? Text => _text;
 
-    public bool IsAnswered => _answer != 0;
+    public bool IsAnswered => _state is State.Agreed or State.Blocked;
 
-    /// <summary>Whether the app lets the session end.</summary>
-    public bool Ends => _answer == 1;
+    /// <summary>The app has heard it, objects to nothing, and has work to finish first.</summary>
+    public bool Waits => _state == State.Waits;
 
-    /// <summary>The answer takes a while, for this.</summary>
-    public void Wait(string text)
-    {
-        _text = text;
-        changed?.Invoke();
-    }
+    public bool IsBlocked => _state == State.Blocked;
+
+    /// <summary>The answer is yes, once the app has finished <paramref name="text"/>.</summary>
+    public void Wait(string text) => Set(State.Waits, text);
 
     /// <summary>The session may end.</summary>
-    public void Agree() => Answer(1);
+    public void Agree() => Set(State.Agreed, null);
 
     /// <summary>It may not, for this.</summary>
-    public void Block(string? text)
-    {
-        _text = text;
-        Answer(2);
-    }
+    public void Block(string text) => Set(State.Blocked, text);
 
-    private void Answer(int answer)
+    // On the UI thread alone.
+    private void Set(State state, string? text)
     {
-        if (Interlocked.CompareExchange(ref _answer, answer, 0) == 0) changed?.Invoke();
+        if (IsAnswered) return;
+        _text = text;
+        _state = state;
+        changed?.Invoke();
     }
 }

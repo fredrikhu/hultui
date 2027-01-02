@@ -526,6 +526,12 @@ public class HultUIStrings : StringTable
     public virtual string ProgramNotStarted(string program, string reason) => $"Couldn't start {program}: {reason}";
     /// <summary>Why a file did not open.</summary>
     public virtual string NothingOpensFiles => "Nothing on this computer opens files (xdg-open is missing)";
+
+    /// <summary>Why the computer waits to shut down, when the app has not said: it has not finished yet. Windows
+    /// shows it under the app's name.</summary>
+    public virtual string SessionEndBusy => "Still working.";
+    /// <summary>Why the computer does not shut down, when the app has not said: saving failed.</summary>
+    public virtual string SessionEndNotSaved => "Not everything could be saved.";
 }
 
 /// <summary>A column a table is sorted by, as <see cref="HultUIStrings.TableSortedBy"/> is told it.</summary>

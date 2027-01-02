@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The app that signs out and shuts down in the reader VM: docs/design/SESSION-END.md. In no solution:
-       only Publish-GuestApps.ps1 builds it (-Apps session-end). -->
+       only Publish-GuestApps.ps1 builds it (-Apps sessionend). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>$(HultUITargetFramework)</TargetFramework>
