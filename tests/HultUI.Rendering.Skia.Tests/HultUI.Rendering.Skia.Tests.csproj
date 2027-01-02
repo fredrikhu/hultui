@@ -51,6 +51,7 @@
     <Compile Include="..\Shared\Direct3DMessages.cs" Link="Shared\Direct3DMessages.cs" />
     <Compile Include="..\Shared\OpenGLMessages.cs" Link="Shared\OpenGLMessages.cs" />
     <Compile Include="..\Shared\PdfFile.cs" Link="Shared\PdfFile.cs" />
+    <Compile Include="..\Shared\GifFile.cs" Link="Shared\GifFile.cs" />
   </ItemGroup>
 
 </Project>

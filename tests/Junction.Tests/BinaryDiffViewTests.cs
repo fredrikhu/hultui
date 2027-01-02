@@ -2,6 +2,7 @@ using System.Reflection;
 using HultUI.Core.Accessibility;
 using HultUI.Core.Events;
 using HultUI.Headless;
+using HultUI.Tests.Shared;
 using Xunit;
 
 namespace Junction.Tests;
@@ -97,17 +98,34 @@ public class BinaryDiffViewTests
         });
     }
 
+    /// <summary>A GIF that changed plays beside what it was, with a button to pause it.</summary>
+    [Fact]
+    public void AGifThatMovesPlaysAndPauses()
+    {
+        byte[] Gif(int frames) => GifFile.Write(40, 30, [0xFF0000, 0x00FF00], 0,
+            [.. Enumerable.Range(0, frames).Select(i => GifFrame.Fill(i % 2, 0, 0, 40, 30))]);
+        Hosted((session, _) =>
+        {
+            PumpUntilVisible(session, "Image changed");
+            session.Window.FindByRole(AccessibilityRole.Button, "Pause the picture")!.Click();
+            session.PumpFrames(2);
+            Assert.True(Contains(session, "Play the picture"), session.Window.DumpAccessibilityTree());
+            Assert.False(Contains(session, "Pause the picture"));
+        }, "assets/clip.gif", Gif(1), Gif(2));
+    }
+
     // ── harness ──────────────────────────────────────────────────────────
 
     /// <summary>Mounts the app over a repository whose only working change is a modified
     /// binary file, so the Changes view selects it without any driving.</summary>
-    private static void Hosted(Action<HeadlessSession, JunctionApp> body)
+    private static void Hosted(Action<HeadlessSession, JunctionApp> body, string file = "assets/logo.pdf",
+        byte[]? before = null, byte[]? after = null)
     {
         using var repo = TempRepo.CreateWithInitialCommit();
-        repo.WriteBytes("assets/logo.pdf", Blob(600, 0));
+        repo.WriteBytes(file, before ?? Blob(600, 0));
         repo.Git("add", "-A");
         repo.Git("commit", "-m", "add a binary asset");
-        repo.WriteBytes("assets/logo.pdf", Blob(1400, 3));
+        repo.WriteBytes(file, after ?? Blob(1400, 3));
 
         using var session = HeadlessSession.Create(1400, 900);
         JunctionApp? app = null;

@@ -103,6 +103,8 @@ platform.
 The session clock only moves when you move it. Everything time-dependent is driven by it:
 
 - **Animations / tooltip delays** advance by the pumped delta. A 1 s tween completes after exactly 1 s of pumped virtual time — machine speed is irrelevant.
+- **GIFs** (`SkiaAnimatedImageSource`) show the frame that the clock says, however long it takes to decode, and the render log records
+  `frame=N` for each one drawn.
 - **Double-click detection** (400 ms window) reads the session clock: two `Click`s with no `AdvanceTime` between them are always a double-click; `AdvanceTime(401 ms)` between them never is.
 
 ```csharp

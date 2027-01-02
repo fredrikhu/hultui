@@ -734,6 +734,7 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
             foreach (var owner in left) (owner as IWindowClaimant)?.LeftWindow();
         }
         EndPictures(static (_, _) => true);
+        _repaintHandle?.Close();
         // Out of its owner's list, and its own owned windows on their own.
         _owner?._owned.Remove(this);
         _owner = null;

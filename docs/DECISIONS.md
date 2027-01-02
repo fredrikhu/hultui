@@ -2049,6 +2049,39 @@ and reported that `VideoElement` had lost an interface which was internal all al
 
 **The documentation site follows releases, not `main`**: it describes what people install.
 
+### SVG files are read by HultUI itself, and a GIF plays where it is drawn (2027-01-02)
+
+**SVG: a reader of our own**, in `src/HultUI.Rendering.Skia/Svg`, about 3,900 lines. What was weighed:
+
+- **Skia's own.** Skia has an SVG module, and SkiaSharp does not build it in. Its `SKSvgCanvas` only writes SVG.
+- **The package Svg.Skia** (6.0.0). It draws more than we do: animation, for one. It brings seven assemblies from several projects, about
+  2 MB, a CSS parser and an SVG object model built on reflection among them. Every app on HultUI would carry them, and the
+  renderer has only SkiaSharp and HarfBuzz now. Each of them would also have to keep up with SkiaSharp's versions.
+- **A package of ours around it**, for the apps that want it. Then the framework itself, a rich text document and `SkiaImages` could not
+  show an SVG file, and an app would have two kinds of pictures.
+
+What it costs is that we look after it. It was held against Chromium's drawing: 88 files written for it, one a feature, and 664
+from test sets and projects, looked alike except for fonts. 15,441 icons, flags and logos from npm were drawn without an error.
+
+**It is made into pixels at the size it is drawn**, not drawn from its shapes each frame: an icon is then a texture, as Phosphor's are.
+While its size changes its shapes are drawn instead, so dragging a window's edge does not make pixels for every width. In a PDF they
+stay shapes. A pattern is the exception: Skia turns one into a picture of one pixel to the point, which was blurred, so the tile is made
+into a picture at the page's 288 dots to the inch first.
+
+**Its text is drawn as outlines.** Gradients and strokes then work on it as on any shape, and a PDF needs no font for it. The cost is
+that it cannot be searched in the PDF.
+
+**It reads nothing but the file, and gives up in time.** An app shows files from people it does not know. A file cannot name another
+file or an address, entities are counted, and the elements, layers and tiles drawn have limits. 80,000 files damaged at random were drawn to
+look for crashes.
+
+**GIFs: the source keeps the time, not the element.** The same picture in two places then shows one frame, and it plays on a canvas and in a
+document, which have no element for it. It moves only while something draws it. Each frame drawn asks for the next, so a picture out of
+view stops with nothing to unregister. Pausing for a user who asked for less motion is the default, because the app that forgets it is
+the usual one.
+
+**`SkiaImageSource` was left as it is**: a still picture, also of a GIF. An app that updates HultUI should not find its thumbnails moving.
+
 ### Windows shutting down is a question of its own, not a window's close (2027-01-02)
 
 `Application.SessionEnding` asks, and `Window.CloseRequested` is not raised. WinForms and WPF raise a window's closing event for it, with a

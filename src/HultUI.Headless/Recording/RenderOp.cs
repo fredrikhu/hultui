@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text;
 using HultUI.Core.Primitives;
+using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
+using HultUI.Rendering.Skia;
 
 namespace HultUI.Headless.Recording;
 
@@ -44,6 +46,10 @@ internal static class OpFormat
         if (rounded == 0f) rounded = 0f;
         return rounded.ToString("0.##", CultureInfo.InvariantCulture);
     }
+
+    /// <summary>Which frame of an animated picture is painted; nothing for any other.</summary>
+    public static string Frame(IImageSource source)
+        => source is SkiaAnimatedImageSource animated ? $" frame={animated.CurrentFrame}" : "";
 
     public static string Fmt(Rect r)
         => $"({F(r.X)},{F(r.Y)} {F(r.Width)}x{F(r.Height)})";

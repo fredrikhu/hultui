@@ -5,6 +5,30 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### GIFs move
+
+**New.** `SkiaAnimatedImageSource.FromFile("waves.gif")` is a picture that moves, from a GIF or an animated WebP. Give it to an
+`Image`, a canvas or a rich text document as any other. It has `Play`, `Pause`, `Restart`, `CurrentFrame`, `Plays` and `Ended`. Out of view it
+stands still and costs nothing, and for a user who asked the desktop for less motion it waits for `Play`.
+
+**What to do.** `SkiaImageSource` still shows the first frame, so nothing in your app starts to move by itself. Where you want it to,
+use the new source and give it a button to pause it.
+
+**Why.** See `docs/ELEMENTS.md` §8.
+
+### SVG files are drawn
+
+**New.** `SkiaSvgImageSource.FromFile("logo.svg")` draws an SVG file, sharp at every size and on every monitor, and as shapes in a PDF.
+`WithColor(color)` says what `currentColor` is, and `Tinted(color)` draws all of it in one colour. It has gradients, patterns, clips, masks,
+filters, text and style sheets. Scripts, animation and HTML inside the file are left out, and nothing is read or fetched from elsewhere.
+
+**New.** `SkiaImages.FromFile` and `FromBytes` read a picture whatever it holds: a photo, a GIF that moves or an SVG file. Use it for files
+your app did not choose.
+
+**What to do.** Nothing. If your app has an SVG library only to show files, you may not need it any more.
+
+**Why.** See `docs/ELEMENTS.md` §8 and `docs/DECISIONS.md`.
+
 ### An app is asked before Windows signs out or shuts down
 
 **New.** `Application.SessionEnding` is raised when Windows is about to sign out, shut down or restart, or when an installer needs the app
