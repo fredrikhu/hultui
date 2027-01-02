@@ -192,11 +192,12 @@ public sealed partial class FluentApp : Component
     /// <summary>One row of the gallery's table.</summary>
     public sealed record Download(string Name, string Type, long Size, DateTime Added);
 
-    /// <summary>The gallery's table: sorts from its headers, resizes from their edges, and hides
-    /// columns from a right press on the header.</summary>
+    /// <summary>The gallery's table: sorts from its headers, resizes from their edges, moves a column
+    /// that is dragged by its header, and hides columns from a right press on the header. A name is
+    /// changed in its cell.</summary>
     public readonly TableView<Download> Downloads;
 
-    public static readonly Download[] DownloadRows =
+    public readonly List<Download> DownloadRows =
     [
         new("Quarterly report.pdf", "PDF document", 2_480_312, new DateTime(2026, 10, 2, 9, 41, 0)),
         new("Holiday photos.zip", "Compressed folder", 384_902_144, new DateTime(2026, 9, 28, 18, 5, 0)),
@@ -207,6 +208,14 @@ public sealed partial class FluentApp : Component
         new("podcast-episode-112.mp3", "MP3 audio", 58_720_256, new DateTime(2026, 9, 3, 7, 15, 0)),
         new("README.txt", "Text document", 1_024, new DateTime(2026, 7, 21, 16, 48, 0)),
     ];
+
+    /// <summary>A row is a record: one with the new name takes its place.</summary>
+    private void Rename(Download row, string name)
+    {
+        var renamed = row with { Name = name.Trim() };
+        DownloadRows[DownloadRows.IndexOf(row)] = renamed;
+        if (ChosenDownload == row) ChosenDownload = renamed;
+    }
 
     private static string FormatSize(long bytes) => bytes switch
     {
@@ -223,7 +232,11 @@ public sealed partial class FluentApp : Component
         Downloads = new TableView<Download>(
         [
             new TableColumn<Download> { Id = "name", Header = "Name", Fill = 1, CanHide = false,
-                Text = d => d.Name, Compare = (a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase) },
+                Text = d => d.Name, Compare = (a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase),
+                SetText = Rename,
+                Validate = (d, name) => name.Trim().Length == 0 ? "Enter a name."
+                    : DownloadRows.Any(other => other != d && string.Equals(other.Name, name.Trim(), StringComparison.OrdinalIgnoreCase))
+                        ? "Another file has this name." : null },
             new TableColumn<Download> { Id = "type", Header = "Type", Width = 150,
                 Text = d => d.Type, Compare = (a, b) => string.Compare(a.Type, b.Type, StringComparison.CurrentCultureIgnoreCase) },
             new TableColumn<Download> { Id = "size", Header = "Size", Width = 96, Align = ColumnAlign.End,

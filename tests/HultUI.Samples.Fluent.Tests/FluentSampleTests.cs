@@ -378,6 +378,26 @@ public class FluentSampleTests
         Assert.Equal("setup-x64.msi", app.ChosenDownload?.Name);
         var chosen = Assert.Single(session.Window.FindByRole(AccessibilityRole.Table, "Downloads")!.Node.Children, r => r.IsSelected == true);
         Assert.StartsWith("setup-x64.msi, Type Windows Installer", chosen.Name);
+
+        // Its name is changed in its cell, and another file's is refused there.
+        session.Window.PressKey(KeyCode.F2);
+        session.PumpFrames(2);
+        session.Window.TypeText("readme.txt");
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrames(2);
+        Assert.Equal("Another file has this name.", app.Downloads.Editing?.Error);
+        session.Window.PressKey(KeyCode.A, KeyModifiers.Ctrl);
+        session.Window.TypeText("setup.msi");
+        session.Window.PressKey(KeyCode.Enter);
+        session.PumpFrames(2);
+        Assert.Null(app.Downloads.Editing);
+        Assert.Equal("setup.msi", app.ChosenDownload?.Name);
+        Assert.Equal("setup.msi", list.Items[1].Name);
+        Assert.True(list.IsFocused);
+
+        var first = LayoutProbe.Descendants<TextElement>(list).First(t => t.Content == "Holiday photos.zip");
+        session.Window.Click(first);
+        Assert.Equal("Holiday photos.zip", app.ChosenDownload?.Name);
     }
 
     /// <summary>

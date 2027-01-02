@@ -392,8 +392,9 @@ public sealed partial class TableView<T>
 
     // ──── Elements ────
 
-    /// <summary>The cell being edited: a field's fill under the editor, and a ring in the field's colour, or the
-    /// error's.</summary>
+    /// <summary>The cell being edited: a field's fill under the editor, and a ring round it in the focus ring's
+    /// colour, or the error's. Not the field's border colour, which a theme whose fields have no border, or one
+    /// that only tints them, leaves out.</summary>
     internal sealed class EditCellElement : CellElement
     {
         internal const float RingWidth = 2f;
@@ -422,10 +423,10 @@ public sealed partial class TableView<T>
         protected internal override void ApplyTheme(Theme theme)
         {
             base.ApplyTheme(theme);
-            BackgroundColor = theme.TextInput.Background is { A: 255 } fill ? fill : theme.Background;
+            BackgroundColor = (theme.TextInput.FocusBackground ?? theme.TextInput.Background) is { A: 255 } fill ? fill : theme.Background;
             // Not a selected row's.
             Inherited.TextColor = theme.TextColor;
-            _ring = theme.TextInput.FocusBorderColor ?? theme.Primary;
+            _ring = theme.FocusRing;
             _error = theme.ErrorColor;
         }
 
@@ -466,9 +467,9 @@ public sealed partial class TableView<T>
             Flex.FlexGrow = 1;
             Flex.FlexShrink = 1;
             Box.MinWidth = Dimension.Px(0);
+            // The ring's.
+            Box.Padding = new Thickness(EditCellElement.RingWidth);
             var editor = edit.Column.Editor?.Invoke(edit) ?? edit.TextField();
-            // The field's own padding leaves the ring free.
-            if (editor is not CellTextField) Box.Padding = new Thickness(EditCellElement.RingWidth);
             if (editor.Flex.FlexGrow == 0) editor.Flex.FlexGrow = 1;
             AddChild(editor);
 
@@ -699,7 +700,12 @@ public sealed partial class TableView<T>
             var size = Inherited.FontSize;
             base.ApplyTheme(theme);
             Inherited.FontSize = size;
-            var padding = theme.Table.CellPadding;
+            FocusBackground = null;   // the cell has it
+            // The cells', less what the ring takes of it.
+            var cell = theme.Table.CellPadding;
+            const float ring = EditCellElement.RingWidth;
+            var padding = new Thickness(Math.Max(0f, cell.Top - ring), Math.Max(0f, cell.Right - ring),
+                Math.Max(0f, cell.Bottom - ring), Math.Max(0f, cell.Left - ring));
             if (BoxRead.Padding == padding) return;
             Box.Padding = padding;
             MarkLayoutDirty();

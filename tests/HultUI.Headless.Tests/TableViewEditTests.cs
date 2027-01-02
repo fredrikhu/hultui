@@ -290,6 +290,18 @@ public sealed class TableViewEditTests
         Assert.Equal((start.After, start.Before), (end.Before, end.After));
     }
 
+    /// <summary>Round the editor, which would paint over it: a field with a fill of its own for the focus did.</summary>
+    [Fact]
+    public void TheRing_IsClearOfTheEditor()
+    {
+        using var f = Open();
+        f.DoubleClick(0, 1);
+        var cell = f.RowAt(0).Children[1].WindowBorderBox;
+        var field = f.Field!.WindowBorderBox;
+        const float ring = TableView<Row>.EditCellElement.RingWidth;
+        Assert.Equal(new Rect(cell.X + ring, cell.Y + ring, cell.Width - 2 * ring, cell.Height - 2 * ring), field);
+    }
+
     // ── A screen reader ──
 
     /// <summary>A reader at a cell hears that it can be edited, by an action on it, and begins it with that.</summary>

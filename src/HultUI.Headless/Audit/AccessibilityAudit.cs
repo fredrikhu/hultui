@@ -198,12 +198,14 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
     }
 
     /// <summary>Whether a press on it does something: a control, or an element with a click handler that is
-    /// not there to swallow clicks on a dialog's or a menu's own ground. A column header is a control
+    /// not there to swallow clicks on a dialog's or a menu's own ground, or round the editor of a table's
+    /// cell (the framework's own handler; an app's on a cell does something). A column header is a control
     /// only where it sorts.</summary>
     private static bool TakesPress(Item item) =>
         (IsControl(item.Role) && item.Role != AccessibilityRole.ColumnHeader)
         || (item.Own && item.Element is not TextElement && item.Element.HasEventHandler<ClickEvent>()
-            && item.Role is not (AccessibilityRole.None or AccessibilityRole.Dialog or AccessibilityRole.Menu or AccessibilityRole.Alert));
+            && item.Role is not (AccessibilityRole.None or AccessibilityRole.Dialog or AccessibilityRole.Menu or AccessibilityRole.Alert)
+            && (item.Role != AccessibilityRole.Cell || item.Element.HasAppHandler<ClickEvent>()));
 
     private void Keyboard(Item item)
     {
