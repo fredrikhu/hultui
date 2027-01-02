@@ -27,9 +27,10 @@ public class InputScriptTests
     {
         var script = InputScript.Parse(
             "key:Ctrl+F*3/80@1000, wheel:700:400:-3*30/16,sweep:700:150:850*60/16,move:5:6,click:10.5:20," +
-            @"type:hi/80,dump:C:\tmp\a@b.txt@2000,close,History@4000,row:5");
+            @"type:hi/80,dump:C:\tmp\a@b.txt@2000,close,History@4000,row:5,lose-graphics@5000");
         var s = script.Steps;
-        Assert.Equal(10, s.Count);
+        Assert.Equal(11, s.Count);
+        Assert.Equal((InputScript.Kind.LoseGraphics, 5000L), (s[10].Kind, s[10].AtMs!.Value));
 
         Assert.Equal(InputScript.Kind.Key, s[0].Kind);
         Assert.Equal(KeyCode.F, s[0].Chord!.Value.Key);

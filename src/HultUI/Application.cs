@@ -1900,6 +1900,8 @@ public sealed class Application : IDisposable
             window.RenderFrame(evenIfMinimized: force);
             window.Performance.EndFrame();
             frameTimes?.Frame(window, GC.GetAllocatedBytesForCurrentThread() - bytesBefore);
+            // Its graphics were lost, and it found in this frame that there are no new ones yet.
+            if (window.WaitsForGraphics) continue;
             if (FrameLog.On) FrameLog.Frame();
             // The window is created hidden; reveal it only now that its first
             // frame has been presented, so the OS never composites the blank

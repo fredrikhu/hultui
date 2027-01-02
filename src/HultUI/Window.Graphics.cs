@@ -40,7 +40,8 @@ public sealed partial class Window
     /// app does then, its own GPU content above all (<see cref="IGpuImageSource"/>,
     /// <see cref="IGpuFrameRenderer"/>). The next frames find the loss, tell every source in the
     /// window, make new graphics and draw everything again. Nothing outside the window notices. A
-    /// window drawn without a GPU ignores it. UI thread.
+    /// window drawn without a GPU ignores it, but for a headless one, which goes through the same steps.
+    /// UI thread.
     /// <para>Without changing the app: <c>HULTUI_INPUT_SCRIPT=lose-graphics@3000</c>.</para>
     /// </summary>
     public void SimulateGraphicsLoss()
