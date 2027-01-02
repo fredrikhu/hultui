@@ -41,12 +41,12 @@ public partial class JunctionApp
     /// <summary>The URL / GitLab segmented switch at the top of the clone modal.</summary>
     private Element CloneSourceSwitch(ModalForm f)
     {
-        var seg = OptionSegmented(["URL", "GitLab"], f.FromGitLab ? 1 : 0, i =>
+        var seg = Segmented.New(["URL", "GitLab"], f.FromGitLab ? 1 : 0).AccessibleName("Clone source").Changed(i =>
         {
             f.FromGitLab = i == 1;
             if (f.FromGitLab && f.CloneHost.Length == 0) f.CloneHost = _gitlab.All[0].Host;
             Rerender();   // a tracked rebuild: the project loader is new and has to be subscribed
-        }, "Clone source");
+        });
         seg.AutomationId = "clone-source";
         return seg;
     }

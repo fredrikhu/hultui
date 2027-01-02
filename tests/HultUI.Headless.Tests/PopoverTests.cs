@@ -253,7 +253,7 @@ public sealed class PopoverTests
         session.Window.Click(live);
         session.PumpFrames(2);
 
-        var list = (Element)typeof(DropdownElement)
+        var list = (Element)typeof(DropdownFieldElement)
             .GetField("_popup", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .GetValue(live)!;
         var box = live.WindowBorderBox;

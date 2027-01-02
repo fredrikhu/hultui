@@ -32,6 +32,7 @@ public class ControlContrastTests
         ["text area"] = (() => TextArea.New("abc").Width(160f).Height(60f), Look.LeftEdge),
         ["combo box"] = (() => ComboBoxElement.New("abc").Width(160f), Look.LeftEdge),
         ["dropdown"] = (() => DropdownElement.New(["One", "Two"], 0), Look.LeftEdge),
+        ["multi-select"] = (() => MultiSelectElement.New(["One", "Two"], [0]), Look.LeftEdge),
         ["number field"] = (() => NumericUpDownElement.New(5), Look.LeftEdge),
         ["date picker"] = (() => DatePickerElement.New(new DateOnly(2026, 12, 22)), Look.LeftEdge),
         ["time picker"] = (() => TimePickerElement.New(new TimeOnly(9, 30)), Look.LeftEdge),
@@ -43,6 +44,10 @@ public class ControlContrastTests
         ["switch, off"] = (() => ToggleSwitchElement.New(), Look.LeftEdge),
         ["switch, on"] = (() => ToggleSwitchElement.New(true), Look.LeftEdge),
         ["secondary button"] = (() => Button.New("Cancel", ButtonVariant.Secondary), Look.LeftEdge),
+        ["toggle button, off"] = (() => ToggleButton.New("Bold"), Look.LeftEdge),
+        ["toggle button, on"] = (() => ToggleButton.New("Bold", true), Look.LeftEdge),
+        ["ghost toggle button, on"] = (() => ToggleButton.New("Bold", true, ButtonVariant.Ghost), Look.LeftEdge),
+        ["slider with two handles' track"] = (() => RangeSliderElement.New(20, 60).Width(160f), Look.TrackEnd),
         ["slider's track"] = (() => SliderElement.New(20).Width(160f), Look.TrackEnd),
         ["progress bar's track"] = (() => ProgressBarElement.New(0.2).Width(160f), Look.TrackEnd),
     };

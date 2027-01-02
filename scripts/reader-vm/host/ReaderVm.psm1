@@ -91,6 +91,8 @@ function Exit-TimingLock {
     Write-HarnessLog ("timing lock: released after {0:n1} min" -f $held.TotalMinutes)
 }
 
+function Test-TimingLockHeld { [bool]$script:LockTaken }
+
 function Test-TimingLockBudget {
     <#
     .SYNOPSIS
@@ -480,7 +482,7 @@ public static class Rgb565 {
 }
 
 Export-ModuleMember -Function Get-ReaderVmConfig, Write-HarnessLog, Enter-TimingLock, Exit-TimingLock,
-    Test-TimingLockBudget, Use-TimingLock, Get-ReaderVm, Start-ReaderVmBurst, Stop-ReaderVmBurst,
+    Test-TimingLockHeld, Test-TimingLockBudget, Use-TimingLock, Get-ReaderVm, Start-ReaderVmBurst, Stop-ReaderVmBurst,
     Wait-ReaderVmHeartbeat, Get-ReaderCredential, Get-ReaderSession, Invoke-Guest, Invoke-GuestDesktop,
     Wait-GuestDesktopJob, Get-GuestTimeMs, Write-GuestMark, Get-VmComputerSystem, Get-VmKeyboard, Get-VmMouse,
     ConvertTo-VirtualKey, Send-VmKey, Send-VmText, Send-VmClick, Save-VmThumbnail, Reset-ReaderGuest, Get-GuestAudioPeakDb,

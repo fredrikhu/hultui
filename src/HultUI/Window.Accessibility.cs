@@ -586,7 +586,7 @@ public sealed partial class Window
         // (the W3C combobox pattern: the focus stays on the control).
         menu ??= _a11yFocusElement switch
         {
-            DropdownElement dropdown => dropdown.OpenList,
+            DropdownFieldElement dropdown => dropdown.OpenList,
             DatePickerElement date => date.Calendar,
             _ => null,
         };

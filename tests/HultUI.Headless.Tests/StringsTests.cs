@@ -56,6 +56,9 @@ public sealed partial class StringsTests
     {
         ["fields"] = scene => scene.Show(Flex.Column(gap: 8).Children(
             DropdownElement.New([App("one")]),
+            MultiSelectElement.New([App("one")]),
+            MultiSelectElement.New([App("a name"), App("another name"), App("a third name")], [0, 1, 2]).Width(140),
+            RangeSliderElement.New(20, 60),
             DatePickerElement.New(),
             TimePickerElement.New(),
             Noon(9), Noon(15),

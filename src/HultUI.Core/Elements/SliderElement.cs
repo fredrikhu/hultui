@@ -395,16 +395,20 @@ public class SliderElement : Element, IRangeValueElement
                     _fillColor, Color.Transparent, default);
         }
 
-        float thumbX = trackLeft + trackWidth * t;
-        var thumbRect = new Rect(thumbX - ThumbRadius, cy - ThumbRadius, ThumbRadius * 2, ThumbRadius * 2);
-        ctx.DrawRoundedRect(thumbRect, new CornerRadius(ThumbRadius), _thumbColor, _thumbBorderColor, new Thickness(_thumbBorderWidth));
+        DrawThumb(ctx, trackLeft + trackWidth * t, cy, ThumbRadius, _thumbColor, _thumbBorderColor, _thumbBorderWidth,
+            _focused ? _focusRingColor : null);
+    }
 
-        if (_focused)
-        {
-            float o = 3f;
-            var ring = new Rect(thumbX - ThumbRadius - o, cy - ThumbRadius - o, (ThumbRadius + o) * 2, (ThumbRadius + o) * 2);
-            ctx.DrawRoundedRect(ring, new CornerRadius(ThumbRadius + o), Color.Transparent, _focusRingColor, new Thickness(2f));
-        }
+    /// <summary>A thumb with its middle at <paramref name="x"/>, <paramref name="y"/>, and round it the ring of
+    /// the focus where it has one. It reaches 4 past <paramref name="radius"/> (<see cref="PaintBounds"/>).</summary>
+    internal static void DrawThumb(IRenderContext ctx, float x, float y, float radius, Color fill, Color border, float borderWidth, Color? ring)
+    {
+        ctx.DrawRoundedRect(new Rect(x - radius, y - radius, radius * 2, radius * 2), new CornerRadius(radius),
+            fill, border, new Thickness(borderWidth));
+        if (ring is not { } color) return;
+        float outer = radius + 3f;
+        ctx.DrawRoundedRect(new Rect(x - outer, y - outer, outer * 2, outer * 2), new CornerRadius(outer),
+            Color.Transparent, color, new Thickness(2f));
     }
 
     // ── IRangeValueElement ──

@@ -1214,6 +1214,10 @@ public abstract partial class Element
     /// <summary>Whether <see cref="Focus"/> moves the focus here.</summary>
     private protected virtual bool TakesFocus => IsFocusable;
 
+    /// <summary>What a press on the element's label focuses (<see cref="TextElement.LabelFor{T}"/>): itself, or
+    /// for a control made of several Tab stops the one Tab comes to. Null for nothing.</summary>
+    internal virtual Element? LabelTakesFocus => IsFocusable ? this : null;
+
     /// <summary>A control's own focus on a press: the mouse's at once. A finger's press may be a scroll
     /// starting, which must leave the focus where it is, and a phone's keyboard with it: the window
     /// moves the focus at the finger's tap, or as a long press or a capture takes the finger

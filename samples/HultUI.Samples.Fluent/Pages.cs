@@ -233,6 +233,8 @@ public static class Pages
     // Controls gallery
     // ──────────────────────────────────────────────────────────────────────
 
+    private static readonly string[] Days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
     public static Element Gallery(FluentApp app, FluentPalette p)
     {
         var input = TextInput.New("")
@@ -248,6 +250,14 @@ public static class Pages
             .AccessibleName("Volume")
             .Width(260f);
         volume.ThumbRadius = 10f;
+
+        var hours = RangeSlider.New(app.HoursFrom, app.HoursTo, 0, 24)
+            .MinimumGap(1)
+            .HandleNames("From", "To")
+            .OnValueChanged((from, to) => { app.HoursFrom = from; app.HoursTo = to; })
+            .AccessibleName("Active hours")
+            .Width(260f);
+        hours.ThumbRadius = 10f;
 
         var items = new List<Element>
         {
@@ -294,6 +304,22 @@ public static class Pages
                     RadioButton.New("cadence", app.RadioChoice == 2, "Never")
                         .OnRadioChanged(_ => app.RadioChoice = 2)))));
 
+        items.Add(Section(p, "Choices",
+            Flex.Row(gap: 24f).FlexWrap(FlexWrap.Wrap).AlignItems(AlignItems.Center).Children(
+                Segmented.New(["Day", "Week", "Month"], app.CalendarView)
+                    .Changed(i => app.CalendarView = i)
+                    .AccessibleName("Calendar view"),
+                Flex.Row(gap: 4f).AlignItems(AlignItems.Center).Children(
+                    ToggleButton.New("Bold", app.Bold, ButtonVariant.Ghost).OnToggled(on => app.Bold = on),
+                    ToggleButton.New("Italic", app.Italic, ButtonVariant.Ghost).OnToggled(on => app.Italic = on),
+                    F.Body(p, "Sample text").FontWeight(app.Bold ? FontWeight.Bold : FontWeight.Regular).Italic(app.Italic)
+                        .Margin(new Thickness(0, 0, 0, 8))),
+                MultiSelect.New(Days, app.QuietDays)
+                    .Changed(days => app.QuietDays = days)
+                    .Summarize(days => days.Count == Days.Length ? "Every day" : string.Join(", ", days.Select(d => Days[d][..3])))
+                    .Width(220f)
+                    .AccessibleName("Quiet days"))));
+
         items.Add(Section(p, "Text and lists",
             Flex.Row(gap: 12f).FlexWrap(FlexWrap.Wrap).AlignItems(AlignItems.Center).Children(
                 input, combo)));
@@ -320,6 +346,9 @@ public static class Pages
                 Flex.Row(gap: 16f).AlignItems(AlignItems.Center).Children(
                     volume,
                     F.Body(p, $"{app.Volume:0}").TextColor(p.TextSecondary)),
+                Flex.Row(gap: 16f).AlignItems(AlignItems.Center).Children(
+                    hours,
+                    F.Body(p, $"Active from {app.HoursFrom:0}:00 to {app.HoursTo:0}:00").TextColor(p.TextSecondary)),
                 Flex.Column(gap: 8f).Children(
                     F.Secondary(p, "Downloading update — 68%"),
                     F.ProgressBar(p, 0.68f)))));

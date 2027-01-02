@@ -104,6 +104,10 @@ Every handler but one marks the arrows it acts on. Changes:
 - **`ColorPanelElement`** (December 2026): its square uses all four arrows, and the only way down to the strips would be to darken the
   colour to black. With the switch on, the square is two sliders one above the other, saturation and brightness: Left and Right
   change the one with the focus, Up and Down go to the other and out.
+- **`SegmentedElement`** (January 2027): Left and Right choose and stop at the ends, where the focus goes on, as Up and Down do at once. With
+  the switch off all four choose and go round.
+- **`RangeSliderElement`** (January 2027): two sliders one above the other, as the colour panel's square: Left and Right move the handle with
+  the focus, Up and Down go to the other and out.
 - **`VirtualListElement.KeyboardScrollEnabled`** eats Up and Down for any focused row inside the
   list (it does not check the target). With the switch on it leaves keys whose target is not the
   list itself.

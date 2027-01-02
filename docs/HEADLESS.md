@@ -292,6 +292,7 @@ Expect(session.GetByLabel("Email"), TimeSpan.FromSeconds(1)).ToHaveValue("a@b.c"
   frame of virtual time; a test of double-click timing uses the driver directly. A timeout says
   what it was waiting for (`element is disabled: Button "Send" bounds=…`).
   `SelectOption` drives a `Dropdown` the way a person does: a click to open, Home, Down, Enter.
+  `SelectOptions(["bug", "docs"])` makes those, and no others, the chosen ones of a `MultiSelect`.
 - **Expectations** (`HeadlessExpect.Expect(locator, timeout?)`): `ToBeVisible`, `ToBeHidden`,
   `ToBeEnabled`, `ToBeDisabled`, `ToBeChecked(bool = true)`, `ToHaveText` (name, else value,
   whitespace normalised), `ToContainText`, `ToHaveValue` (a field's text, a dropdown's choice),

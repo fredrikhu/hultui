@@ -1690,7 +1690,7 @@ public static partial class AccessibilityTreeBuilder
         CalendarElement cal => cal.AccessibleValueText,
         // A dropdown the app named says what it is for in its name and carries its choice here.
         // One it did not name reads as its choice already, and a value as well would say it twice.
-        DropdownElement dd when GivenName(dd) is not null => dd.AccessibleValue ?? dd.SelectedItem ?? "",
+        DropdownFieldElement dd when GivenName(dd) is not null => dd.AccessibleValue ?? dd.Choice ?? "",
         _ => element.AccessibleValue
     };
 }

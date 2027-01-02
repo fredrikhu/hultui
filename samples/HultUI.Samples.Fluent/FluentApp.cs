@@ -54,6 +54,13 @@ public sealed partial class FluentApp : Component
     [Reactive] public partial bool CheckA { get; set; }
     [Reactive] public partial bool CheckB { get; set; }
     [Reactive] public partial int RadioChoice { get; set; }
+    [Reactive] public partial int CalendarView { get; set; }
+    [Reactive] public partial bool Bold { get; set; }
+    [Reactive] public partial bool Italic { get; set; }
+    /// <summary>The days that are chosen, counted from Monday.</summary>
+    [Reactive] public partial IReadOnlyList<int> QuietDays { get; set; }
+    [Reactive] public partial double HoursFrom { get; set; }
+    [Reactive] public partial double HoursTo { get; set; }
     [Reactive] public partial double Volume { get; set; }
     [Reactive] public partial int ComboChoice { get; set; }
     [Reactive] public partial Color Highlight { get; set; }
@@ -298,6 +305,11 @@ public sealed partial class FluentApp : Component
         Animations = true;
         TextScale = 125;
         ToggleA = true;
+        CalendarView = 1;
+        Bold = true;
+        QuietDays = [5, 6];
+        HoursFrom = 8;
+        HoursTo = 17;
         Volume = 62;
         ComboChoice = 1;
         Highlight = Color.FromHex("#FCE10050");

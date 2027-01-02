@@ -319,10 +319,11 @@ draws one exposes it:
 |---|---|---|---|
 | `ButtonTheme` | per variant `ButtonStyle`: `Border`, `HoverBorder` | `BorderWidth` (all variants; a `ButtonStyle` may override) | see [ButtonElement](ELEMENTS.md#18-buttonelement) |
 | `TextInputTheme` | `BorderColor`, `FocusBorderColor`, `UnderlineColor` | `BorderWidth`, `UnderlineThickness` | shared by `TextArea`; a per-field `TextInputStyle` layers over it, see [TextInputElement](ELEMENTS.md#3-textinputelement) |
-| `DropdownTheme` | `BorderColor` | `BorderWidth`, `FocusBorderWidth` | also the box of `DatePicker`, `TimePicker`, `NumericUpDown`, `ColorPicker`; a per-field `DropdownStyle` layers over it, see [NumericUpDownElement](ELEMENTS.md#12-numericupdownelement) |
+| `DropdownTheme` | `BorderColor` | `BorderWidth`, `FocusBorderWidth` | also the box of `DatePicker`, `TimePicker`, `NumericUpDown`, `ColorPicker`, `MultiSelect`; a per-field `DropdownStyle` layers over it, see [NumericUpDownElement](ELEMENTS.md#12-numericupdownelement) |
 | `CheckboxTheme`, `RadioButtonTheme` | `BorderColor` | `BorderWidth` (null keeps the element's 2px) | |
 | `ToggleSwitchTheme` | `OffBorder` | `OffBorderWidth` | the off state is outlined, the on state filled |
-| `SliderTheme` | `ThumbBorderColor` | `ThumbBorderWidth` | |
+| `SliderTheme` | `ThumbBorderColor` | `ThumbBorderWidth` | `RangeSlider` too |
+| `SegmentedTheme` | `BorderColor` (the strip), `SelectedBorderColor` (the chosen segment) | `BorderWidth`, `SelectedBorderWidth` | a per-switch `SegmentedStyle` layers over it, see [Segmented](ELEMENTS.md#34-segmented) |
 | `ContextMenuTheme` | `BorderColor` | `BorderWidth` | the open list of a dropdown too; `FocusRingColor` and `FocusRingWidth` are the ring on the keyboard's row |
 | `CalendarTheme` | `BorderColor` | `BorderWidth` | the open calendar of a date picker |
 | `ToastTheme` | `Border` | `BorderWidth` | `Success`, `Warning` and `Error` colour the bar and the mark |

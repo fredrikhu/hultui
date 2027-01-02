@@ -18,7 +18,7 @@ namespace HultUI.Core.Elements;
 /// <see cref="RoomFor"/>) and scrolls: by the wheel, a finger, its scrollbar, and to the item a key
 /// moves to. One wider than the window is as wide as the window less a margin, and its labels are cut
 /// short, not its shortcuts and arrows. One that fits is laid out and drawn as before.</remarks>
-internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleItemSource, IPanScrollable, IScrollbarDraggable, IFitsWindow
+internal class ContextMenuElement : Element, Accessibility.IAccessibleItemSource, IPanScrollable, IScrollbarDraggable, IFitsWindow
 {
     private const string SubmenuArrow = "▸";
 
@@ -115,7 +115,9 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
     private float ClipTop => Math.Max(_theme.Padding.Top, _theme.BorderWidth);
     private float ClipBottom => Math.Max(_theme.Padding.Bottom, _theme.BorderWidth);
 
-    public ContextMenuElement(IReadOnlyList<ContextMenuItem> items, ContextMenuTheme theme, Action closeMenu, Theme? palette = null)
+    /// <param name="marked">Whether every row has a mark of the list's own (<see cref="DrawMark"/>).</param>
+    public ContextMenuElement(IReadOnlyList<ContextMenuItem> items, ContextMenuTheme theme, Action closeMenu, Theme? palette = null,
+        bool marked = false)
     {
         _items = items;
         _theme = theme;
@@ -125,7 +127,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         _closeMenu = closeMenu;
         // A choice reserves the icon column whether or not it is the one in force, so
         // turning one on does not shift every label sideways.
-        _hasIcons = items.Any(i => i.Glyph is not null || i.Icon is not null || i.IsChecked is not null);
+        _hasIcons = marked || items.Any(i => i.Glyph is not null || i.Icon is not null || i.IsChecked is not null);
         // A reader hears a menu of menu items: UIA Menu and MenuItem, AT-SPI menu and menu item
         // (plan 17 round 7, step 13; it heard a list). A dropdown's popup sets List again: a
         // combo box's list is a list of its values.
@@ -380,8 +382,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             HoverChanged?.Invoke(item);
             return;
         }
-        _closeMenu();
-        menuItem.Action?.Invoke();
+        Run(item);
     }
 
     private int ItemIndex(int choice)
@@ -575,6 +576,17 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         return TypedKeyResult.Taken;
     }
 
+    /// <summary>Whether an item starts with the text typed ahead and then <paramref name="next"/>: a space that
+    /// goes on with an item's name, and is no press of Space on the row.</summary>
+    internal bool TypeAheadGoesOn(char next, long nowMs)
+    {
+        if (!IsTypingAhead(nowMs)) return false;
+        string needle = _typeAhead.ToString() + next;
+        foreach (var item in _items)
+            if (item.DisplayLabel.StartsWith(needle, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     /// <summary>Takes the last character off the type-ahead text; the selection stays.</summary>
     internal void BackspaceTypeAhead()
     {
@@ -614,8 +626,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             return true;
         }
 
-        _closeMenu();
-        item.Action?.Invoke();
+        Run(_hoveredIndex);
         return true;
     }
 
@@ -664,8 +675,15 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             return;
         }
 
+        Run(index);
+    }
+
+    /// <summary>What choosing an item without children does, by a press, a key or a reader: the menu closes
+    /// and the item's action runs.</summary>
+    private protected virtual void Run(int index)
+    {
         _closeMenu();
-        item.Action?.Invoke();
+        _items[index].Action?.Invoke();
     }
 
     private int IndexFromPoint(Point screenPos)
@@ -907,6 +925,8 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
                 else if (glyph is not null)
                     ctx.DrawText(glyph, glyphRect, labelStyle, TextOverflow.Clip, 1);
             }
+            else if (_hasIcons)
+                DrawMark(ctx, i, new Rect(box.X + _theme.ItemPadding.Left, top + y, iconCol - _theme.IconGap, itemHeight));
 
             // Shortcut hint or submenu arrow (right-aligned)
             var trailing = item.HasChildren ? SubmenuArrow : item.ShortcutHint;
@@ -945,6 +965,10 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
         if (scrolls) _bar.Paint(ctx, BarBox(box), BarLength, _scrollY, vertical: true);
         if (moved) NotifyAccessibilityPropertyChanged(Accessibility.AccessibilityProperties.BoundingRect);
     }
+
+    /// <summary>Draws in the icon column of a row that has no icon: nothing, in a menu.</summary>
+    /// <param name="area">The column, as tall as the row.</param>
+    private protected virtual void DrawMark(IRenderContext ctx, int index, Rect area) { }
 
     public override bool HitTest(Point point) =>
         Layout.AbsoluteBorderBox.Contains(point);

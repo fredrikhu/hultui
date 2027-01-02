@@ -184,7 +184,7 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         }
         switch (EnabledElement(id))
         {
-            case DropdownElement dropdown:
+            case DropdownFieldElement dropdown:
                 dropdown.SetOpenFromAssistiveTool(expand);
                 break;
             case DatePickerElement picker:
