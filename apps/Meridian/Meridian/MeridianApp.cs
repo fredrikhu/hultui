@@ -234,6 +234,7 @@ public partial class MeridianApp : Component, IDisposable
         Ui.DisplayScale = _window.DisplayScale;
         _forceResponseBottom = _window.LayoutWidth < ForceBottomWindowWidth;
         _window.Resized += OnWindowResize;
+        _app.SessionEnding += OnSessionEnding;
 
         // Global keys land on the host when nothing is focused. Materialise the
         // host so the handler is wired.
@@ -899,6 +900,7 @@ public partial class MeridianApp : Component, IDisposable
     public void Dispose()
     {
         _window.Resized -= OnWindowResize;
+        _app.SessionEnding -= OnSessionEnding;
         foreach (var tab in _tabs) tab.Sending?.Cancel();
         StopResponseWork();
         _watcher?.Dispose();

@@ -91,8 +91,9 @@ Flex.Row().WindowDrag().Children(
 The close button calls `RequestClose()`, not `Close()`: it raises `Window.CloseRequested`
 first, as Alt+F4, the task bar's close and the window menu's do, so an app that asks
 "Close? There is unsaved work" asks it on every way out. A handler calls `request.Cancel()`
-to keep the window open, and `window.Close()` once the user has answered. A quit (Cmd+Q, a
-signal, the session ending) asks nothing: every window closes, and `Closed` is raised.
+to keep the window open, and `window.Close()` once the user has answered. A quit does not ask it:
+every window closes, and `Closed` is raised. Windows shutting down asks the application instead
+([MULTI-WINDOW.md](MULTI-WINDOW.md#when-windows-signs-out-or-shuts-down)).
 
 ---
 

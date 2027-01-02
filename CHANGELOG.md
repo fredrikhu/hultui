@@ -64,6 +64,21 @@ copied: Ctrl+C did nothing until the mouse had been pressed in the group.
 
 **What to do.** Nothing.
 
+### An app is asked before Windows signs out or shuts down
+
+**New.** `Application.SessionEnding` is raised when Windows is about to sign out, shut down or restart, or when an installer needs the app
+closed. A handler can have Windows wait for a save (`WaitFor`), or leave it to the user (`Block`), who sees the app's
+reason with "Shut down anyway" and "Cancel". `Application.SessionEndCancelled` is raised after "Cancel". In tests:
+`HeadlessSession.AskToEndSession`, `CancelSessionEnd` and `EndSession`.
+
+**Fixed.** When the session ends, `Application.Terminating` is raised, every window gets its `Closed`, and `Run()` returns. Windows ended the app without
+any of it, so what an app saves on a close was lost. On Linux, SIGTERM ended it the same way, and now closes it properly too.
+
+**What to do.** If your app can have unsaved work, handle `SessionEnding`. `CloseRequested` is not raised for it. What you save in `Closed`
+is now saved at a shutdown with no change.
+
+**Why.** See `docs/MULTI-WINDOW.md`, "When Windows signs out or shuts down".
+
 ## 0.1.0-preview.4 (2026-12-31)
 
 ### A tab in a text is blank, four spaces wide

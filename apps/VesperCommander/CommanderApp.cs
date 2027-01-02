@@ -453,6 +453,7 @@ public partial class CommanderApp : Component, IDisposable
         window.Activated += OnWindowActivated;
         // A collection after a colour walk waits for the input to stop (CommanderApp.DiffHighlight.cs).
         window.InputActivity += NoteInput;
+        app.SessionEnding += OnSessionEnding;
         _settings = SettingsStore.Load();
         SeedFindDefaults();
         // A sideways step moves the cells on screen and builds nothing (plan 17 round 21); the
@@ -3985,6 +3986,7 @@ public partial class CommanderApp : Component, IDisposable
         _window.Resized -= OnWindowResized;
         _window.Activated -= OnWindowActivated;
         _window.InputActivity -= NoteInput;
+        _app.SessionEnding -= OnSessionEnding;
         StopViewerHighlight();
         StopDiffHighlight();
         _collectWhenIdle = false;   // a collection on its way finds nothing to do

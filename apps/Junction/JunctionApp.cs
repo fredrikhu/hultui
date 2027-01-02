@@ -489,6 +489,7 @@ public partial class JunctionApp : Component, IDisposable
         Ui.DisplayScale = _window.DisplayScale;
         _resizeLayoutWidth = _window.LayoutWidth;
         _window.Resized += OnWindowResize;
+        _app.SessionEnding += OnSessionEnding;
         _window.InputActivity += NoteInput;   // an idle collection waits for the input to stop
 
         // Global keys land on the host when nothing is focused (see App.cs for
@@ -2041,6 +2042,7 @@ public partial class JunctionApp : Component, IDisposable
     public void Dispose()
     {
         _window.Resized -= OnWindowResize;
+        _app.SessionEnding -= OnSessionEnding;
         _window.InputActivity -= NoteInput;
         _autoFetchCts?.Cancel();
         _autoFetchCts?.Dispose();

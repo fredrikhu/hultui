@@ -105,6 +105,29 @@ public class RequestsShellTests : IClassFixture<TestHttpServer>, IDisposable
 
     // ── Editing + saving ─────────────────────────────────────────────────
 
+    /// <summary>Windows signing out ended Meridian without a word, and the edits with it.</summary>
+    [Fact]
+    public void UnsavedEdits_KeepWindowsFromShuttingDown_UntilTheyAreSaved()
+    {
+        Hosted((session, app) =>
+        {
+            Click(session, "req-get-ok");
+            Assert.False(session.AskToEndSession().IsBlocked);
+            session.CancelSessionEnd();
+            Click(session, "method-chip");
+            Click(session, "popover-PUT");
+
+            var answer = session.AskToEndSession();
+            Assert.True(answer.IsBlocked);
+            Assert.Equal("1 request is not saved.", answer.Reason);
+            session.CancelSessionEnd();
+
+            session.Window.PressKey(KeyCode.S, KeyModifiers.Ctrl);
+            session.PumpFrames(2);
+            Assert.False(session.AskToEndSession().IsBlocked);
+        });
+    }
+
     [Fact]
     public void PickingAMethodMarksDirtyAndCtrlSWritesTheFile()
     {

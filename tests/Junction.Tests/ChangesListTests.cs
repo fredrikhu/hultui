@@ -81,6 +81,29 @@ public class ChangesListTests
         static string CaretName(JunctionApp app) => System.IO.Path.GetFileName(CaretPath(app));
     }
 
+    /// <summary>Windows shutting down waits for git: ended in the middle it left the repository half
+    /// done, its index lock behind.</summary>
+    [Fact]
+    public void WindowsShuttingDown_WaitsForGit()
+    {
+        WithFiles(2, (repo, session, app) =>
+        {
+            Assert.False(session.AskToEndSession().IsWaiting);
+            session.CancelSessionEnd();
+
+            var gate = new TaskCompletionSource();
+            typeof(JunctionApp).GetField("_stagingChain", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(app, gate.Task);
+            var answer = session.AskToEndSession();
+            session.PumpFrame();
+            Assert.True(answer.IsWaiting);
+            Assert.Equal("Git is changing a repository.", answer.Reason);
+
+            gate.SetResult();
+            session.PumpUntil(() => !answer.IsWaiting, TimeSpan.FromSeconds(20));
+            Assert.False(answer.IsBlocked);
+        });
+    }
+
     /// <summary>A stage moves its file between the lists at once and asks git behind it. The rows it
     /// shifts are the rows they were, moved (a stage made every node of the tree again, and every row
     /// on screen with it); while git has not answered, a key makes no row (the view was made again on

@@ -33,6 +33,8 @@ Nothing.
   of Ctrl+A when the focused line was selected already (docs/plans/24-reader-vm.md, 7.15). A text over the whole group would say it.
 - **Right-to-left layout** — a mirrored window for apps in Hebrew or Arabic. Designed and tried. To be built
   when an app needs it, not before (decided 2026-12-31): docs/design/RIGHT-TO-LEFT.md.
+- **Blocking a logout on Linux** — an app there is told that the session ends and can save, but cannot object or have it wait: SIGTERM does
+  not ask. GNOME and KDE can ask, through the desktop portal's `Inhibit` (docs/design/SESSION-END.md, §4).
 - **Graphite**, Skia's newer GPU backend — measured and declined on SkiaSharp 4.156 (2026-11-18,
   docs/design/GRAPHITE-SPIKE.md). Look again when SkiaSharp binds what the report lists as missing.
 - **Checks that wait for a machine** — KDE on Wayland with HDR since SDL 3.5 (plan 18), and Orca by ear on a real

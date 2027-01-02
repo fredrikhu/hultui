@@ -90,6 +90,10 @@ A run past `limit` (default 60 s of virtual time) throws `TimeoutException`. Two
 settings shape it: `window.RefreshRate = 120` paces it as on a 120 Hz display (0, the
 default, is taken as 60), and `window.Minimized = true` stands in for the OS minimizing the
 window, which then draws nothing (its animations still run) until it is set back.
+`session.AskToEndSession()` stands in for Windows asking before it signs out or shuts down, and returns
+the app's answer (`IsWaiting`, `IsBlocked`, `Reason`); `session.CancelSessionEnd()` and
+`session.EndSession()` are what comes of it. Work the app has the session wait for finishes on real
+time: wait with `PumpUntil(() => !answer.IsWaiting)`.
 `window.AskToClose()` stands in for the system asking the window to close (Alt+F4, the title
 bar's close): the next pump hands it on, and `Window.CloseRequested` is asked as on a real
 platform.
