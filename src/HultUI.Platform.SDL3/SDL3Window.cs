@@ -1568,6 +1568,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         WaylandActivation.Current?.DispatchPending();
         WaylandFileDrag.Current?.DispatchPending();
         PurgeRestedSurfaces();
+        LookForLossAtRest();
         return !quit;
     }
 

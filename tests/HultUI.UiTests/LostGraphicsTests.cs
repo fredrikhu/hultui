@@ -29,6 +29,11 @@ public sealed class LostGraphicsTests
     [UiFact]
     public void OnOpenGL_TheWindowAndTheAppsOwnContentComeBack() => Recovers(OpenGL + "--lose-graphics --losses=3");
 
+    /// <summary>OpenGL has to be asked, which not every frame does: a window that comes to rest right
+    /// after one that did not still finds out.</summary>
+    [UiFact]
+    public void OnOpenGL_AWindowThatCameToRestFindsOut() => Recovers("--lose-graphics-at-rest");
+
     /// <summary>A Vulkan driver says so at whichever call comes next, so each is tried.</summary>
     [VulkanProbeTests.VulkanUiFact]
     public void OnVulkan_TheWindowAndTheAppsOwnContentComeBack_WhereverTheLossShows()
@@ -125,8 +130,10 @@ public sealed class LostGraphicsTests
         Settle();
         AssertDrawn(control, "before the loss");
 
-        control.Window!.SimulateGraphicsLoss();
-        Assert.True(PumpUntil(() => own.Made == 2), "the app's own picture was not made again");
+        // By hand, HULTUI_UITESTS_REAL_LOSS=<seconds> waits that long for the driver to be restarted instead.
+        int real = int.TryParse(Environment.GetEnvironmentVariable("HULTUI_UITESTS_REAL_LOSS"), out int seconds) ? seconds : 0;
+        if (real == 0) control.Window!.SimulateGraphicsLoss();
+        Assert.True(PumpUntil(() => own.Made == 2, Math.Max(real, 20)), "the app's own picture was not made again");
         Settle();
         Assert.Equal(1, own.Lost);
         AssertDrawn(control, "after the loss");
@@ -144,12 +151,12 @@ public sealed class LostGraphicsTests
         protected override bool ShowWithoutActivation => true;
     }
 
-    private static bool PumpUntil(Func<bool> condition)
+    private static bool PumpUntil(Func<bool> condition, int seconds = 20)
     {
         var clock = Stopwatch.StartNew();
         while (!condition())
         {
-            if (clock.Elapsed.TotalSeconds > 20) return false;
+            if (clock.Elapsed.TotalSeconds > seconds) return false;
             System.Windows.Forms.Application.DoEvents();
             Thread.Sleep(5);
         }

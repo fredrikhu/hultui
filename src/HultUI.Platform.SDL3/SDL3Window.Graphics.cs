@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HultUI.Core.Primitives;
@@ -73,11 +74,23 @@ public sealed unsafe partial class SDL3Window
     /// <summary>The loss at another call than the renderer's submit. For tests.</summary>
     internal void SimulateVulkanLoss(SdlVulkanHost.LossPoint at) => _vulkanHost?.SimulateLoss(at);
 
+    /// <summary>The OpenGL driver answers from now on that it was reset, which the window has yet to ask.
+    /// For tests.</summary>
+    internal void SimulateGLReset()
+    {
+        _resetStatus = &WasReset;
+        if (_askedAt == 0) _askedAt = Stopwatch.GetTimestamp();   // one that could not be asked until now
+    }
+
+    [UnmanagedCallersOnly]
+    private static uint WasReset() => 0x8255;   // GL_UNKNOWN_CONTEXT_RESET
+
     private void LoseGL(string reason)
     {
         if (_glLost) return;
         _glLost = true;
         _glLostReason = reason;
+        _askAt = long.MaxValue;
         // From here on Skia makes no GL call: what it would delete is gone with the context, and the
         // last flushes come from the sources that are about to be told.
         _surface?.Abandon();
@@ -100,6 +113,7 @@ public sealed unsafe partial class SDL3Window
         if (_glContext != null) SDL_GL_DestroyContext(_glContext);
         _glContext = null;
         _resetStatus = null;
+        _askAt = long.MaxValue;
         _glLost = false;
         _nvidiaGL = false;
         // A new context's swaps do not wait, as a film's do.
@@ -172,22 +186,69 @@ public sealed unsafe partial class SDL3Window
     /// ever say that nothing happened.</summary>
     private delegate* unmanaged<uint> _resetStatus;
 
+    /// <summary>
+    /// How often a window that draws frame after frame asks, in <see cref="Stopwatch"/> ticks: a quarter
+    /// of a second. The answer waits for the driver's own thread, which has just been given a frame: on
+    /// NVIDIA (610.88, Windows) 0.07 ms of the UI thread with frames back to back and 0.2 ms at 64 a
+    /// second, a fifth of a frame of 240 cards. Asked later nothing is missed: a context stays lost.
+    /// </summary>
+    private static readonly long AskEvery = Stopwatch.Frequency / 4;
+
+    /// <summary>When the driver was last asked.</summary>
+    private long _askedAt;
+
+    /// <summary>A frame was drawn without asking, and this is when to; <see cref="long.MaxValue"/> when
+    /// none was. The next frame past it asks, or the pump if the window has come to rest.</summary>
+    private long _askAt = long.MaxValue;
+
     private static delegate* unmanaged<uint> FindResetStatus() =>
         s_resetNotificationAsked ? GLResetStatus.Find(static name => GetGLProcAddress(name)) : null;
 
     /// <summary>
-    /// Once a frame, after its swap, while the context is current: whether the GPU was reset under it.
-    /// After rather than before, so a loss in the middle of the frame, or one long past that this
-    /// first frame since is the first to meet, is found by the frame that was lost to it.
+    /// After a frame's swap, while the context is current: whether the GPU was reset under it, unless
+    /// that was asked within <see cref="AskEvery"/>. After rather than before, so a loss long past that
+    /// this first frame since is the first to meet is found by the frame that was lost to it.
     /// </summary>
     private void LookForGLLoss(bool swapped)
     {
         if (_glLost) return;
-        if (_resetStatus != null && _resetStatus() is var status and not 0)
-            LoseGL($"glGetGraphicsResetStatus: 0x{status:X}");
         // EGL says it here too, with or without robustness. Of other failures nothing is known.
-        else if (!swapped && GetError().Contains("EGL_CONTEXT_LOST", StringComparison.Ordinal))
+        if (!swapped && GetError().Contains("EGL_CONTEXT_LOST", StringComparison.Ordinal))
+        {
             LoseGL("eglSwapBuffers: EGL_CONTEXT_LOST");
+            return;
+        }
+        if (_resetStatus == null) return;
+        long now = Stopwatch.GetTimestamp();
+        if (now - _askedAt >= AskEvery) AskGL(now);
+        else if (_askAt == long.MaxValue) _askAt = _askedAt + AskEvery;
+    }
+
+    /// <summary>The context is current.</summary>
+    private void AskGL(long now)
+    {
+        _askedAt = now;
+        _askAt = long.MaxValue;
+        if (_resetStatus() is var status and not 0) LoseGL($"glGetGraphicsResetStatus: 0x{status:X}");
+    }
+
+    /// <summary>When the first window that came to rest without asking is to ask, on the
+    /// <see cref="Stopwatch"/>, or null when none is. The idle frame loop waits for it, once a rest.</summary>
+    internal static long? NextLookForLoss
+    {
+        get
+        {
+            long at = long.MaxValue;
+            foreach (var window in _registry.Values) at = Math.Min(at, window._askAt);
+            return at == long.MaxValue ? null : at;
+        }
+    }
+
+    /// <summary>Asks for the windows that are due, at the end of the pump, between frames.</summary>
+    private static void LookForLossAtRest()
+    {
+        foreach (var window in _registry.Values)
+            if (window._askAt != long.MaxValue && Stopwatch.GetTimestamp() >= window._askAt) window.LookForLoss();
     }
 
     // ──── A window at rest ────
@@ -205,7 +266,7 @@ public sealed unsafe partial class SDL3Window
         else if (_resetStatus != null)
         {
             MakeCurrent();
-            LookForGLLoss(swapped: true);
+            AskGL(Stopwatch.GetTimestamp());
         }
     }
 

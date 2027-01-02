@@ -31,6 +31,7 @@ internal sealed unsafe class WglPlatformWindow : IPlatformWindow, IWin32WindowHa
     private NoSurface? _noSurface;
     private IntPtr _context;
     private delegate* unmanaged<uint> _resetStatus;
+    private long _askedAt;
     private string? _lostReason;
 
     private float _userScale = 1f;
@@ -269,7 +270,12 @@ internal sealed unsafe class WglPlatformWindow : IPlatformWindow, IWin32WindowHa
     public void SwapBuffers()
     {
         Wgl.SwapBuffers(_dc);
-        if (_resetStatus == null || GraphicsLost || _resetStatus() is not (var status and not 0)) return;
+        if (_resetStatus == null || GraphicsLost) return;
+        // Not after every frame: the answer takes the driver up to 0.2 ms (SDL3Window.AskEvery).
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (now - _askedAt < System.Diagnostics.Stopwatch.Frequency / 4) return;
+        _askedAt = now;
+        if (_resetStatus() is not (var status and not 0)) return;
         Lose($"glGetGraphicsResetStatus: 0x{status:X}");
         // A paint draws every control (HultUIControl.OnPaint), so those at rest find out as well.
         _control.Invalidate();

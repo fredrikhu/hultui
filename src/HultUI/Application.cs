@@ -1515,6 +1515,10 @@ public sealed class Application : IDisposable
         // deadline wakes.
         if (_platform is SdlWindowingPlatform && SDL3Window.NextSurfacePurge is { } purge)
             Earliest(ref at, ref deadline, purge, IdleDeadline.SurfacePurge);
+        // An OpenGL window that came to rest within a quarter of a second of asking the driver whether it
+        // was reset asks once more, at the end of the pump this deadline wakes.
+        if (_platform is SdlWindowingPlatform && SDL3Window.NextLookForLoss is { } look)
+            Earliest(ref at, ref deadline, look, IdleDeadline.Graphics);
         // The GL driver's thread walk, set off once the window has settled. Only while that is to
         // come: once it has, a pass that finds the window resting sets it off, and one that finds
         // it busy leaves it to the pass after the work, which the work's own frames or deadlines

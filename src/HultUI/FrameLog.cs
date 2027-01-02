@@ -47,7 +47,7 @@ internal enum IdleDeadline
     /// <summary>An input script's next step (<see cref="HultUI.InputScript"/>).</summary>
     InputScript,
     /// <summary>The next try at new graphics, after the driver restarted
-    /// (<see cref="Window.WaitsForGraphics"/>).</summary>
+    /// (<see cref="Window.WaitsForGraphics"/>), or a look whether it did.</summary>
     Graphics,
     Count,
 }

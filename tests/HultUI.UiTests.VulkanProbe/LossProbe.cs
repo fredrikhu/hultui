@@ -35,6 +35,41 @@ using SkiaSharp;
 /// </summary>
 internal static class LossProbe
 {
+    /// <summary><c>--real=&lt;seconds&gt;</c>, beside any mode: nothing is played. The probe prints
+    /// "probe: ready" and waits that long for the driver to be restarted by somebody else, in the real
+    /// frame loop, and then checks as it does after a played loss. At rest, or drawing at the display's
+    /// rate with <c>--busy</c>; a video plays, or is paused first with <c>--paused</c>. Exits 6 when
+    /// nothing was lost.</summary>
+    public static int RealSeconds;
+    public static bool Busy, Paused;
+
+    /// <summary>Waits for a real loss to come and go. False when none came in time, or no graphics after it.</summary>
+    private static bool WaitForRealLoss(Application app)
+    {
+        var sdl = (SDL3Window)app.PrimaryWindow.PlatformWindow;
+        var old = sdl.Surface;
+        bool lost = false;
+        long start = Stopwatch.GetTimestamp();
+        Console.WriteLine($"probe: ready {DateTime.Now:HH:mm:ss.fff}");
+        // A wake makes a pass of the loop, which asks the driver nothing.
+        using var wakes = new Timer(_ => Application.InvokeOnMainThread(() =>
+        {
+            if (Busy) app.PrimaryWindow.Root?.MarkPaintDirty();
+        }), null, 0, Busy ? 8 : 50);
+        app.RunUntil(() =>
+        {
+            if (!lost && (sdl.GraphicsLost || !ReferenceEquals(old, sdl.Surface)))
+            {
+                lost = true;
+                Console.WriteLine($"probe: lost {DateTime.Now:HH:mm:ss.fff}");
+            }
+            return (lost && !sdl.GraphicsLost) || Stopwatch.GetElapsedTime(start).TotalSeconds > RealSeconds;
+        });
+        if (!lost) Console.WriteLine("probe: nothing was lost");
+        else Console.WriteLine($"probe: {(sdl.GraphicsLost ? "no new graphics yet" : "new graphics")} {DateTime.Now:HH:mm:ss.fff}");
+        return lost && !sdl.GraphicsLost;
+    }
+
     public static int Run(RendererKind renderer, string point, int losses)
     {
         using var app = Foreground.NoActivate(new Application("loss-probe", 500, 200, renderer: renderer));
@@ -59,6 +94,15 @@ internal static class LossProbe
         if (!gpu) Console.WriteLine("probe: no foreign OpenGL here; only the framework's own drawing is checked");
         bool ok = Check(app, "before", gpu);
 
+        if (RealSeconds > 0)
+        {
+            if (!WaitForRealLoss(app)) return 6;
+            Settle(app);
+            ok &= Check(app, "after", gpu);
+            Console.WriteLine($"probe: own source told {own.Lost}, shown sink prepared {shown.Prepared} released {shown.Released}, "
+                + $"away sink prepared {away.Prepared} released {away.Released}");
+            losses = 0;
+        }
         for (int loss = 1; loss <= losses; loss++)
         {
             var measured = sdl.Surface.MeasureContext;
@@ -101,6 +145,50 @@ internal static class LossProbe
                     + $"private {process.PrivateMemorySize64 >> 20} MB, working set {process.WorkingSet64 >> 20} MB"));
             }
         }
+        Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
+        return ok ? 0 : 1;
+    }
+
+    /// <summary>
+    /// <c>--lose-graphics-at-rest --renderer=default</c>: the OpenGL driver is reset under the last frame
+    /// before the window comes to rest, one that followed another too closely to ask it. The window has to
+    /// find out by itself, in the real loop with nothing to draw.
+    /// </summary>
+    public static int RunAtRest()
+    {
+        using var app = Foreground.NoActivate(new Application("loss-probe-rest", 300, 200));
+        var sdl = (SDL3Window)app.PrimaryWindow.PlatformWindow;
+        var box = Box.New().Width(300f).Height(200f).Background(Color.FromHex("#FF0000"));
+        app.SetRoot(box);
+        bool early = false;
+        double ms = double.NaN;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(800);
+            Application.InvokeOnMainThread(box.MarkPaintDirty);    // asks
+            await Task.Delay(50);
+            IRenderSurface? old = null;
+            Application.InvokeOnMainThread(() =>
+            {
+                old = sdl.Surface;
+                sdl.SimulateGLReset();
+                box.MarkPaintDirty();
+            });
+            long start = Stopwatch.GetTimestamp();
+            await Task.Delay(50);
+            early = sdl.GraphicsLost || !ReferenceEquals(old, sdl.Surface);
+            while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 1500)
+            {
+                await Task.Delay(5);
+                if (ReferenceEquals(old, sdl.Surface) || sdl.GraphicsLost) continue;
+                ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                break;
+            }
+            Application.InvokeOnMainThread(app.PrimaryWindow.Close);
+        });
+        app.Run();
+        bool ok = !early && ms < 600;
+        Console.WriteLine($"probe: found at rest after {ms:0} ms{(early ? ", but by the frame itself" : "")}");
         Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
         return ok ? 0 : 1;
     }
@@ -193,6 +281,14 @@ internal static class LossProbe
         Console.WriteLine($"probe: {((SDL3Window)window.PlatformWindow).DescribeGraphics()}");
         Console.WriteLine($"probe: {player.State}, {player.VideoSize}, {player.SinkMode}");
         bool ok = true;
+        if (RealSeconds > 0)
+        {
+            if (Paused) player.Pause();
+            Run(app, 300);
+            ok = Lose(Paused ? "paused" : "playing", Paused ? PlaybackState.Paused : PlaybackState.Playing, still: Paused);
+            Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
+            return ok ? 0 : 1;
+        }
 
         // Playing.
         ok &= Lose("playing", PlaybackState.Playing, still: false);
@@ -214,9 +310,10 @@ internal static class LossProbe
             using var before = Capture(app);
             var at = player.Position;
             RestoredAt.SetValue(window, 0L);
-            window.SimulateGraphicsLoss();
+            if (RealSeconds == 0) window.SimulateGraphicsLoss();
+            else if (!WaitForRealLoss(app)) return false;
             long start = Stopwatch.GetTimestamp();
-            while (!window.PlatformWindow.GraphicsLost && Stopwatch.GetElapsedTime(start).TotalSeconds < 2) Run(app, 1);
+            while (RealSeconds == 0 && !window.PlatformWindow.GraphicsLost && Stopwatch.GetElapsedTime(start).TotalSeconds < 2) Run(app, 1);
             double back = double.NaN;
             while (Stopwatch.GetElapsedTime(start).TotalSeconds < 3)
             {
@@ -292,7 +389,8 @@ internal static class LossProbe
         for (int loss = 1; loss <= losses && ok; loss++)
         {
             RestoredAt.SetValue(app.PrimaryWindow, 0L);
-            app.PrimaryWindow.SimulateGraphicsLoss();
+            if (RealSeconds == 0) app.PrimaryWindow.SimulateGraphicsLoss();
+            else if (!WaitForRealLoss(app)) return 6;
             Run(app, 100);
             ok = Becomes($"after {loss}, standing still", loss % 2 == 1 ? new(0, 255, 0) : new(255, 0, 255), 5);
             _ = page.ExecuteScriptAsync($"document.body.style.background = '{(loss % 2 == 1 ? "#FF00FF" : "#00FF00")}'");

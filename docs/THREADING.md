@@ -326,7 +326,8 @@ window.
 What it cannot do:
 
 - OpenGL tells an app about a restart only if its driver has `GL_ARB_robustness` or the GLES extension, and the context asked for it. HultUI asks. With a driver that has neither the
-  window stays black, or the driver ends the process, as before. `HULTUI_GL_RESET_NOTIFICATION=0` stops it asking.
+  window stays black, or the driver ends the process, as before. `HULTUI_GL_RESET_NOTIFICATION=0` stops it asking. A window that draws
+  asks at most four times a second, and once when it comes to rest, since an answer takes NVIDIA's driver up to 0.2 ms of the UI thread.
 - After an *update* of an OpenGL driver on Windows, a running process may keep the old driver's library and get no new context until the app is
   started again. The window keeps trying. An update has not been tried, with either renderer.
 - Inside Godot the drawing is done by Godot, which decides what happens.
