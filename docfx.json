@@ -25,7 +25,11 @@
             "src/HultUI.Syntax/HultUI.Syntax.csproj",
             "src/HultUI.Charts/HultUI.Charts.csproj",
             "src/HultUI.Diagrams/HultUI.Diagrams.csproj",
-            "src/HultUI.Godot/HultUI.Godot.csproj"
+            "src/HultUI.Godot/HultUI.Godot.csproj",
+            "src/HultUI.RichText.Markdown/HultUI.RichText.Markdown.csproj",
+            "src/HultUI.Themes/HultUI.Themes.csproj",
+            "src/HultUI.WebView.Cef/HultUI.WebView.Cef.csproj",
+            "src/HultUI.WinForms/HultUI.WinForms.csproj"
           ]
         }
       ],
@@ -49,6 +53,11 @@
           "release-notes/**",
           "**/*HANDOVER*.md"
         ]
+      },
+      {
+        "files": [
+          "CHANGELOG.md"
+        ]
       }
     ],
     "resource": [
@@ -62,13 +71,18 @@
     "output": "artifacts/docs",
     "template": [
       "default",
-      "modern"
+      "modern",
+      "docs/template"
     ],
+    "sitemap": {
+      "baseUrl": "https://fredrikhu.github.io/hultui"
+    },
     "globalMetadata": {
       "_appName": "HultUI",
       "_appTitle": "HultUI",
       "_appLogoPath": "brand/docs-logo.svg",
       "_appFaviconPath": "brand/hultui-icon.svg",
+      "_appFooter": "HultUI, built from source",
       "_enableSearch": true,
       "_disableContribution": true,
       "pdf": false
