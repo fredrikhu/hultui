@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- `dotnet new` templates: each folder in content/ is one. The package holds those files and no assembly. Their project
+       files give HultUI's version as HULTUI_VERSION, which packing replaces with the version being packed, so a template
+       always makes a project on the release it came with. scripts/try_templates.py makes projects from the packed
+       templates, builds them and runs their tests. -->
+  <PropertyGroup>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <PackageType>Template</PackageType>
+    <Title>HultUI project templates</Title>
+    <Description>Project templates for HultUI, the cross-platform UI framework for C#/.NET: a desktop app (dotnet new hultui) and tests for it that need no display (dotnet new hultui-test). Install them with: dotnet new install HultUI.Templates</Description>
+    <PackageTags>dotnet-new;templates;$(PackageTags)</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IncludeSymbols>false</IncludeSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- .template.config begins with a dot, which NuGet leaves out otherwise. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
+    <!-- No assembly in lib/, which is right for templates. -->
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <TemplateProject Include="content/**/*.csproj" />
+    <None Include="content/**" Exclude="@(TemplateProject);content/**/bin/**;content/**/obj/**" Pack="true"
+          PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <Target Name="StampTemplates" BeforeTargets="_GetPackageFiles">
+    <WriteLinesToFile File="$(IntermediateOutputPath)templates/%(TemplateProject.RecursiveDir)%(TemplateProject.Filename)%(TemplateProject.Extension)" Overwrite="true"
+                      Lines="$([MSBuild]::Escape($([System.IO.File]::ReadAllText('%(TemplateProject.FullPath)').Replace('HULTUI_VERSION', '$(PackageVersion)'))))" />
+    <ItemGroup>
+      <None Include="$(IntermediateOutputPath)templates/%(TemplateProject.RecursiveDir)%(TemplateProject.Filename)%(TemplateProject.Extension)" Pack="true"
+            PackagePath="content/%(TemplateProject.RecursiveDir)%(TemplateProject.Filename)%(TemplateProject.Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

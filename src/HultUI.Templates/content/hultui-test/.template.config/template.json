@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Fredrik Hult",
+  "classifications": [ "Test", "UI", "HultUI" ],
+  "name": "HultUI Test Project",
+  "description": "Tests for a HultUI app that click, type and look, with no window or display",
+  "groupIdentity": "HultUI.Test",
+  "identity": "HultUI.Test.CSharp",
+  "shortName": "hultui-test",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "HultUITests.1",
+  "defaultName": "HultUIApp.Tests",
+  "preferNameDirectory": true,
+  "symbols": {
+    "app": {
+      "type": "parameter",
+      "datatype": "string",
+      "defaultValue": "",
+      "displayName": "App",
+      "description": "The name of the app to test, in the folder beside this one. Left out, it is this project's name without .Tests."
+    },
+    "appFromName": {
+      "type": "generated",
+      "generator": "regex",
+      "datatype": "string",
+      "parameters": {
+        "source": "name",
+        "steps": [ { "regex": "\\.Tests?$", "replacement": "" } ]
+      }
+    },
+    "appName": {
+      "type": "generated",
+      "generator": "coalesce",
+      "datatype": "string",
+      "parameters": { "sourceVariableName": "app", "fallbackVariableName": "appFromName" },
+      "replaces": "HultUIApp.1"
+    },
+    "appNamespace": {
+      "type": "derived",
+      "valueSource": "appName",
+      "valueTransform": "safe_namespace",
+      "replaces": "HultUIApp._1"
+    },
+    "skipRestore": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Skip restore",
+      "description": "Do not restore the project's packages when it is made."
+    }
+  },
+  "primaryOutputs": [
+    { "path": "HultUITests.1.csproj" }
+  ],
+  "postActions": [
+    {
+      "id": "restore",
+      "condition": "(!skipRestore)",
+      "description": "Restore the packages the project needs.",
+      "manualInstructions": [ { "text": "Run 'dotnet restore'" } ],
+      "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
+      "continueOnError": true
+    }
+  ]
+}

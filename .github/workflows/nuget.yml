@@ -1,14 +1,16 @@
 # Packs the framework's NuGet packages and, for a hultui-vX.Y.Z tag, publishes them to nuget.org.
 #
-# The framework packages are every project under src/ but the natives, one version for all of
-# them, taken from the tag: hultui-v0.1.0-preview.1 publishes 0.1.0-preview.1. The natives
+# The framework packages are every project under src/ but the natives, and the `dotnet new` templates
+# (src/HultUI.Templates), one version for all of them, taken from the tag: hultui-v0.1.0-preview.1
+# publishes 0.1.0-preview.1. The natives
 # (HultUI.Media.Mpv.Natives, HultUI.WebView.Cef.Natives.<rid>) publish from their own workflows
 # and tags, mpv-natives.yml and cef-natives.yml, because they change rarely and the CEF ones are
 # 300 MB a release (docs/PACKAGING.md).
 #
 # A pull request that touches what goes into a package, or a run by hand, packs and checks the
 # packages without publishing them, so a change that breaks packing shows before a release
-# does. Only a tag reaches the publish job.
+# does. So does one that breaks an app built on the last release, unless src/api-breaks.txt says
+# that it is meant (docs/STABILITY.md). Only a tag reaches the publish job.
 #
 # Publishing uses nuget.org's Trusted Publishing: no API key is stored anywhere. The publish job
 # asks GitHub for a token naming this repository, this workflow file and the nuget
@@ -33,6 +35,9 @@ on:
       - 'Directory.Build.*'
       - 'global.json'
       - 'scripts/check_packages.py'
+      - 'scripts/check_api.py'
+      - 'scripts/try_templates.py'
+      - '.config/dotnet-tools.json'
       - '.github/workflows/nuget.yml'
   workflow_dispatch:
     inputs:
@@ -122,11 +127,12 @@ jobs:
       # One project at a time: HultUI.Platform.Android is not in HultUI.slnx, and packing the
       # solution would build every app, sample and test with it. ContinuousIntegrationBuild
       # makes the symbol files name sources by repository path (/_/src/...), not this runner's.
+      # content/ holds the templates' own projects, which are for the person who uses them.
       - name: Pack
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          for project in $(git ls-files 'src/*.csproj' | grep -v Natives); do
+          for project in $(git ls-files 'src/*.csproj' | grep -v -e Natives -e /content/); do
             dotnet pack "$project" -c Release -o artifacts/packages --nologo \
               "-p:Version=$VERSION" -p:HultUIAndroid=true -p:ContinuousIntegrationBuild=true -p:EnableWindowsTargeting=true
           done
@@ -135,6 +141,20 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: python3 scripts/check_packages.py artifacts/packages "$VERSION"
+
+      # Against the release before this one, from nuget.org. In a patch release no break is let through.
+      - name: Compare the API with the last release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dotnet tool restore
+          python3 scripts/check_api.py artifacts/packages "$VERSION"
+
+      # An app and its tests made, built and run from these packages, as their first user would.
+      - name: Try the templates
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 scripts/try_templates.py artifacts/packages "$VERSION"
 
       - uses: actions/upload-artifact@v7
         with:
@@ -193,3 +213,19 @@ jobs:
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: dotnet nuget push "packages/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  # The documentation site describes the release people install, so it follows each one that is no
+  # preview. docs-site.yml builds and deploys it. That workflow has to run on main, so it is started
+  # from here rather than being a job of this run, which is on the tag.
+  docs-site:
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/hultui-v') && !contains(github.ref, '-preview')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write  # to start the workflow
+    steps:
+      - name: Publish the documentation site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run docs-site.yml --repo "$GITHUB_REPOSITORY" --ref main -f "tag=$GITHUB_REF_NAME"

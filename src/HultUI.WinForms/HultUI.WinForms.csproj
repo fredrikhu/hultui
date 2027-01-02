@@ -3,6 +3,8 @@
   <PropertyGroup>
     <TargetFramework>$(HultUITargetFramework)-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- Compiles on Linux too, where the packages are packed and the API reference is made. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>HultUI.WinForms</RootNamespace>
@@ -11,8 +13,7 @@
   </PropertyGroup>
 
   <!-- The only Windows-Desktop-flavoured project in the repo. It is deliberately not
-       in HultUI.CrossPlatform.slnf or docfx.json: both run on Linux, where
-       a -windows target framework will not build. -->
+       in HultUI.CrossPlatform.slnf: that is what Linux tests, and this runs only on Windows. -->
   <ItemGroup>
     <!-- The key map is a lookup table nothing else can reach; it is tested directly. -->
     <InternalsVisibleTo Include="HultUI.UiTests" />
