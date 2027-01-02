@@ -187,6 +187,9 @@ public sealed class SkiaVulkanRenderSurface : IRenderSurface, ISkiaExternalSurfa
     private bool _frameScaleEncoded;
 
     public IRenderContext RenderContext => _renderContext;
+
+    /// <summary>Skia found the device lost and gave its context up: it draws nothing any more.</summary>
+    internal bool IsAbandoned => !_disposed && _grContext.IsAbandoned;
     public IMeasureContext MeasureContext => _text.MeasureContext;
 
     /// <param name="host">The window's Vulkan device and swapchain.</param>

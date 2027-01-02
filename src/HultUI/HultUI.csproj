@@ -36,6 +36,8 @@
          (CredentialStore.UsePlatformStore) and the system's back (Application.SystemBack).
          docs/design/ANDROID-PLATFORM.md §2. -->
     <InternalsVisibleTo Include="HultUI.Platform.Android" />
+    <!-- The loss of a window's graphics, on its platform window and at a chosen call (LossProbe). -->
+    <InternalsVisibleTo Include="HultUI.UiTests.VulkanProbe" />
   </ItemGroup>
 
   <ItemGroup>

@@ -46,6 +46,9 @@ internal enum IdleDeadline
     SurfacePurge,
     /// <summary>An input script's next step (<see cref="HultUI.InputScript"/>).</summary>
     InputScript,
+    /// <summary>The next try at new graphics, after the driver restarted
+    /// (<see cref="Window.WaitsForGraphics"/>).</summary>
+    Graphics,
     Count,
 }
 
@@ -241,6 +244,7 @@ internal static class FrameLog
         IdleDeadline.DriverThreadWalk => "driver-walk",
         IdleDeadline.SurfacePurge => "surface-purge",
         IdleDeadline.InputScript => "input-script",
+        IdleDeadline.Graphics => "graphics",
         _ => "?",
     };
 

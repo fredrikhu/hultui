@@ -1659,12 +1659,13 @@ public sealed class Application : IDisposable
     /// <summary>Whether a window is waiting for its next frame. A minimized one is not: it is
     /// drawn after its restore, whose event wakes the loop (see RenderDirtyWindows). Nor is a hidden
     /// one (<see cref="Window.Show()"/> marks it), or any window while the app is in the background:
-    /// they are drawn after its return.</summary>
+    /// they are drawn after its return. Nor one that waits to try for new graphics, which has a
+    /// deadline of its own.</summary>
     private bool AnyWindowNeedsRender()
     {
         if (InBackground) return false;
         foreach (var w in _windows)
-            if (w.IsOpen && w.NeedsRender && !w.IsOutOfSight) return true;
+            if (w.IsOpen && w.NeedsRender && !w.IsOutOfSight && !w.WaitsForGraphics) return true;
         return false;
     }
 
@@ -1884,7 +1885,8 @@ public sealed class Application : IDisposable
             // In the background every window stops there, forced or not: the surface is gone on
             // Android, and iOS ends an app that does GPU work while it is not on screen.
             // A hidden window (Window.Hide) is as a minimized one: not drawn, and so not shown below.
-            if (InBackground || (!force && (window.IsOutOfSight || !window.NeedsDraw)))
+            // So is one whose graphics are lost, between tries for new ones (Window.WaitsForGraphics).
+            if (InBackground || window.WaitsForGraphics || (!force && (window.IsOutOfSight || !window.NeedsDraw)))
             {
                 window.RenderFrame();
                 continue;

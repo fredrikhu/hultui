@@ -36,8 +36,8 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
 
     private SDL_Window* _window;
 
-    // The preloaded text services, when this window was built without the platform's shared
-    // set and took them; disposed with the window. Null otherwise.
+    // This window's own text services, the preloaded ones if there were any, when it was built
+    // without the platform's shared set; disposed with the window. Null otherwise.
     private SkiaTextServices? _ownedText;
 
     /// <summary>The native handle, for sibling platform services (file dialogs) that
@@ -471,7 +471,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
     /// swapchain of the old size with the rest of it black.</para>
     /// </summary>
     private IRenderSurface? ActiveSurface =>
-        (IRenderSurface?)_surface ?? (IRenderSurface?)_vulkanSurface ?? _rasterSurface;
+        (IRenderSurface?)_surface ?? (IRenderSurface?)_vulkanSurface ?? (IRenderSurface?)_rasterSurface ?? _noSurface;
     public bool IsOpen { get; private set; }
 
     public EventTranslator EventTranslator { get; } = new();
@@ -565,8 +565,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
     }
 
     // sharedText: the platform's text services, which its windows share and it disposes. Null
-    // gives the window its own: the preloaded set if there is one, which the window then
-    // disposes with itself, or one its surface builds and disposes.
+    // gives the window its own, the preloaded set if there is one, which it disposes with itself.
     internal SDL3Window(string title, int width, int height, WindowStyle style, SkiaTextServices? sharedText)
     {
         Style = style;
@@ -606,6 +605,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         SDL_GL_SetAttribute(SDL_GLAttr.SDL_GL_GREEN_SIZE, 8);
         SDL_GL_SetAttribute(SDL_GLAttr.SDL_GL_BLUE_SIZE, 8);
         SDL_GL_SetAttribute(SDL_GLAttr.SDL_GL_ALPHA_SIZE, 8);
+        AskForResetNotification(true);
         // An Android TV that takes HDR10: a half-float framebuffer, which its buffers are tagged sRGB
         // or PQ in as an HDR video comes and goes (AndroidHdrOutput, docs/design/TV-VIDEO.md §4).
         _askedHalfFloat = OperatingSystem.IsAndroid() && PlatformHdrOutput && SkiaVulkanRenderSurface.HdrVideoEnabled;
@@ -699,9 +699,10 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
 
         // Taken once, so that a Vulkan attempt that fails does not lose it to the GL surface
         // built instead. Nothing in it touches the GPU.
-        var text = sharedText;
-        if (text is null)
-            text = _ownedText = TakePreloadedText();
+        // Kept by the window, not by the surface, which is made again when its graphics are lost:
+        // the framework goes on measuring with the same text services.
+        var text = sharedText ?? (_ownedText = TakePreloadedText() ?? new SkiaTextServices());
+        _text = text;
         try
         {
             SettleInitialSize(width, height);
@@ -718,6 +719,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
                 Console.Error.WriteLine(
                     $"[HultUI] The Vulkan renderer could not start ({vulkanFailure.Message}); " +
                     "falling back to OpenGL. HDR output is not available on this machine.");
+                DisposeDisplayInformation();
                 SDL_DestroyWindow(_window);
                 _window = null;
                 _useVulkan = false;
@@ -772,6 +774,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
             _surface = null;
             _rasterSurface?.Dispose();
             _rasterSurface = null;
+            DisposeDisplayInformation();
             if (_glContext != null) SDL_GL_DestroyContext(_glContext);
             _glContext = null;
             if (_window != null) SDL_DestroyWindow(_window);
@@ -965,7 +968,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         {
             UpdateSize();
             // Before the display is asked anything, so the first answer comes from the best source.
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && _displayInformation is null)
             {
                 if (UseDisplayColorEvents)
                     _displayInformation = WindowsDisplayInformation.TryCreate(GetWin32Hwnd(), () =>
@@ -995,13 +998,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         }
         catch (Exception ex)
         {
-            _vulkanSurface?.Dispose();
-            _vulkanSurface = null;
-            _vulkanHost?.Dispose();
-            _vulkanHost = null;
-            // Bound to this window, which the GL fallback is about to destroy.
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)) _displayInformation?.Dispose();
-            _displayInformation = null;
+            DisposeVulkanRenderer();
             failure = ex;
             return false;
         }
@@ -1023,12 +1020,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         }
         catch (Exception ex)
         {
-            _surface?.Dispose();
-            _surface = null;
-            _hdrOutput = null;
-            if (_glContext != null) SDL_GL_DestroyContext(_glContext);
-            _glContext = null;
-            _nvidiaGL = false;
+            DisposeGLRenderer();
             failure = ex;
             return false;
         }
@@ -1038,9 +1030,17 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
     {
         _glContext = SDL_GL_CreateContext(_window);
         if (_glContext == null)
-            throw new InvalidOperationException($"SDL_GL_CreateContext failed: {GetError()}");
+        {
+            // A driver that will not tell of a reset is still one to draw with.
+            string refused = GetError();
+            AskForResetNotification(false);
+            _glContext = SDL_GL_CreateContext(_window);
+            if (_glContext == null)
+                throw new InvalidOperationException($"SDL_GL_CreateContext failed: {refused}");
+        }
 
         SDL_GL_MakeCurrent(_window, _glContext);
+        _resetStatus = FindResetStatus();
         // Disable driver-level vsync — on Wayland the compositor handles
         // vsync, and swap interval 1 can block during interactive resize.
         SDL_GL_SetSwapInterval(0);
@@ -1418,6 +1418,8 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
                     // drained. Not routed to a window: a display event's id is a display's, and
                     // it sits where a window event keeps its window id.
                     DisplaysChanged = true;
+                    // A driver restart sets the displays' modes again.
+                    LookForLossEverywhere();
                     break;
 
                 case (uint)SDL_EventType.SDL_EVENT_SYSTEM_THEME_CHANGED:
@@ -1453,6 +1455,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
                         // SDL has just started text input again for the focused window, which
                         // on Windows re-arms the input method in a password field.
                         focusWin.KeepInputMethodOut();
+                        focusWin.LookForLoss();
                     }
                     break;
 
@@ -1520,6 +1523,8 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
                     // A new size can move the bars (a rotation); SDL says so too, but a scale change
                     // alone changes the safe area's layout units with no event of its own.
                     if (resizeWin is not null) resizeWin.RefreshSafeArea();
+                    if (evt.type is (uint)SDL_EventType.SDL_EVENT_WINDOW_EXPOSED or (uint)SDL_EventType.SDL_EVENT_WINDOW_SHOWN)
+                        resizeWin?.LookForLoss();
                     if (evt.type == (uint)SDL_EventType.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
                     {
                         resizeWin?.ApplyMinimumSizeLater();
@@ -1529,7 +1534,15 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
 
                 case (uint)SDL_EventType.SDL_EVENT_WINDOW_RESTORED:
                     if (_registry.TryGetValue(evt.window.windowID, out var restoredWin))
+                    {
                         restoredWin.CoverMonitorAgain();
+                        restoredWin.LookForLoss();
+                    }
+                    break;
+
+                case (uint)SDL_EventType.SDL_EVENT_RENDER_DEVICE_RESET:
+                    if (_registry.TryGetValue(evt.render.windowID, out var resetWin))
+                        resetWin.ContextReplacedBySdl();
                     break;
 
                 case (uint)SDL_EventType.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
@@ -2323,8 +2336,9 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
             return;
         }
         if (_filmSwaps != _filmSwapsSet) SetFilmSwaps();
-        SDL_GL_SwapWindow(_window);
+        bool swapped = SDL_GL_SwapWindow(_window);
         _hdrOutput?.AfterSwap();
+        LookForGLLoss(swapped);
     }
 
     // ──── A film over the window (docs/design/TV-VIDEO.md §6 and §7) ────
@@ -3649,30 +3663,20 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         if (_gcHandle.IsAllocated)
             _gcHandle.Free();
 
-        _surface?.Dispose();
-        // Surface before host: the surface holds render targets over the swapchain's images.
-        _vulkanSurface?.Dispose();
-        _vulkanHost?.Dispose();
-        _surface = null;
+        DisposeVulkanRenderer();
+        DisposeGLRenderer();
         _rasterSurface?.Dispose();
         _rasterSurface = null;
         // After the surface that drew with it. Null when the platform's shared set was used.
         _ownedText?.Dispose();
         _ownedText = null;
         // Before the window goes: DisplayInformation hooks its message loop.
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)) _displayInformation?.Dispose();
-        _displayInformation = null;
+        DisposeDisplayInformation();
 
         foreach (var cursor in _cursorCache.Values)
             SDL_DestroyCursor((SDL_Cursor*)cursor);
         _cursorCache.Clear();
         DestroyImageCursors(keep: null);
-
-        if (_glContext != null)
-        {
-            SDL_GL_DestroyContext(_glContext);
-            _glContext = null;
-        }
 
         if (_window != null)
         {

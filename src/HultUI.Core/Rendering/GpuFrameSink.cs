@@ -129,13 +129,10 @@ public sealed class GpuFrameSink : IGpuImageSource, IPixelImageSource, IDisposab
             if (range == PictureRange.Hdr && _renderer is IHdrMetadataSource { HdrMetadata: { } metadata })
                 pictures.HdrMetadataDrawn(metadata);
         }
-        if (_mode == GpuSinkMode.Undecided)
-        {
-            Decide(GpuSinkMode.Gpu);
-            // The renderer sets up inside the frame, before there is anything to draw:
-            // that is what lets a decoder create its GL context ahead of loading.
-            surface.RunExternalGL(_prepareInFrame);
-        }
+        Decide(GpuSinkMode.Gpu);
+        // The renderer sets up inside the frame, before there is anything to draw:
+        // that is what lets a decoder create its GL context ahead of loading.
+        if (!_prepared && _mode == GpuSinkMode.Gpu) Prepare(surface);
         if (!_renderer.TryGetFrameSize(out int width, out int height) || width <= 0 || height <= 0)
         {
             // Nothing to draw at, but possibly a frame to hand over: a producer that waits for
@@ -207,6 +204,20 @@ public sealed class GpuFrameSink : IGpuImageSource, IPixelImageSource, IDisposab
         _frameDrew = _renderer.Render(surface.GetProcAddress, target, width, height);
     }
 
+    /// <summary>The renderer has set up in the surface's GL context; false again once that is lost.</summary>
+    private bool _prepared;
+
+    private void Prepare(IExternalGLSurface surface)
+    {
+        _prepared = true;
+        lock (s_prepared)
+        {
+            s_prepared.RemoveAll(static sink => !sink.TryGetTarget(out _));
+            s_prepared.Add(new WeakReference<GpuFrameSink>(this));
+        }
+        surface.RunExternalGL(_prepareInFrame);
+    }
+
     private void PrepareInFrame() => _renderer.PrepareGL(_surface!.GetProcAddress);
 
     private void SkipInFrame() => _renderer.SkipFrame(_surface!.GetProcAddress);
@@ -226,12 +237,10 @@ public sealed class GpuFrameSink : IGpuImageSource, IPixelImageSource, IDisposab
             return;
         }
         _surface = surface;
-        if (_mode == GpuSinkMode.Undecided)
-        {
-            Decide(GpuSinkMode.Gpu);
-            surface.RunExternalGL(_prepareInFrame);
-        }
-        if (_mode == GpuSinkMode.Gpu && _renderer.FrameMayBeWaiting)
+        Decide(GpuSinkMode.Gpu);
+        if (_mode != GpuSinkMode.Gpu) return;
+        if (!_prepared) Prepare(surface);
+        if (_renderer.FrameMayBeWaiting)
             surface.RunExternalGL(_skipInFrame);
     }
 
@@ -372,6 +381,52 @@ public sealed class GpuFrameSink : IGpuImageSource, IPixelImageSource, IDisposab
         _pictureLost = _texture == 0;
     }
 
+    // ──── Lost graphics ────
+
+    // Sinks with GL objects somewhere, in the whole process, to be told when that somewhere is lost.
+    // Weakly: one nobody disposes must not live here for ever.
+    private static readonly List<WeakReference<GpuFrameSink>> s_prepared = [];
+
+    /// <summary>Adds the sinks that last drew on <paramref name="surface"/> to <paramref name="into"/>,
+    /// in a tree or not: a hidden tab's page has GL objects too, and its next draw may be in an hour.
+    /// </summary>
+    internal static void CollectDrawnOn(IExternalGLSurface surface, List<IGpuImageSource> into)
+    {
+        lock (s_prepared)
+            foreach (var weak in s_prepared)
+                if (weak.TryGetTarget(out var sink) && ReferenceEquals(sink._surface, surface) && !into.Contains(sink))
+                    into.Add(sink);
+    }
+
+    void IGpuImageSource.GraphicsLost(IExternalGLSurface surface)
+    {
+        if (_disposed || !ReferenceEquals(_surface, surface)) return;
+        if (_releaseWanted) KeepWhileShown();
+        // Forgotten first: a renderer that throws must not leave the sink holding names of the lost
+        // context, which would mean something else in the next one.
+        _gl = null;
+        _texture = _framebuffer = 0;
+        _width = _height = 0;
+        _pictureLost = true;
+        bool prepared = _prepared;
+        _prepared = false;
+        Forget();
+        try
+        {
+            if (prepared) surface.RunExternalGL(_renderer.ReleaseGL);
+        }
+        finally
+        {
+            _surface = null;
+        }
+    }
+
+    private void Forget()
+    {
+        lock (s_prepared)
+            s_prepared.RemoveAll(weak => !weak.TryGetTarget(out var sink) || ReferenceEquals(sink, this));
+    }
+
     // ──── Pixel path ────
 
     public long Version => _pixels.Version;
@@ -403,7 +458,12 @@ public sealed class GpuFrameSink : IGpuImageSource, IPixelImageSource, IDisposab
         if (_releaseWanted) KeepWhileShown();
         Interlocked.Decrement(ref s_live);
         if (_asks) Interlocked.Decrement(ref s_asking);
-        if (_mode == GpuSinkMode.Gpu) _renderer.ReleaseGL();
+        // Not while its graphics are lost and none have come since: it gave everything back then.
+        if (_prepared)
+        {
+            _renderer.ReleaseGL();
+            Forget();
+        }
         // The surface's image for this sink: on Vulkan an allocation of its own, which would
         // otherwise live as long as the window.
         _surface?.ReleaseFrameTarget(this);

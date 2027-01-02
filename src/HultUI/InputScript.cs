@@ -26,6 +26,8 @@ namespace HultUI;
 /// <item><c>type:text/ms</c> types the text, a character every ms. It cannot hold a comma.</item>
 /// <item><c>dump:path</c> writes the window's large boxes and keyed elements, with their bounds,
 /// for aiming the pointer steps.</item>
+/// <item><c>lose-graphics</c> takes the window's graphics from it, as a driver restart would
+/// (<see cref="Window.SimulateGraphicsLoss"/>).</item>
 /// <item><c>close</c> closes the window.</item>
 /// <item>Anything else is the application's own step, handed to
 /// <see cref="Application.InputScriptSteps"/>.</item>
@@ -35,7 +37,7 @@ namespace HultUI;
 /// </summary>
 internal sealed class InputScript
 {
-    internal enum Kind { Key, Wheel, Sweep, Move, Click, Type, Dump, Close, App }
+    internal enum Kind { Key, Wheel, Sweep, Move, Click, Type, Dump, LoseGraphics, Close, App }
 
     /// <summary>One step as written.</summary>
     /// <param name="Text">The step as written, without its <c>@ms</c>.</param>
@@ -102,10 +104,11 @@ internal sealed class InputScript
             "click" => Kind.Click,
             "type" => Kind.Type,
             "dump" => Kind.Dump,
+            "lose-graphics" when colon < 0 => Kind.LoseGraphics,
             "close" when colon < 0 => Kind.Close,
             _ => Kind.App,
         };
-        if (kind is Kind.App or Kind.Close)
+        if (kind is Kind.App or Kind.Close or Kind.LoseGraphics)
             return new Step(text, kind, at, 1, 0, [], null, null);
         if (kind == Kind.Dump)
         {
@@ -274,6 +277,9 @@ internal sealed class InputScript
                 break;
             case Kind.Dump:
                 Timed(app, window, step, () => Dump(window, step.Arg!));
+                break;
+            case Kind.LoseGraphics:
+                window.SimulateGraphicsLoss();
                 break;
             case Kind.Close:
                 window.Close();

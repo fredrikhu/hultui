@@ -1,0 +1,291 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using HultUI;
+using HultUI.Core.Builders;
+using HultUI.Core.Elements;
+using HultUI.Core.Layout;
+using HultUI.Core.Primitives;
+using HultUI.Core.Rendering;
+using HultUI.Core.Styling;
+using HultUI.Platform.SDL3;
+using HultUI.Rendering.Skia;
+using SkiaSharp;
+
+/// <summary>
+/// <c>--lose-graphics[=submit|acquire|present] [--losses=N]</c>: takes the window's graphics from it N
+/// times (1) and checks after each that the window drew itself again, whole, and only as often as it
+/// had to. Left to right the window shows
+/// <list type="number">
+/// <item>a box (red), which is the framework's own drawing;</item>
+/// <item>a raster picture (orange), which Skia uploads;</item>
+/// <item>an app's own <see cref="IGpuImageSource"/> (green), with a texture it made itself;</item>
+/// <item>a <see cref="GpuFrameSink"/> over an app's <see cref="IGpuFrameRenderer"/> that has one frame and
+/// no more, as a paused video (magenta);</item>
+/// <item>and a second such sink (cyan), which is out of the tree during every loss and back after it.</item>
+/// </list>
+/// The GPU content is skipped where foreign OpenGL cannot run (a Vulkan device without the extensions),
+/// which it says. Runs on any platform; exits 1 when a colour is wrong.
+/// </summary>
+internal static class LossProbe
+{
+    public static int Run(RendererKind renderer, string point, int losses)
+    {
+        using var app = Foreground.NoActivate(new Application("loss-probe", 500, 200, renderer: renderer));
+        var window = app.PrimaryWindow;
+        var sdl = (SDL3Window)window.PlatformWindow;
+        Console.WriteLine($"probe: {sdl.DescribeGraphics()}");
+
+        using var picture = Solid(new SKColor(0xFF, 0x80, 0x00));
+        var own = new OwnSource(0, 1, 0);
+        var shown = new StillRenderer(1, 0, 1);
+        var away = new StillRenderer(0, 1, 1);
+        using var shownSink = new GpuFrameSink(new PixelFrameSink(), shown);
+        using var awaySink = new GpuFrameSink(new PixelFrameSink(), away);
+        var awayImage = Strip(new Drawn { Source = awaySink });
+        var row = Flex.Row().Width(500f).Height(200f).Children(
+            Box.New().Width(100f).Height(200f).Background(Color.FromHex("#FF0000")),
+            Strip(Image.New(picture)), Strip(new Drawn { Source = own }), Strip(new Drawn { Source = shownSink }), awayImage);
+        app.SetRoot(row);
+        for (int i = 0; i < 5; i++) app.RunFrame(TimeSpan.FromMilliseconds(16));
+
+        bool gpu = own.Made > 0;
+        if (!gpu) Console.WriteLine("probe: no foreign OpenGL here; only the framework's own drawing is checked");
+        bool ok = Check(app, "before", gpu);
+
+        for (int loss = 1; loss <= losses; loss++)
+        {
+            var measured = sdl.Surface.MeasureContext;
+            row.RemoveChild(awayImage);
+            Settle(app);
+            // As if the last loss were long past: one right after another waits before it is mended.
+            RestoredAt.SetValue(window, 0L);
+
+            switch (point)
+            {
+                case "submit": window.SimulateGraphicsLoss(); break;
+                case "acquire": sdl.SimulateVulkanLoss(SdlVulkanHost.LossPoint.Acquire); break;
+                case "present": sdl.SimulateVulkanLoss(SdlVulkanHost.LossPoint.Present); break;
+                default: throw new ArgumentException(point);
+            }
+            row.Children[0].MarkPaintDirty();
+            long start = Stopwatch.GetTimestamp();
+            var old = sdl.Surface;
+            int frames = Settle(app);
+            double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            bool renewed = !ReferenceEquals(old, sdl.Surface);
+            bool sameText = ReferenceEquals(measured, sdl.Surface.MeasureContext);
+            row.AddChild(awayImage);
+            Settle(app);
+
+            ok &= renewed && sameText && !sdl.GraphicsLost;
+            ok &= Check(app, $"after {loss}", gpu);
+            if (gpu)
+            {
+                ok &= own.Lost == loss && shown.Prepared == loss + 1 && shown.Released == loss
+                    && away.Prepared == loss + 1 && away.Released == loss;
+            }
+            if (loss <= 2 || loss == losses)
+            {
+                using var process = Process.GetCurrentProcess();
+                Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                    $"probe: loss {loss}: {frames} frames, {ms:0} ms, new surface {renewed}, same text {sameText}, "
+                    + $"own source told {own.Lost}, shown sink prepared {shown.Prepared} released {shown.Released}, "
+                    + $"away sink prepared {away.Prepared} released {away.Released}, "
+                    + $"private {process.PrivateMemorySize64 >> 20} MB, working set {process.WorkingSet64 >> 20} MB"));
+            }
+        }
+        Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
+        return ok ? 0 : 1;
+    }
+
+    private static readonly FieldInfo RestoredAt =
+        typeof(Window).GetField("_graphicsRestoredAt", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    private static ImageElement Strip(ImageElement image) => image.Width(100f).Height(200f).ImageFit(ImageFit.Fill);
+
+    private static SkiaImageSource Solid(SKColor color)
+    {
+        var pixels = new byte[16 * 16 * 4];
+        for (int i = 0; i < pixels.Length; i += 4)
+            (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (color.Red, color.Green, color.Blue, 255);
+        return SkiaImageSource.FromPixels(pixels, 16, 16, 64, PixelFormat.Rgba8888);
+    }
+
+    /// <summary>Runs the loop's passes until one has nothing to draw, as it would by itself, and returns
+    /// how many drew.</summary>
+    private static int Settle(Application app)
+    {
+        int frames = 0;
+        for (int quiet = 0, passes = 0; quiet < 2 && passes < 2000; passes++)
+        {
+            if (app.RunFrame(TimeSpan.FromMilliseconds(16))) { frames++; quiet = 0; }
+            else if (!app.PrimaryWindow.WaitsForGraphics) quiet++;
+            Thread.Sleep(1);
+        }
+        return frames;
+    }
+
+    private static bool Check(Application app, string when, bool gpu)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"hultui-loss-{Guid.NewGuid():N}.png");
+        try
+        {
+            var saved = app.PrimaryWindow.SaveFrame(path);
+            for (int i = 0; i < 500 && !saved.IsCompleted; i++)
+            {
+                app.RunFrame(TimeSpan.FromMilliseconds(16));
+                Thread.Sleep(2);
+            }
+            saved.GetAwaiter().GetResult();
+            using var frame = SKBitmap.Decode(path);
+            (string Name, SKColor Wanted, bool Gpu)[] strips =
+            [
+                ("box", new(255, 0, 0), false), ("picture", new(255, 128, 0), false),
+                ("own source", new(0, 255, 0), true), ("shown sink", new(255, 0, 255), true),
+                ("away sink", new(0, 255, 255), true),
+            ];
+            bool ok = true;
+            for (int i = 0; i < strips.Length; i++)
+            {
+                if (strips[i].Gpu && !gpu) continue;
+                var got = frame.GetPixel(frame.Width * (2 * i + 1) / 10, frame.Height / 2);
+                var want = strips[i].Wanted;
+                if (Math.Abs(got.Red - want.Red) <= 8 && Math.Abs(got.Green - want.Green) <= 8 && Math.Abs(got.Blue - want.Blue) <= 8)
+                    continue;
+                ok = false;
+                Console.WriteLine($"probe: {when}: the {strips[i].Name} is {got}, expected {want}");
+            }
+            return ok;
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Draws its source before there is a frame, as a video element does: a sink learns from
+    /// its first draw which kind of frame it is to make.</summary>
+    private sealed class Drawn : ImageElement
+    {
+        public override void Render(IRenderContext ctx) => ctx.DrawImage(Source!, Layout.AbsoluteContentBox, Fit);
+    }
+
+    /// <summary>An app's own GPU source: one texture of its own, cleared to a colour once.</summary>
+    private sealed class OwnSource(float r, float g, float b) : IGpuImageSource
+    {
+        private uint _texture, _framebuffer;
+        public int Made, Lost;
+        public Size IntrinsicSize => new(32, 32);
+        public bool IsLoaded => true;
+        public string? AlternateText => null;
+
+        public bool TryRenderFrame(IExternalGLSurface surface, out GpuFrame frame)
+        {
+            if (_texture == 0)
+            {
+                Made++;
+                surface.RunExternalGL(() =>
+                {
+                    var gl = new Gl(surface.GetProcAddress);
+                    _framebuffer = gl.Target(32, 32, out _texture);
+                    gl.Clear(_framebuffer, 32, 32, r, g, b);
+                });
+            }
+            // On a Vulkan surface an app's own texture is nothing it can show: that takes the target the
+            // surface lends, which the sink below asks for.
+            if (surface is SkiaVulkanRenderSurface)
+            {
+                GpuFrameTarget lent = default;
+                bool have = false;
+                surface.RunExternalGL(() =>
+                {
+                    have = surface.TryAcquireFrameTarget(this, 32, 32, out lent);
+                    if (have) new Gl(surface.GetProcAddress).Clear(lent.Framebuffer, 32, 32, r, g, b);
+                });
+                frame = new GpuFrame(lent.TextureId, 32, 32, true, lent.InternalFormat, RendererOwned: true);
+                return have;
+            }
+            frame = new GpuFrame(_texture, 32, 32, true);
+            return true;
+        }
+
+        public void GraphicsLost(IExternalGLSurface surface)
+        {
+            Lost++;
+            surface.RunExternalGL(() => new Gl(surface.GetProcAddress).Delete(ref _framebuffer, ref _texture));
+        }
+    }
+
+    /// <summary>A renderer with one frame to show and nothing new after it, as a paused video.</summary>
+    private sealed class StillRenderer(float r, float g, float b) : IGpuFrameRenderer
+    {
+        private Gl? _gl;
+        private bool _drawn;
+        public int Prepared, Released;
+        public void OnModeDecided(GpuSinkMode mode) { }
+        public void PrepareGL(Func<string, nint> getProcAddress)
+        {
+            Prepared++;
+            _gl = new Gl(getProcAddress);
+        }
+        public bool TryGetFrameSize(out int width, out int height)
+        {
+            width = height = 32;
+            return true;
+        }
+        public bool RendersBottomUp => true;
+        public bool Render(Func<string, nint> getProcAddress, in GpuFrameTarget target, int width, int height)
+        {
+            if (_drawn) return false;
+            _drawn = true;
+            _gl!.Clear(target.Framebuffer, width, height, r, g, b);
+            return true;
+        }
+        public void ReleaseGL()
+        {
+            Released++;
+            _gl = null;
+            _drawn = false;
+        }
+    }
+
+    private sealed unsafe class Gl(Func<string, nint> resolve)
+    {
+        public uint Target(int width, int height, out uint texture)
+        {
+            uint t = 0, f = 0;
+            ((delegate* unmanaged<int, uint*, void>)resolve("glGenTextures"))(1, &t);
+            ((delegate* unmanaged<uint, uint, void>)resolve("glBindTexture"))(0x0DE1, t);
+            ((delegate* unmanaged<uint, int, int, int, int, int, uint, uint, void*, void>)resolve("glTexImage2D"))(
+                0x0DE1, 0, 0x8058, width, height, 0, 0x1908, 0x1401, null);
+            var parameter = (delegate* unmanaged<uint, uint, int, void>)resolve("glTexParameteri");
+            parameter(0x0DE1, 0x2801, 0x2601);
+            parameter(0x0DE1, 0x2800, 0x2601);
+            ((delegate* unmanaged<int, uint*, void>)resolve("glGenFramebuffers"))(1, &f);
+            ((delegate* unmanaged<uint, uint, void>)resolve("glBindFramebuffer"))(0x8D40, f);
+            ((delegate* unmanaged<uint, uint, uint, uint, int, void>)resolve("glFramebufferTexture2D"))(
+                0x8D40, 0x8CE0, 0x0DE1, t, 0);
+            texture = t;
+            return f;
+        }
+
+        public void Clear(uint framebuffer, int width, int height, float r, float g, float b)
+        {
+            ((delegate* unmanaged<uint, uint, void>)resolve("glBindFramebuffer"))(0x8D40, framebuffer);
+            ((delegate* unmanaged<int, int, int, int, void>)resolve("glViewport"))(0, 0, width, height);
+            ((delegate* unmanaged<uint, void>)resolve("glDisable"))(0x0C11);
+            ((delegate* unmanaged<float, float, float, float, void>)resolve("glClearColor"))(r, g, b, 1);
+            ((delegate* unmanaged<uint, void>)resolve("glClear"))(0x4000);
+        }
+
+        public void Delete(ref uint framebuffer, ref uint texture)
+        {
+            uint t = texture, f = framebuffer;
+            ((delegate* unmanaged<int, uint*, void>)resolve("glDeleteFramebuffers"))(1, &f);
+            ((delegate* unmanaged<int, uint*, void>)resolve("glDeleteTextures"))(1, &t);
+            texture = framebuffer = 0;
+        }
+    }
+}

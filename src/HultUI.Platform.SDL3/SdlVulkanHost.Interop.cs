@@ -148,6 +148,8 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanInteropHost
 
     private bool EnableInterop()
     {
+        // Asked again of the host that replaces this one.
+        if (IsLost) return false;
         _interopReady = false;
 
         if (_disposed || _device.IsNull) return false;
@@ -246,7 +248,20 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanInteropHost
     public VulkanInteropImage? LendInteropImage(object owner, int widthPx, int heightPx)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        if (_interopReady != true || widthPx <= 0 || heightPx <= 0) return null;
+        if (_interopReady != true || IsLost || widthPx <= 0 || heightPx <= 0) return null;
+        try
+        {
+            return Lend(owner, widthPx, heightPx);
+        }
+        catch (VulkanFailureException e)
+        {
+            Lose(e.Message);
+            return null;
+        }
+    }
+
+    private VulkanInteropImage? Lend(object owner, int widthPx, int heightPx)
+    {
         DestroyForgottenSlots();
 
         var slot = SlotOf(owner) ?? NewSlot(owner);
@@ -506,6 +521,19 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanInteropHost
     /// its own <see cref="RunOnGLContext"/> — but the barriers are recorded together if not.</para>
     /// </summary>
     public void FinishExternalFrame()
+    {
+        if (IsLost) return;
+        try
+        {
+            FinishExternal();
+        }
+        catch (VulkanFailureException e)
+        {
+            Lose(e.Message);
+        }
+    }
+
+    private void FinishExternal()
     {
         _dirty.Clear();
         foreach (var slot in _slots)

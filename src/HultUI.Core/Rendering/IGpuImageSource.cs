@@ -183,4 +183,20 @@ public interface IGpuImageSource : IImageSource
     /// null where foreign GL cannot run; a draw there would use the pixel path.
     /// </summary>
     void ServiceUndrawn(IExternalGLSurface? surface) { }
+
+    /// <summary>
+    /// The graphics this source drew with on <paramref name="surface"/> are gone: the driver
+    /// restarted, or the GPU was reset. Its textures, framebuffers and anything else it made in that
+    /// GL context went with them, and so do the entry points it resolved there. The source forgets
+    /// them and makes new ones at its next <see cref="TryRenderFrame"/>, which comes with another
+    /// surface.
+    /// <para>Called on the render thread with the lost context still current, so deleting what was
+    /// made in it is allowed (it does nothing), and <see cref="IExternalGLSurface.RunExternalGL"/>
+    /// still runs what it is given. This is the last moment for that: a name deleted later would be
+    /// deleted in the new context, where it may be someone else's texture.</para>
+    /// <para>Told to every source in the window's tree. One that is out of the tree at that moment
+    /// is not (a <see cref="GpuFrameSink"/> is, wherever it is): it sees that the surface it is given
+    /// is not the one it made its objects on, and then forgets them without deleting them.</para>
+    /// </summary>
+    void GraphicsLost(IExternalGLSurface surface) { }
 }
