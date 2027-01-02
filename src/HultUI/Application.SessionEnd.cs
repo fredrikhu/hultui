@@ -28,7 +28,7 @@ public sealed partial class Application
     /// the tray would keep Windows from shutting down.</para>
     /// <para>When the session does end, <see cref="Terminating"/> is raised, every window closes with
     /// <see cref="Window.Closed"/>, and <see cref="Run"/> returns. What follows <see cref="Run"/> has about
-    /// five seconds. On Linux, where a desktop ends its apps with SIGTERM and does not ask,
+    /// five seconds, or one after "Shut down anyway". On Linux, where a desktop ends its apps with SIGTERM and does not ask,
     /// <see cref="SessionEndRequest.CanBlock"/> is false. Not raised on Android, nor for a control hosted in a
     /// WinForms form, whose own <c>FormClosing</c> is.</para>
     /// </summary>
@@ -167,7 +167,7 @@ public sealed partial class Application
         var request = _sessionEnd!;
         WhenWorkIsDone(ask, request, () =>
         {
-            if (TellFailedWork(request) && request.CanBlock)
+            if (TellFailedWork(request) && request.CanBlock && !ask.IsCalledOff)
             {
                 // It failed when it was too late to block for it: the same last chance.
                 RaiseSessionEnding(ask);
@@ -182,7 +182,7 @@ public sealed partial class Application
             try
             {
                 TellFailedWork(request);
-                if (_quitRequested) return;
+                if (_quitRequested || ask.IsCalledOff) return;
                 TellTerminating();
                 Quit();
             }

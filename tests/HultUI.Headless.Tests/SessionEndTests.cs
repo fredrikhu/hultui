@@ -197,6 +197,27 @@ public class SessionEndTests
         Assert.Equal(["ending ShutDown", "ending ShutDown, no block", "terminating", "closed"], rig.Told);
     }
 
+    /// <summary>"Cancel" while a long save goes on at the end: the app stays open, also when the save is
+    /// done, and the next shutdown asks it again.</summary>
+    [Fact]
+    public void ACancelWhileTheEndWaits_KeepsTheAppOpen()
+    {
+        var saved = new TaskCompletionSource();
+        using var rig = new Rig(request => request.WaitFor(saved.Task, "Saving Report.txt."));
+        rig.Session.AskToEndSession();
+        rig.Session.EndSession();
+        rig.Session.CancelSessionEnd();
+
+        saved.SetResult();
+        rig.Session.PumpFrame();
+        Assert.Equal(["ending ShutDown", "cancelled"], rig.Told);
+        Assert.True(rig.App.IsRunning && rig.App.PrimaryWindow.IsOpen);
+
+        rig.Session.AskToEndSession();
+        rig.Session.EndSession();
+        Assert.Equal(["ending ShutDown", "cancelled", "ending ShutDown", "terminating", "closed"], rig.Told);
+    }
+
     [Fact]
     public void CancelledWork_CountsAsDone()
     {

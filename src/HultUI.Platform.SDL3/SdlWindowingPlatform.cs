@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using HultUI.Core.Platform;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -111,9 +112,10 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             SDL_AddEventWatch(&LifecycleWatch, GCHandle.ToIntPtr(_self));
             _preferences?.Start();
             if (_sessionEndFollower is { } follower)
-                _sessionEnd = OperatingSystem.IsWindows() ? new WindowsSessionEnd(follower)
+                _sessionEnd = OperatingSystem.IsWindows() ? WatchSessionEnd(follower, title)
                     : OperatingSystem.IsLinux() ? new TerminationSignal(follower) : null;
         }
+        if (OperatingSystem.IsWindows()) (_sessionEnd as WindowsSessionEnd)?.Follow(window.GetWin32Hwnd());
         return window;
     }
 
@@ -187,6 +189,14 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     private IDisposable? _sessionEnd;
 
     void ISessionEndPlatform.FollowSessionEnd(ISessionEndFollower follower) => _sessionEndFollower = follower;
+
+    [SupportedOSPlatform("windows")]
+    private WindowsSessionEnd WatchSessionEnd(ISessionEndFollower follower, string title) => new(follower, title)
+    {
+        // Thrown from PumpEvents, as what an app's handler throws inside SDL's watch is.
+        Failed = e => _watchFailure ??= ExceptionDispatchInfo.Capture(e),
+        Wake = Wake,
+    };
 
     /// <summary>For tests.</summary>
     internal IDisposable? SessionEnd => _sessionEnd;
@@ -425,7 +435,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             if (releaseIn > 0)
             {
                 long start = Stopwatch.GetTimestamp();
-                if (SDL_WaitEventTimeout(null, releaseIn + 1)) return;
+                if (Wait(releaseIn + 1)) return;
                 _timerResolution.Release();
                 if (timeoutMs != Timeout.Infinite)
                 {
@@ -434,7 +444,14 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
                 }
             }
         }
-        SDL_WaitEventTimeout(null, timeoutMs);
+        Wait(timeoutMs);
+
+        static bool Wait(int ms)
+        {
+            SDL3Window.AtRest = true;
+            try { return SDL_WaitEventTimeout(null, ms); }
+            finally { SDL3Window.AtRest = false; }
+        }
     }
 
     private SDL_Window* _waitWindow;

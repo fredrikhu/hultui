@@ -4,6 +4,8 @@ namespace HultUI.Headless;
 
 public sealed partial class HeadlessSession
 {
+    private SessionEndAsk? _ending;
+
     /// <summary>
     /// Asks whether the user's session may end, as Windows does before it signs out or shuts down:
     /// <c>Application.SessionEnding</c> is raised at once, on this thread. Nothing ends yet: go on with
@@ -22,11 +24,14 @@ public sealed partial class HeadlessSession
     }
 
     /// <summary>The user chose "Cancel" on the shutdown screen: <c>Application.SessionEndCancelled</c> is raised
-    /// at once, if the app had been asked.</summary>
+    /// at once, if the app had been asked. An app that is still finishing its work after
+    /// <see cref="EndSession"/> stays open too.</summary>
     public void CancelSessionEnd()
     {
         ThrowIfDisposed();
         Application.Enter();
+        _ending?.CallOff();
+        _ending = null;
         _platform.SessionEnd?.SessionStays();
     }
 
@@ -40,7 +45,7 @@ public sealed partial class HeadlessSession
     {
         ThrowIfDisposed();
         Application.Enter();
-        var ask = new SessionEndAsk(reason, canBlock: false);
+        var ask = _ending = new SessionEndAsk(reason, canBlock: false);
         _platform.SessionEnd?.SessionEnds(ask);
         return new HeadlessSessionEnd(ask);
     }

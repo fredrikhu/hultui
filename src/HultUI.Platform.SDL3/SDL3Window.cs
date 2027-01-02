@@ -1376,6 +1376,16 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         _ => ColorScheme.NoPreference,
     };
 
+    /// <summary>The UI thread is in SDL, waiting or looking for messages, and no code of the app's is under way.</summary>
+    internal static bool AtRest { get; set; }
+
+    private static bool Poll(SDL_Event* evt)
+    {
+        AtRest = true;
+        try { return SDL_PollEvent(evt); }
+        finally { AtRest = false; }
+    }
+
     /// <summary>
     /// Polls all SDL events and routes them to the correct window.
     /// Input events are dispatched via each window's EventTranslator.
@@ -1386,7 +1396,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
     {
         bool quit = false;
         SDL_Event evt;
-        while (SDL_PollEvent(&evt))
+        while (Poll(&evt))
         {
             // Off Windows the restored bounds are only known by watching for them (see
             // NoteNormalBounds). Both events still go on to their cases below.

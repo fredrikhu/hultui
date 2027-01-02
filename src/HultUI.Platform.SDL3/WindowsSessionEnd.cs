@@ -14,18 +14,19 @@ namespace HultUI.Platform.SDL3;
 /// have returned from <c>WM_ENDSESSION</c>. Taken on the UI thread, everything the app does at its end would
 /// have to happen inside that message, with no loop running: no <c>await</c>, and never what follows
 /// <c>Application.Run</c>. Here the UI thread does it in its own time while this thread keeps Windows
-/// waiting. The app's own windows agree at once (<c>DefWindowProc</c>), and one no is enough.</para>
+/// waiting. The app's own windows agree at once, but for one on screen that the app refuses with.</para>
 ///
 /// <para><b>The question is answered within four seconds</b>, and long work is waited for in the end instead.
 /// An app that still holds the question after five seconds is ended within 50 ms of its answer, or of
 /// "Shut down anyway", and an installer no longer listens to it. In the end, with a reason text, Windows
-/// waits (all seen in a virtual machine, 2027-01-02).</para>
+/// waits. A "Cancel" then is told to no window: <c>SM_SHUTTINGDOWN</c> alone says so. (All seen in a
+/// virtual machine, 2027-01-02.)</para>
 ///
 /// <para>The window is never shown, and not a message-only one, which is not asked. Windows lets a hidden
 /// window block only with a reason text.</para>
 /// </summary>
 [SupportedOSPlatform("windows")]
-internal sealed unsafe class WindowsSessionEnd : IDisposable
+internal sealed unsafe partial class WindowsSessionEnd : IDisposable
 {
     /// <summary>How long the process has to go by itself once the app has closed: what follows
     /// <c>Application.Run</c>. Windows ends it then. What it gives an app without a window at all.</summary>
@@ -35,6 +36,9 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     /// five seconds.</summary>
     internal static int AnswerMs = 4000;
 
+    /// <summary>Whether the session is on its way out. For tests to change.</summary>
+    internal static Func<bool> ShuttingDown = static () => GetSystemMetrics(SM_SHUTTINGDOWN) != 0;
+
     // The window's procedure runs on the thread that made it, which has one watch.
     [ThreadStatic] private static WindowsSessionEnd? t_watch;
 
@@ -42,12 +46,15 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     private readonly AutoResetEvent _changed = new(false);
     private volatile bool _disposed;
     private volatile nint _window;
-    private SessionEndAsk? _ask;      // the last one; this thread only
-    private string? _shown;
+    private readonly string? _title;
+    private volatile SessionEndAsk? _ask;      // the last one, until the session goes on
+    private long _askedAt;
+    private string? _shown;                    // this thread only
 
-    public WindowsSessionEnd(ISessionEndFollower follower)
+    public WindowsSessionEnd(ISessionEndFollower follower, string? title = null)
     {
         _follower = follower;
+        _title = title;
         new Thread(Run, maxStackSize: 256 * 1024) { IsBackground = true, Name = "HultUI session end" }.Start();
     }
 
@@ -64,7 +71,7 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     private void Run()
     {
         t_watch = this;
-        nint window = CreateWindowExW(0, "STATIC", null, WS_POPUP, 0, 0, 0, 0, 0, 0, 0, 0);
+        nint window = CreateWindowExW(0, "STATIC", _title, WS_POPUP, 0, 0, 0, 0, 0, 0, 0, 0);
         if (window == 0) return;
         if (SetWindowSubclass(window, &Proc, SubclassId, 0))
         {
@@ -118,9 +125,14 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     private bool Asked(uint flags)
     {
         bool forced = (flags & ENDSESSION_CRITICAL) != 0;
-        if (!forced) ShowNothing();   // the last question's
-        var ask = Begin(flags, canBlock: !forced);
-        _follower.SessionEndAsked(ask);
+        // A window of the app's was asked first, and the app refused nothing.
+        var ask = forced ? null : SameQuestion();
+        if (ask is null)
+        {
+            if (!forced) ShowNothing();   // the last question's
+            ask = Begin(flags, canBlock: !forced);
+            _follower.SessionEndAsked(ask);
+        }
         // Forced, no answer counts, and Windows ends an app that takes over a second to give one. What
         // the app waits for it waits for when the session ends.
         if (forced) return true;
@@ -144,10 +156,24 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     {
         var ask = Begin(flags, canBlock: false);
         _follower.SessionEnds(ask);
-        // Without a reason text Windows ends the process after five seconds.
-        WaitUntil(() => Show(ask) && ask.IsAnswered || _disposed, AnswerMs);
-        if (_shown is null && !ask.IsAnswered && !_disposed) Show(HultUIStrings.Current.SessionEndBusy);
-        WaitUntil(() => Show(ask) && ask.IsAnswered || _disposed);
+        long started = Environment.TickCount64;
+        bool wasEnding = false;
+        while (!ask.IsAnswered && !_disposed)
+        {
+            WaitUntil(() => Show(ask) && ask.IsAnswered || _disposed, CancelPollMs);
+            if (ask.IsAnswered || _disposed) break;
+            bool ending = ShuttingDown();
+            if (wasEnding && !ending)
+            {
+                // The user chose "Cancel" while the app was saving: it goes on, and so does this process.
+                ask.CallOff();
+                Stays();
+                return;
+            }
+            wasEnding |= ending;
+            // Without a reason text Windows ends the process after five seconds.
+            if (_shown is null && Environment.TickCount64 - started >= AnswerMs) Show(HultUIStrings.Current.SessionEndBusy);
+        }
         // The app has saved and closed its windows, and Run returns. Once this returns Windows ends the
         // process at once; it gets a while to go by itself.
         WaitUntil(static () => false, ExitMs);
@@ -166,8 +192,14 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
         var reason = (flags & ENDSESSION_CLOSEAPP) != 0 ? SessionEndReason.CloseApp
             : (flags & ENDSESSION_LOGOFF) != 0 ? SessionEndReason.SignOut
             : SessionEndReason.ShutDown;
-        return _ask = new SessionEndAsk(reason, canBlock, () => _changed.Set());
+        var ask = new SessionEndAsk(reason, canBlock, () => _changed.Set());
+        Volatile.Write(ref _askedAt, Environment.TickCount64);
+        return _ask = ask;
     }
+
+    /// <summary>The question another of the app's windows was just asked, which is this one too.</summary>
+    private SessionEndAsk? SameQuestion() =>
+        _ask is { CanBlock: true } ask && Environment.TickCount64 - Volatile.Read(ref _askedAt) < SameQuestionMs ? ask : null;
 
     /// <summary>Puts the ask's text on Windows' shutdown screen. Only the window's own thread may.</summary>
     private bool Show(SessionEndAsk ask)
@@ -179,10 +211,13 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     private void Show(string text)
     {
         if (text == _shown) return;
-        // Beyond this Windows cuts it off.
-        ShutdownBlockReasonCreate(_window, text.Length > MaxReason ? text[..(MaxReason - 1)] + "…" : text);
+        if (_shown is null) TakeName();
+        ShutdownBlockReasonCreate(_window, Fitting(text));
         _shown = text;
     }
+
+    /// <summary>Windows cuts off a longer one.</summary>
+    private static string Fitting(string text) => text.Length > MaxReason ? text[..(MaxReason - 1)] + "…" : text;
 
     private void ShowNothing()
     {
@@ -197,6 +232,7 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     private const uint ENDSESSION_CLOSEAPP = 0x1, ENDSESSION_CRITICAL = 0x40000000, ENDSESSION_LOGOFF = 0x80000000;
     private const uint WS_POPUP = 0x80000000;
     private const uint INFINITE = 0xFFFFFFFF, QS_ALLINPUT = 0x04FF, MWMO_INPUTAVAILABLE = 4, PM_REMOVE = 1;
+    private const int SM_SHUTTINGDOWN = 0x2000, CancelPollMs = 100;
     private const int MaxReason = 255;   // MAX_STR_BLOCKREASON, 256 with its zero
     private const nuint SubclassId = 0x48554C53; // "HULS"
 
@@ -217,6 +253,9 @@ internal sealed unsafe class WindowsSessionEnd : IDisposable
     [DllImport("user32", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyWindow(nint hwnd);
+
+    [DllImport("user32", ExactSpelling = true)]
+    private static extern int GetSystemMetrics(int index);
 
     [DllImport("user32", ExactSpelling = true)]
     private static extern uint MsgWaitForMultipleObjectsEx(uint count, nint* handles, uint milliseconds, uint wake, uint flags);

@@ -36,7 +36,8 @@ public sealed class SessionEndRequest
     /// Stops the shutdown until the user decides. Windows shows <paramref name="reason"/> beside the app's
     /// name, with "Shut down anyway" and "Cancel". After "Cancel" <see cref="Application.SessionEndCancelled"/>
     /// is raised: the time to ask about the unsaved work. After "Shut down anyway"
-    /// <see cref="Application.SessionEnding"/> is raised once more, with <see cref="CanBlock"/> false. Any
+    /// <see cref="Application.SessionEnding"/> is raised once more, with <see cref="CanBlock"/> false, and the
+    /// app has about a second. Any
     /// handler may block, whatever the others do. Does nothing while <see cref="CanBlock"/> is false.
     /// </summary>
     /// <param name="reason">What would be lost, as a short sentence: "Report.txt has changes that are not
@@ -57,8 +58,11 @@ public sealed class SessionEndRequest
     /// copy that should not stop in the middle. The app goes on running meanwhile. After about five seconds
     /// Windows shows <paramref name="reason"/> beside the app's name, with "Shut down anyway" and "Cancel".
     /// Work that fails blocks the session, as <see cref="Block"/> does, and its exception goes to
-    /// <see cref="Application.UnhandledException"/>. While <see cref="CanBlock"/> is false the work is waited
-    /// for all the same, but Windows may end the app after some seconds, so keep it short.
+    /// <see cref="Application.UnhandledException"/>. After about four seconds it is too late to block, and
+    /// <see cref="Application.SessionEnding"/> is raised again instead, with <see cref="CanBlock"/> false.
+    /// <para>"Shut down anyway" ends the app at once, in the middle of the work: write to a new file and move
+    /// it over the old one. While <see cref="CanBlock"/> is false the work is waited for all the same, but
+    /// Windows may end the app after a second, so keep it short.</para>
     /// </summary>
     /// <param name="work">What to wait for. Cancelled counts as done.</param>
     /// <param name="reason">What is going on, as a short sentence: "Saving Report.txt."</param>

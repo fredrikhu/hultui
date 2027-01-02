@@ -48,6 +48,7 @@ internal sealed class SessionEndAsk(SessionEndReason reason, bool canBlock, Acti
 
     private volatile string? _text;
     private volatile State _state;
+    private volatile bool _calledOff;
 
     public SessionEndReason Reason { get; } = reason;
 
@@ -63,6 +64,11 @@ internal sealed class SessionEndAsk(SessionEndReason reason, bool canBlock, Acti
     public bool Waits => _state == State.Waits;
 
     public bool IsBlocked => _state == State.Blocked;
+
+    /// <summary>The user turned back while the app finished its work for the end: it does not end.</summary>
+    public bool IsCalledOff => _calledOff;
+
+    public void CallOff() => _calledOff = true;
 
     /// <summary>The answer is yes, once the app has finished <paramref name="text"/>.</summary>
     public void Wait(string text) => Set(State.Waits, text);

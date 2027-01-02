@@ -2055,8 +2055,9 @@ and reported that `VideoElement` had lost an interface which was internal all al
 reason an app may look at. Here the documented way to live in the tray is to cancel `CloseRequested` and hide, so every such app would
 have kept Windows from shutting down. An app that wants both asks in both.
 
-Windows is answered from a hidden window on a thread of its own, not from the app's windows. It ends the process when they return from
-its last message, and on the UI thread no `await` comes back inside a message. See [design/SESSION-END.md](design/SESSION-END.md).
+Windows is answered from a hidden window on a thread of its own. It ends the process when the app's windows return from
+its last message, and on the UI thread no `await` comes back inside a message. A window on screen only says the no, so that Windows' screen
+lists the app once. See [design/SESSION-END.md](design/SESSION-END.md).
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 

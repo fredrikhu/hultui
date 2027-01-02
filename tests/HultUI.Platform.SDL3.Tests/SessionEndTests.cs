@@ -16,7 +16,12 @@ public sealed class SessionEndTests
     private sealed class App : ISessionEndFollower
     {
         public readonly BlockingCollection<(string What, SessionEndAsk? Ask)> Told = [];
-        public void SessionEndAsked(SessionEndAsk ask) => Told.Add(("asked", ask));
+        public Action<SessionEndAsk>? Answers;
+        public void SessionEndAsked(SessionEndAsk ask)
+        {
+            Told.Add(("asked", ask));
+            Answers?.Invoke(ask);
+        }
         public void SessionStays() => Told.Add(("stays", null));
         public void SessionEnds(SessionEndAsk ask) => Told.Add(("ends", ask));
 
@@ -176,6 +181,132 @@ public sealed class SessionEndTests
         finally { (WindowsSessionEnd.AnswerMs, WindowsSessionEnd.ExitMs) = (answer, exit); }
     }
 
+    /// <summary>"Cancel" while the app saves at the end is told to no window. The app goes on.</summary>
+    [Fact]
+    public async Task Windows_ACancelDuringTheEnd_IsNoticed()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var before = WindowsSessionEnd.ShuttingDown;
+        bool ending = true;
+        WindowsSessionEnd.ShuttingDown = () => Volatile.Read(ref ending);
+        try
+        {
+            var (watch, app, window) = Start();
+            using var _ = watch;
+            var end = Send(window, WM_ENDSESSION, 1, 0);
+            var ask = app.Next("ends")!;
+            ask.Wait("Saving Report.txt.");
+            await Task.Delay(400);
+            Assert.False(end.IsCompleted);
+            Volatile.Write(ref ending, false);
+            await end;
+            app.Next("stays");
+            Assert.True(ask.IsCalledOff);
+            Assert.Null(ShownReason(window));
+        }
+        finally { WindowsSessionEnd.ShuttingDown = before; }
+    }
+
+    /// <summary>Windows' screen lists the window that refuses, with its reason, and every other window on screen. So a
+    /// window on screen refuses for the app, and the hidden one is not listed beside it.</summary>
+    [Fact]
+    public void Windows_AWindowOnScreen_RefusesForTheApp()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (watch, app, hidden) = Start();
+        using var _ = watch;
+        watch.AtRest = static () => true;
+        nint window = OnScreen("Report.txt", watch);
+        nint second = OnScreen("Notes.txt", watch);
+        try
+        {
+            app.Answers = ask => ask.Block("Report.txt is not saved.");
+            Assert.Equal(0, SendMessageW(window, WM_QUERYENDSESSION, 0, 0));
+            Assert.Equal("Report.txt is not saved.", ShownReason(window));
+            Assert.Null(ShownReason(hidden));
+            app.Next("asked");
+            SendMessageW(window, WM_ENDSESSION, 0, 0);
+            Assert.Null(ShownReason(window));
+            SendMessageW(hidden, WM_ENDSESSION, 0, 0);
+            app.Next("stays");
+
+            // One question to the app, however many of its windows are asked.
+            app.Answers = ask => ask.Agree();
+            Assert.Equal(1, SendMessageW(window, WM_QUERYENDSESSION, 0, 0));
+            Assert.Equal(1, SendMessageW(second, WM_QUERYENDSESSION, 0, 0));
+            Assert.Equal(1, SendMessageW(hidden, WM_QUERYENDSESSION, 0, 0));
+            app.Next("asked");
+            Assert.Empty(app.Told);
+        }
+        finally
+        {
+            DestroyWindow(window);
+            DestroyWindow(second);
+        }
+    }
+
+    /// <summary>In the middle of the app's own work (a wait on a lock takes messages too), or hidden in the
+    /// tray, the window leaves it to the hidden one, which goes by the app's title.</summary>
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Windows_OtherwiseTheHiddenWindowRefuses_InTheAppsName(bool atRest, bool visible)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (watch, app, hidden) = Start();
+        using var _ = watch;
+        watch.AtRest = () => atRest;
+        nint window = OnScreen("Report.txt", watch);
+        try
+        {
+            if (!visible) ShowWindow(window, 0);
+            app.Answers = ask => ask.Block("Report.txt is not saved.");
+            Assert.Equal(1, SendMessageW(window, WM_QUERYENDSESSION, 0, 0));
+            Assert.Empty(app.Told);
+            var sent = Send(hidden, WM_QUERYENDSESSION, 0, 0);
+            app.Next("asked");
+            // The hidden window asks this thread for the icon.
+            while (!sent.IsCompleted) PeekMessageW(out var _, 0, 0, 0, 0);
+            Assert.Equal(0, await sent);
+            Assert.Equal("Report.txt is not saved.", ShownReason(hidden));
+            Assert.Equal("Report.txt", Title(hidden));
+            Assert.Null(ShownReason(window));
+        }
+        finally { DestroyWindow(window); }
+    }
+
+    /// <summary>What a handler throws does not cross Windows' frames, and refuses: it may have been about
+    /// to.</summary>
+    [Fact]
+    public void Windows_AHandlerThatThrowsInsideTheMessage_Refuses()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (watch, app, _) = Start();
+        using var __ = watch;
+        Exception? failed = null;
+        watch.AtRest = static () => true;
+        watch.Failed = e => failed = e;
+        nint window = OnScreen("Report.txt", watch);
+        try
+        {
+            app.Answers = _ => throw new InvalidOperationException("broken");
+            Assert.Equal(0, SendMessageW(window, WM_QUERYENDSESSION, 0, 0));
+            Assert.Equal("Not everything could be saved.", ShownReason(window));
+            Assert.Equal("broken", failed?.Message);
+        }
+        finally { DestroyWindow(window); }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static nint OnScreen(string title, WindowsSessionEnd watch)
+    {
+        const uint popup = 0x80000000, visible = 0x10000000, noActivate = 0x08000000, toolWindow = 0x80;
+        nint window = CreateWindowExW(noActivate | toolWindow, "STATIC", title, popup | visible, -5000, -5000, 10, 10, 0, 0, 0, 0);
+        Assert.NotEqual(0, window);
+        watch.Follow(window);
+        return window;
+    }
+
     /// <summary>An application disposed while Windows waits for it does not keep Windows waiting.</summary>
     [Fact]
     public async Task Windows_AnAppThatIsGone_Agrees()
@@ -200,6 +331,12 @@ public sealed class SessionEndTests
         Assert.Equal((SessionEndReason.CloseApp, false), (ask.Reason, ask.CanBlock));
     }
 
+    private static unsafe string Title(nint window)
+    {
+        char* text = stackalloc char[256];
+        return new string(text, 0, InternalGetWindowText(window, text, 256));
+    }
+
     private static unsafe string? ShownReason(nint window)
     {
         uint size = 256;
@@ -208,6 +345,13 @@ public sealed class SessionEndTests
     }
 
     [DllImport("user32")] private static extern nint SendMessageW(nint window, uint message, nint wParam, nint lParam);
+    [DllImport("user32", CharSet = CharSet.Unicode)] private static extern nint CreateWindowExW(uint exStyle, string className,
+        string title, uint style, int x, int y, int width, int height, nint parent, nint menu, nint instance, nint param);
+    [DllImport("user32")] private static extern bool DestroyWindow(nint window);
+    [DllImport("user32")] private static extern bool ShowWindow(nint window, int command);
+    [DllImport("user32")] private static extern bool PeekMessageW(out Message message, nint window, uint first, uint last, uint remove);
+    [DllImport("user32")] private static extern unsafe int InternalGetWindowText(nint window, char* text, int max);
+    private struct Message { public nint Window; public uint Id; public nint W, L; public uint Time; public int X, Y, Private; }
     [DllImport("user32")] private static extern nint GetParent(nint window);
     [DllImport("user32")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32")] private static extern bool IsWindow(nint window);
