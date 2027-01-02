@@ -127,7 +127,7 @@ public static class HitTester
         if (scrolls)
         {
             var view = (ScrollViewElement)element;
-            point = new Point(point.X + view.ScrollOffsetX, point.Y + view.ScrollOffsetY);
+            point = new Point(point.X + view.ScrollShiftX, point.Y + view.ScrollOffsetY);
         }
 
         var children = element.Children;
@@ -216,13 +216,13 @@ public static class HitTester
             {
                 var screenClip = clipRect.HasValue ? Intersect(clipRect.Value, seenThrough) : seenThrough;
                 childClip = new Rect(
-                    screenClip.X + scrollView.ScrollOffsetX,
+                    screenClip.X + scrollView.ScrollShiftX,
                     screenClip.Y + scrollView.ScrollOffsetY,
                     screenClip.Width,
                     screenClip.Height);
             }
             childPoint = new Point(
-                point.X + scrollView.ScrollOffsetX,
+                point.X + scrollView.ScrollShiftX,
                 point.Y + scrollView.ScrollOffsetY);
         }
         else if (element.BoxRead.OverflowX == Layout.Overflow.Hidden || element.BoxRead.OverflowY == Layout.Overflow.Hidden)

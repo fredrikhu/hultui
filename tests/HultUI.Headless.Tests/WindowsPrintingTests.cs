@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
@@ -42,6 +43,29 @@ public sealed class WindowsPrintingTests
         finally
         {
             Marshal.Release(unknown);
+        }
+    }
+
+    /// <summary>Windows can keep it after the dialog has closed.</summary>
+    [Fact]
+    public void AfterTheDialog_TheDocumentKeepsNothingOfTheApp()
+    {
+#pragma warning disable CA1416 // no calls to Windows
+        var (document, content) = Opened();
+        document.Dispose();
+#pragma warning restore CA1416
+
+        GC.Collect();
+        Assert.False(content.IsAlive);
+        GC.KeepAlive(document);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static (PrintedDocument, WeakReference) Opened()
+        {
+            var text = Text.New("An order");
+#pragma warning disable CA1416
+            return (new PrintedDocument(new PrintJob("Order", new PageSetup(), (_, _) => throw new InvalidOperationException(text.Content))), new WeakReference(text));
+#pragma warning restore CA1416
         }
     }
 

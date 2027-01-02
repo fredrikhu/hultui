@@ -273,11 +273,11 @@ internal sealed class UiaHostBridge : IUiaHostBridge, IDisposable
             var content = sv.ScreenContentBox;
             if (src.ItemRect(index) is { } r)
             {
-                layoutRect = new Rect(content.X - sv.ScrollOffsetX + r.X, content.Y - sv.ScrollOffsetY + r.Y, r.Width, r.Height);
+                layoutRect = sv.ShownAt(content, r);
                 return true;
             }
             float top = content.Y - sv.ScrollOffsetY + index * src.ItemHeight;
-            float left = content.X - sv.ScrollOffsetX;
+            float left = content.X - sv.ScrollShiftX;
             layoutRect = new Rect(left, top, content.Width, src.ItemHeight);
             return true;
         }

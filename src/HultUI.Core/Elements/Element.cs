@@ -215,7 +215,7 @@ public abstract partial class Element
             for (var parent = Parent; parent is not null; parent = parent.Parent)
                 if (parent is ScrollViewElement scroll)
                 {
-                    x += scroll.ScrollOffsetX;
+                    x += scroll.ScrollShiftX;
                     y += scroll.ScrollOffsetY;
                 }
             return new Point(x, y);
@@ -393,8 +393,13 @@ public abstract partial class Element
             // whose box is only the viewport: then the view says, and a plain one holds it across
             // everything that scrolls.
             var room = ReferenceEquals(parent, scroller) ? scroller.StickyRoom(box, view) : parent.Layout.AbsoluteContentBox;
-            float dx = Stick(box.X, box.Right, view.X + scroller.ScrollOffsetX, view.Right + scroller.ScrollOffsetX,
-                pos.Left, pos.Right, room.X, room.Right, view.Width);
+            float across = scroller.ScrollShiftX;
+            // From right to left the same, measured from the right: Left is the side a line starts on.
+            float dx = parent.IsRightToLeft
+                ? -Stick(-box.Right, -box.X, -(view.Right + across), -(view.X + across),
+                    pos.Left, pos.Right, -room.Right, -room.X, view.Width)
+                : Stick(box.X, box.Right, view.X + across, view.Right + across,
+                    pos.Left, pos.Right, room.X, room.Right, view.Width);
             float dy = Stick(box.Y, box.Bottom, view.Y + scroller.ScrollOffsetY, view.Bottom + scroller.ScrollOffsetY,
                 pos.Top, pos.Bottom, room.Y, room.Bottom, view.Height);
             return new Point(dx, dy);
@@ -790,7 +795,7 @@ public abstract partial class Element
                     m *= System.Numerics.Matrix3x2.CreateTranslation(shift.X, shift.Y);
                 }
                 if (e.Parent is ScrollViewElement scroll)
-                    m *= System.Numerics.Matrix3x2.CreateTranslation(-scroll.ScrollOffsetX, -scroll.ScrollOffsetY);
+                    m *= System.Numerics.Matrix3x2.CreateTranslation(-scroll.ScrollShiftX, -scroll.ScrollOffsetY);
             }
             return m;
         }
@@ -2974,6 +2979,43 @@ public abstract partial class Element
     /// draws it — the same font, the same offsets — or the text it lines up with will not line up.
     /// </summary>
     internal virtual float? MeasureBaseline(Size borderBox, IMeasureContext ctx) => null;
+
+    /// <summary>
+    /// Whether a line starts on the right here (<see cref="LayoutDirection"/>). The layout has turned
+    /// every box already; an element that draws parts of its own, or works out a place from the pointer,
+    /// asks this, or has <see cref="FromStart"/> turn a part for it. Known once the element's style is
+    /// resolved, so in a <see cref="Render"/>, not in a build.
+    /// </summary>
+    public bool IsRightToLeft => ResolvedInherited.IsRightToLeft;
+
+    /// <summary>
+    /// Where to draw a part of this element: <paramref name="part"/> is its place inside
+    /// <paramref name="box"/> from left to right, and comes back mirrored in the box when a line starts
+    /// on the right here. Written once for both: a mark 4 from the box's left edge is 4 from its right
+    /// one then. Both in the same coordinates, such as this element's <c>Layout.AbsoluteContentBox</c>.
+    /// </summary>
+    public Rect FromStart(in Rect box, in Rect part) => IsRightToLeft ? part.MirroredIn(box) : part;
+
+    /// <summary>A place across <paramref name="box"/>, or the one it is mirrored to: see
+    /// <see cref="FromStart(in Rect, in Rect)"/>. Its own inverse, so it takes a pointer's place back to
+    /// where it would be from left to right.</summary>
+    public float FromStart(in Rect box, float x) => IsRightToLeft ? box.X + box.Right - x : x;
+
+    /// <summary>
+    /// The arrow key by where it goes along a line: <see cref="Events.KeyCode.Right"/> for towards its end,
+    /// whichever side that is on. Left and Right change places when a line starts on the right here, and
+    /// any other key is itself. For keys that step through what is laid out along a line, as tabs are; a
+    /// text caret moves by the letters instead.
+    /// </summary>
+    public KeyCode AlongLine(KeyCode key) => !IsRightToLeft ? key : key switch
+    {
+        KeyCode.Left => KeyCode.Right,
+        KeyCode.Right => KeyCode.Left,
+        _ => key,
+    };
+
+    /// <summary>A distance to the right, as one towards the end of a line here, or the other way round.</summary>
+    internal float AlongLine(float right) => IsRightToLeft ? -right : right;
 
     /// <summary>Distance from the top of the border box to the top of the content box.</summary>
     private protected float ContentTop => BoxRead.BorderWidth.Top + BoxRead.Padding.Top;

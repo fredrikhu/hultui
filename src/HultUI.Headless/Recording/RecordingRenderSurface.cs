@@ -21,10 +21,12 @@ internal sealed class RecordingRenderSurface : IRenderSurface, ISkiaFrameCapture
     /// <see cref="FixedMetricsMeasureContext"/> for baselines that must match
     /// across operating systems; leave null to measure with real fonts.
     /// </param>
-    public RecordingRenderSurface(IRenderSurface inner, IMeasureContext? measureOverride = null)
+    /// <param name="drawThrough">What the calls are drawn through (<see cref="HeadlessOptions.DrawThrough"/>).</param>
+    public RecordingRenderSurface(IRenderSurface inner, IMeasureContext? measureOverride = null,
+        Func<IRenderContext, IRenderContext>? drawThrough = null)
     {
         _inner = inner;
-        _context = new RecordingRenderContext(inner.RenderContext);
+        _context = new RecordingRenderContext(drawThrough?.Invoke(inner.RenderContext) ?? inner.RenderContext);
         _measureContext = measureOverride ?? inner.MeasureContext;
     }
 

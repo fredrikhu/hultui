@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using HultUI.Core.Builders;
 using HultUI.Core.Elements;
 using HultUI.Core.Primitives;
@@ -39,6 +40,27 @@ public sealed class PrintTests : IDisposable
     }
 
     private PdfFile Printed => new(_session.Window.Printer.Printed[^1].Pdf);
+
+    [Fact]
+    public void AfterPrinting_NothingKeepsTheContent()
+    {
+        var content = PrintOnce();
+        _session.PumpFrames(2);
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.False(content.IsAlive);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        WeakReference PrintOnce()
+        {
+            var rows = Rows(100);
+            _session.Window.Printer.EnqueuePrintAfterPreviews(PaperSize.A4, PaperSize.Letter);
+            Assert.True(Print(rows, new PrintOptions { Pages = Small with { Footer = p => Text.New($"{p.Number}/{p.Count}") } }));
+            return new WeakReference(rows);
+        }
+    }
 
     [Fact]
     public void WhatTheUserPrints_IsSplitOverPages_AndNamedAfterTheWindow()

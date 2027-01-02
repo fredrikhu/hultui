@@ -76,7 +76,7 @@ public partial class ScrollViewElement
         var view = Layout.AbsoluteContentBox;
         bool across = BoxRead.OverflowX == Overflow.Scroll && BoxRead.OverflowY != Overflow.Scroll;
         float page = Math.Max(ScrollSpeed, (across ? view.Width : view.Height) - ScrollSpeed);
-        return key switch
+        return AlongLine(key) switch
         {
             KeyCode.Up => ScrollByUser(0, -ScrollSpeed),
             KeyCode.Down => ScrollByUser(0, ScrollSpeed),

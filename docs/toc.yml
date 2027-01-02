@@ -52,6 +52,8 @@
       href: THEMES.md
     - name: Localization
       href: LOCALIZATION.md
+    - name: Right to left
+      href: RIGHT-TO-LEFT.md
 - name: Testing and tooling
   items:
     - name: Headless testing

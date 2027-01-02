@@ -304,17 +304,17 @@ internal abstract partial class AgileObject : IAgileObject, IMarshal
     private static partial int CoCreateFreeThreadedMarshaler(nint outer, out nint marshaler);
 }
 
-/// <summary>A handler of any of the events: they are called alike.</summary>
+/// <summary>A handler of any of the events: they are called alike. Disposed, it lets go of what it calls: Windows can keep a
+/// print task, and with it these, long after the dialog has closed.</summary>
 [GeneratedComClass, SupportedOSPlatform("windows")]
-internal sealed partial class EventHandler(Action<nint> invoke) : AgileObject, IPrintTaskRequestedHandler, IPrintTaskCompletedHandler
+internal sealed partial class EventHandler(Action<nint> invoke) : AgileObject, IPrintTaskRequestedHandler, IPrintTaskCompletedHandler,
+    IPrintTaskSourceRequestedHandler, IDisposable
 {
-    public void Invoke(nint sender, nint args) => invoke(args);
-}
+    private volatile Action<nint>? _invoke = invoke;
 
-[GeneratedComClass, SupportedOSPlatform("windows")]
-internal sealed partial class SourceRequestedHandler(Action<nint> invoke) : AgileObject, IPrintTaskSourceRequestedHandler
-{
-    public void Invoke(nint args) => invoke(args);
+    public void Invoke(nint sender, nint args) => _invoke?.Invoke(args);
+    public void Invoke(nint args) => _invoke?.Invoke(args);
+    public void Dispose() => _invoke = null;
 }
 
 /// <summary>A handler for the end of any asynchronous call.</summary>

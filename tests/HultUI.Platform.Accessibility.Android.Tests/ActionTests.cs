@@ -91,6 +91,29 @@ public class ActionTests
         Assert.Equal([$"scroll {page.Id.Value} 0 200", $"scroll {page.Id.Value} 0 200"], h.Host.Calls);
     }
 
+    /// <summary>From right to left forward is to the left, and the start is as far to the right as it
+    /// goes: as Android's own HorizontalScrollView has it, whose ScrollX is from the left either way.</summary>
+    [Fact]
+    public void AViewFromRightToLeft_PagesForwardToTheLeft()
+    {
+        var page = ScrollView.Horizontal().Width(300).Height(200).LayoutDirection(Core.Layout.LayoutDirection.Rtl)
+            .Children(Box.New().Width(900).FlexShrink(0));
+        using var h = new Harness(page, width: 300, height: 200);
+
+        Assert.False(h.Bridge.Perform(h.Id(page), AndroidActions.ScrollRight), "at the start: nothing to the right");
+        Assert.False(h.Bridge.Perform(h.Id(page), AndroidActions.ScrollBackward));
+        Assert.True(h.Bridge.Perform(h.Id(page), AndroidActions.ScrollForward));
+        Assert.True(h.Bridge.Perform(h.Id(page), AndroidActions.ScrollLeft));
+        Assert.Equal([$"scroll {page.Id.Value} -300 0", $"scroll {page.Id.Value} -300 0"], h.Host.Calls);
+
+        h.Sink.Clear();
+        page.ScrollOffsetX = 250;
+        h.Apply();
+        var scrolled = Assert.Single(h.Sink.Events, e => e.Type == AndroidEventType.ViewScrolled);
+        Assert.Equal((350, 600, -250), (scrolled.ScrollX, scrolled.MaxScrollX, scrolled.ScrollDeltaX));
+        Assert.True(h.Node(page).Can(AndroidActions.ScrollRight | AndroidActions.ScrollLeft | AndroidActions.ScrollBackward));
+    }
+
     [Fact]
     public void ShowOnScreen_ScrollsTheNodeIntoView()
     {

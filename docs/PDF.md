@@ -94,6 +94,8 @@ await window.SavePdf(path, new ComponentHost(new ReportPage(order)), new PdfOpti
 | `Margins` | What is left empty along the edges: ¾ inch (19 mm) unless you give it. |
 | `Header`, `Footer` | A function that makes what stands at the top and the bottom of each page, inside the margins. It may answer null, for a page without. |
 
+In a [right-to-left app](RIGHT-TO-LEFT.md) the content, the headers and the footers are laid out from the right. `Margins` are the sheet's own sides.
+
 Content made for the pages is laid out at the width between the margins (`PageSetup.ContentSize`), or at `PdfOptions.Width` and then made to
 fit. An element the window shows keeps its size, and is made smaller where it is too wide.
 

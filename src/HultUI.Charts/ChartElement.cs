@@ -300,10 +300,9 @@ public abstract class ChartElement : Element, IAccessibleItemSource
         {
             if (p is not ScrollViewElement view) continue;
             // Layout boxes are unscrolled, so the gap from the view's top is the offset in its content.
-            float top = Layout.AbsoluteContentBox.Y + rect.Y - view.Layout.AbsoluteContentBox.Y;
-            view.ScrollRangeIntoView(top, rect.Height);
-            float left = Layout.AbsoluteContentBox.X + rect.X - view.Layout.AbsoluteContentBox.X;
-            view.ScrollRangeIntoViewHorizontal(left, rect.Width);
+            var point = rect.Translate(Layout.AbsoluteContentBox.X, Layout.AbsoluteContentBox.Y);
+            view.ScrollRangeIntoView(point.Y - view.Layout.AbsoluteContentBox.Y, rect.Height);
+            view.ScrollRangeIntoViewHorizontal(view.FromContentStart(point), rect.Width);
             return;
         }
     }

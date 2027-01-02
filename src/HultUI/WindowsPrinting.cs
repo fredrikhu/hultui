@@ -38,12 +38,23 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
     public Task<bool> Print(PrintJob job, CancellationToken closed) => new Dialog(job).Show(WindowsApi.RootOf(window.Hwnd), closed);
 
     /// <summary>One time the dialog is open.</summary>
-    private sealed class Dialog(PrintJob job)
+    private sealed class Dialog
     {
+        private readonly PrintJob _job;
         private readonly TaskCompletionSource<bool> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly PrintedDocument _document = new(job);
+        private readonly PrintedDocument _document;
         // Held while the dialog is open: what it tells comes through this.
         private volatile ComRef<IPrintTask>? _task;
+        private readonly WindowsPrintDialog.EventHandler _requested, _sourceRequested, _completed;
+
+        public Dialog(PrintJob job)
+        {
+            _job = job;
+            _document = new(job);
+            _requested = new(Requested);
+            _sourceRequested = new(GiveSource);
+            _completed = new(Completed);
+        }
 
         /// <summary>UI thread, and back on it after each wait: the manager is the window's.</summary>
         public async Task<bool> Show(nint window, CancellationToken closed)
@@ -51,7 +62,7 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
             var interop = WinRt.Factory<IPrintManagerInterop>(ManagerClass, typeof(IPrintManagerInterop).GUID);
             interop.GetForWindow(window, typeof(IPrintManager).GUID, out nint made);
             using var manager = WindowsApi.Take<IPrintManager>(made);
-            manager.It.add_PrintTaskRequested(new WindowsPrintDialog.EventHandler(Requested), out long cookie);
+            manager.It.add_PrintTaskRequested(_requested, out long cookie);
             try
             {
                 interop.ShowPrintUIForWindowAsync(window, new("cdb5efb3-5788-509d-9be1-71ccb8a3362a"), out made);   // IAsyncOperation<bool>
@@ -76,6 +87,9 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
             {
                 manager.It.remove_PrintTaskRequested(cookie);
                 _task?.Dispose();
+                _requested.Dispose();
+                _sourceRequested.Dispose();
+                _completed.Dispose();
                 // Not here: a call from the dialog can have the document, and wait for this thread to make pages.
                 _ = Task.Run(_document.Dispose);
             }
@@ -89,10 +103,10 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
                 asked.It.get_Request(out nint made);
                 using var request = WindowsApi.Take<IPrintTaskRequest>(made);
                 // The queue has to call it something.
-                using var title = new HString(job.Title is { Length: > 0 } given ? given : Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? "HultUI");
-                request.It.CreatePrintTask(title.Handle, new SourceRequestedHandler(GiveSource), out made);
+                using var title = new HString(_job.Title is { Length: > 0 } given ? given : Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? "HultUI");
+                request.It.CreatePrintTask(title.Handle, _sourceRequested, out made);
                 var task = _task = WindowsApi.Take<IPrintTask>(made);
-                task.It.add_Completed(new WindowsPrintDialog.EventHandler(Completed), out _);
+                task.It.add_Completed(_completed, out _);
                 task.It.get_Options(out made);
                 using var options = WindowsApi.Take<IPrintTaskOptionsCore>(made);
                 StartWith(options.It);
@@ -135,8 +149,8 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
             Try(() =>
             {
                 var start = (IPrintTaskOptionsCoreProperties)options;
-                start.put_Orientation(job.Pages.Landscape ? landscape : portrait);
-                if (MediaSize(job.Pages.Paper) is { } size) start.put_MediaSize(size);
+                start.put_Orientation(_job.Pages.Landscape ? landscape : portrait);
+                if (MediaSize(_job.Pages.Paper) is { } size) start.put_MediaSize(size);
             });
             Try(() =>
             {
@@ -206,6 +220,7 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
     IPrintPreviewPageCollection, IDisposable
 {
     private readonly Lock _gate = new();
+    private PrintJob? _job = job;
     private Com? _preview;
     private PageDrawing? _drawing;
     private PdfPages? _pages;
@@ -226,6 +241,7 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
         {
             _preview?.Dispose();
             _preview = new(made);
+            if (_disposed) _preview.Dispose();
         }
         pages = this;
     }
@@ -301,7 +317,7 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
     {
         var (paper, unprintable) = Paper(sheet);
         if (_pages is { } made && _pagesFor == (paper, unprintable)) return made;
-        var printed = job.MakePages(paper, unprintable).GetAwaiter().GetResult();
+        var printed = _job!.MakePages(paper, unprintable).GetAwaiter().GetResult();
         var pages = new PdfPages(printed.Pdf);
         _pages?.Dispose();
         (_pages, _pagesFor) = (pages, (paper, unprintable));
@@ -334,6 +350,7 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
         return ranges;
     }
 
+    /// <summary>Lets go of everything, the app's content with the job: Windows can keep this object long after the dialog has closed.</summary>
     public void Dispose()
     {
         lock (_gate)
@@ -342,6 +359,7 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
             _preview?.Dispose();
             _pages?.Dispose();
             _drawing?.Dispose();
+            (_job, _preview, _pages, _drawing) = (null, null, null, null);
         }
     }
 

@@ -22,6 +22,10 @@
     <ProjectReference Include="..\HultUI.Rendering.Skia\HultUI.Rendering.Skia.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="HultUI.Icons.Tests" />
+  </ItemGroup>
+
   <!-- Phosphor.Paths.g.cs is upstream artwork, MIT-licensed by Phosphor Icons; MIT asks
        for the notice to travel with it. Copied verbatim from @phosphor-icons/core 2.1.1. -->
   <ItemGroup>

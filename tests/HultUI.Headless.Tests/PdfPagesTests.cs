@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using System.Globalization;
 using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
@@ -42,6 +44,36 @@ public sealed class PdfPagesTests : IDisposable
     private static Element Row(string text, float height = 20) => Box.New().Height(height).FlexShrink(0).Children(Text.New(text).FontSize(12));
     private static Element[] Rows(int count, string name = "r") => [.. Enumerable.Range(1, count).Select(i => Row($"{name}{i}."))];
     private static string Names(int from, int to, string name = "r") => string.Concat(Enumerable.Range(from, to - from + 1).Select(i => $"{name}{i}."));
+
+    // ──── Right to left ────
+
+    [Fact]
+    public void InARightToLeftApp_ThePageAndItsHeader_StartOnTheRight()
+    {
+        _session.Application.LayoutDirection = LayoutDirection.Rtl;
+        Element first = Box.New().Width(50).Height(20), header = Box.New().Width(50).Height(20);
+
+        Save(Flex.Row().Children(first, Row("second")), Small with { Header = _ => Flex.Row().Children(header) });
+
+        Assert.Equal(250, first.Layout.AbsoluteBorderBox.X);   // of 300
+        Assert.Equal(250, header.Layout.AbsoluteBorderBox.X);
+    }
+
+    /// <summary>An element of the window that is narrower than the page.</summary>
+    [Theory]
+    [InlineData(LayoutDirection.Ltr)] [InlineData(LayoutDirection.Rtl)]
+    public void WhatTheWindowShows_StandsAtTheSideItsLinesStartOn(LayoutDirection direction)
+    {
+        _session.Application.LayoutDirection = direction;
+        var narrow = Box.New().Width(100).Height(20).Background(Color.FromHex("#102030"));
+        _session.Window.SetRoot(Flex.Column().AlignItems(AlignItems.FlexStart).Children(narrow));
+        _session.PumpFrame();
+
+        // "s 0 0 s x y cm", and the box as "x y width height re".
+        var placed = Regex.Match(Save(narrow).PageCommands[0], @"^(\S+) 0 0 \1 (\S+) \S+ cm\s.*?^(\S+) 0 100 20 re$", RegexOptions.Multiline | RegexOptions.Singleline);
+        float N(int group) => float.Parse(placed.Groups[group].Value, CultureInfo.InvariantCulture);
+        Assert.Equal(direction == LayoutDirection.Ltr ? 50 : 250, N(2) / N(1) + N(3));   // the page's content goes from 50 to 350
+    }
 
     // ──── Sheets ────
 

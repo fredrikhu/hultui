@@ -19,7 +19,8 @@ namespace HultUI.Core.Builders;
 /// whether or not it could act on the event.</para>
 ///
 /// <para>So the offset lives here instead, and is applied as margins on content inside a cell
-/// that clips: left −offset, right offset − <see cref="MaxOffset"/>. The cross-axis stretch that
+/// that clips: left −offset, right offset − <see cref="MaxOffset"/> (left being the side a line starts
+/// on, so cells laid out from right to left pan the other way by themselves). The cross-axis stretch that
 /// sizes the content subtracts the horizontal margin, so the content is as wide as the cell plus
 /// <see cref="MaxOffset"/> at every offset (the widest line, when the owner's widths are the
 /// cell's and the line's), and the left margin moves it: what arrives from the right is laid
@@ -106,7 +107,7 @@ public sealed class HorizontalPan : ISidewaysScroller
     private float _contentWidth;
     private float _viewportWidth;
 
-    /// <summary>How far right the content can go before its end reaches the viewport's.</summary>
+    /// <summary>How far along a line the content can go before its end reaches the viewport's.</summary>
     public float MaxOffset => Math.Max(0, ContentWidth - ViewportWidth);
 
     /// <summary>Whether there is anything to pan — what to gate a scrollbar on.</summary>
@@ -128,7 +129,7 @@ public sealed class HorizontalPan : ISidewaysScroller
     public bool PanBy(float delta) => PanTo(_offset + delta);
 
     /// <summary>Moves to <paramref name="offset"/>, clamped. Pass <see cref="float.MaxValue"/>
-    /// for "as far right as it goes". True when the offset changed.
+    /// for "as far along a line as it goes". True when the offset changed.
     ///
     /// <para>The cells <see cref="Cell"/> made move to it and are laid out again at the width they
     /// had, and the thumb of the scrollbar on screen follows, with no build. Only a pan with no
@@ -209,6 +210,18 @@ public sealed class HorizontalPan : ISidewaysScroller
     bool ISidewaysScroller.CanScrollSideways => CanPan;
     bool ISidewaysScroller.ScrollSidewaysBy(float dx) => PanBy(dx);
 
+    /// <summary>Whether the lines it pans start on the right: as the cells are laid out, or the scrollbar
+    /// for a pan without one.</summary>
+    private bool FromTheRight
+    {
+        get
+        {
+            foreach (var content in _cells)
+                if (!content.IsDetached && content.IsMounted) return content.Parent!.IsRightToLeft;
+            return _trackRef.Current is { IsHosted: true } track && track.IsRightToLeft;
+        }
+    }
+
     /// <summary>
     /// Wraps <paramref name="content"/> in a cell that clips, shifted by the current offset.
     /// The cell grows to fill the space its parent gives it.
@@ -267,8 +280,8 @@ public sealed class HorizontalPan : ISidewaysScroller
 
         bar.On<PointerDownEvent>(ev =>
         {
-            var (tx, w, th) = Geometry();
-            float local = ev.Position.X - tx;
+            var (_, w, th) = Geometry();
+            float local = AlongTrack(ev.Position.X);
             float thumbAt = MaxOffset > 0 ? (w - th) * (Offset / MaxOffset) : 0;
             _grab = local >= thumbAt && local <= thumbAt + th ? local - thumbAt : th / 2;
             IsDragging = true;
@@ -349,10 +362,18 @@ public sealed class HorizontalPan : ISidewaysScroller
     /// <summary>Maps a pointer x onto the offset, for a scrollbar drag.</summary>
     public void DragTo(float pointerX)
     {
-        var (x, width, thumb) = Geometry();
+        var (_, width, thumb) = Geometry();
         float travel = width - thumb;
         if (travel <= 0) return;
-        PanTo(Math.Clamp(pointerX - x - _grab, 0, travel) / travel * MaxOffset);
+        PanTo(Math.Clamp(AlongTrack(pointerX) - _grab, 0, travel) / travel * MaxOffset);
+    }
+
+    /// <summary>How far a pointer's x is from the end of the track the thumb starts at: its left, or its right
+    /// one where the scrollbar is laid out from right to left.</summary>
+    private float AlongTrack(float pointerX)
+    {
+        var (x, width, _) = Geometry();
+        return _trackRef.Current is { IsRightToLeft: true } ? x + width - pointerX : pointerX - x;
     }
 
     /// <summary>
@@ -369,7 +390,7 @@ public sealed class HorizontalPan : ISidewaysScroller
     public bool HandleScroll(ScrollEvent e)
     {
         var owner = e.CurrentTarget;
-        float dx = e.RemainingDeltaX;
+        float dx = e.RemainingAlong(FromTheRight);
         if (dx == 0 || !e.IsFor(owner)) return false;
         bool moved = PanBy(-dx * KeyStep);
         e.Consume(owner, movedX: moved, movedY: false);
@@ -378,7 +399,7 @@ public sealed class HorizontalPan : ISidewaysScroller
 
     /// <summary>
     /// Handles ← and → by <see cref="KeyStep"/>, and Ctrl (⌘ on a Mac) with either to jump to a
-    /// margin. True when the key was one of those, whether or not the view could move — the
+    /// margin: the content goes the way the arrow points, whichever side its lines start on. True when the key was one of those, whether or not the view could move — the
     /// caller should stop propagation either way, or the key means two things at once. Super
     /// with an arrow, off the Mac, is not its key.
     /// </summary>
@@ -386,7 +407,13 @@ public sealed class HorizontalPan : ISidewaysScroller
     {
         bool primary = KeyChord.IsPrimaryHeld(e.Modifiers);
         bool chorded = (e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Super)) != 0;
-        switch (e.Key)
+        var key = e.Key switch
+        {
+            KeyCode.Left when FromTheRight => KeyCode.Right,
+            KeyCode.Right when FromTheRight => KeyCode.Left,
+            _ => e.Key,
+        };
+        switch (key)
         {
             case KeyCode.Left when primary: PanTo(0); return true;
             case KeyCode.Right when primary: PanTo(float.MaxValue); return true;

@@ -113,7 +113,7 @@ public static class LayoutProbe
     /// would be if nothing had scrolled.
     /// </summary>
     public static Point OnScreen(Point layoutPoint, ScrollViewElement scroller) =>
-        new(layoutPoint.X - scroller.ScrollOffsetX, layoutPoint.Y - scroller.ScrollOffsetY);
+        new(layoutPoint.X - scroller.ScrollShiftX, layoutPoint.Y - scroller.ScrollOffsetY);
 
     /// <summary>Every descendant of <paramref name="root"/> matching <paramref name="match"/>,
     /// in tree order.</summary>

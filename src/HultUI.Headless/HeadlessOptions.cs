@@ -13,6 +13,10 @@ public sealed class HeadlessOptions
     /// </summary>
     public bool RecordDrawCalls { get; set; }
 
+    /// <summary>For HultUI's own tests: what the recorded calls are drawn through on the way to the pixels.
+    /// Requires <see cref="RecordDrawCalls"/>.</summary>
+    internal Func<IRenderContext, IRenderContext>? DrawThrough { get; set; }
+
     /// <summary>
     /// Replaces real font measurement. Set to a
     /// <see cref="FixedMetricsMeasureContext"/> when snapshot baselines must

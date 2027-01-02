@@ -32,7 +32,8 @@ internal static class BidiAnalyzer
     public static unsafe (byte[] Levels, bool RtlParagraph) Levels(string text, TextDirection direction)
     {
         bool autoDetect = direction == TextDirection.Auto;
-        bool fallbackRtl = direction == TextDirection.Rtl || (autoDetect && FirstStrongIsRtl(text));
+        bool fallbackRtl = direction == TextDirection.Rtl || (autoDetect && FirstStrongIsRtl(text))
+            || (direction == TextDirection.AnyRtl && HasRtlLetter(text));
         var fallbackLevel = (byte)(fallbackRtl ? 1 : 0);
         byte requested = autoDetect ? DefaultLtr : fallbackLevel;
 
@@ -94,12 +95,45 @@ internal static class BidiAnalyzer
     {
         foreach (char c in text)
         {
-            // Hebrew, Arabic, Syriac, Thaana, N'Ko, Samaritan and the Arabic
-            // presentation forms — the strong-RTL blocks of the BMP.
-            if ((c >= '֐' && c <= 'ࣿ') || (c >= 'יִ' && c <= '﷿')
-                || (c >= 'ﹰ' && c <= '﻿'))
-                return true;
+            if (InRtlBlock(c)) return true;
             if (char.IsLetter(c)) return false;   // a strong LTR letter settles it
+        }
+        return false;
+    }
+
+    // Hebrew, Arabic, Syriac, Thaana, N'Ko, Samaritan and the Arabic
+    // presentation forms — the strong-RTL blocks of the BMP.
+    private static bool InRtlBlock(char c) =>
+        (c >= '\u0590' && c <= '\u08FF') || (c >= '\uFB1D' && c <= '\uFDFF')
+        || (c >= '\uFE70' && c <= '\uFEFF');
+
+    /// <summary>
+    /// Whether the text has a right-to-left letter anywhere, which is what makes a paragraph of
+    /// <see cref="TextDirection.AnyRtl"/> right to left. Letters only: Arabic digits, a Hebrew
+    /// point or an Arabic comma on its own says nothing of the text around it. The scripts
+    /// outside the BMP that read from the right (Adlam, Hanifi Rohingya and older ones) are
+    /// U+10800 to U+10FFF and U+1E800 to U+1EFFF.
+    /// </summary>
+    internal static bool HasRtlLetter(ReadOnlySpan<char> text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c < '\u0590') continue;
+            if (InRtlBlock(c))
+            {
+                if (char.IsLetter(c)) return true;
+            }
+            else if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                int point = char.ConvertToUtf32(c, text[++i]);
+                if (point is (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF)
+                    && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(point)
+                        is System.Globalization.UnicodeCategory.OtherLetter
+                        or System.Globalization.UnicodeCategory.UppercaseLetter
+                        or System.Globalization.UnicodeCategory.LowercaseLetter)
+                    return true;
+            }
         }
         return false;
     }

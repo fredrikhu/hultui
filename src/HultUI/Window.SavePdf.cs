@@ -113,7 +113,7 @@ public sealed partial class Window
             {
                 if (job.Source is { Shown: true, Content: { } element } && !IsShownInWindow(element))
                     throw new InvalidOperationException("The element left the window before it was saved: a build replaced it, or its overlay closed.");
-                made = job.Source.Make(_root!, job.Setup, job.Wanted, theme, PlatformWindow.Surface.MeasureContext);
+                made = job.Source.Make(_root!, job.Setup, job.Wanted, theme, Application.LayoutDirection, PlatformWindow.Surface.MeasureContext);
             }
             catch (Exception e)
             {

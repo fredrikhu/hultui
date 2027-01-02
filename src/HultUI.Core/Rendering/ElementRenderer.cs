@@ -219,7 +219,7 @@ public static class ElementRenderer
                     rowsClip = new Rect(clipRect.X, clipRect.Y + band, clipRect.Width, clipRect.Height - band);
                 }
                 if (seenThrough is not null) ctx.PushClip(rowsClip);
-                ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
+                ctx.PushTranslate(-scrollView.ScrollShiftX, -scrollView.ScrollOffsetY);
                 // Under the children, where they are: a virtual list's own selection highlight.
                 scrollView.RenderUnderContent(ctx);
 
@@ -228,7 +228,7 @@ public static class ElementRenderer
                 // translate, so they carry the reduced offset below.
                 var viewport = clipRect.Translate(offsetX, offsetY);
                 Rect? childCull = seenThrough is null ? cull : cull is Rect outer ? outer.Intersect(viewport) : viewport;
-                float childOffsetX = offsetX - scrollView.ScrollOffsetX;
+                float childOffsetX = offsetX - scrollView.ScrollShiftX;
                 float childOffsetY = offsetY - scrollView.ScrollOffsetY;
 
                 var scrollChildren = ZOrderHelper.GetChildrenInZOrder(element);
@@ -245,7 +245,7 @@ public static class ElementRenderer
                 {
                     // Over the rows, in the whole viewport.
                     ctx.PushClip(clipRect);
-                    ctx.PushTranslate(-scrollView.ScrollOffsetX, -scrollView.ScrollOffsetY);
+                    ctx.PushTranslate(-scrollView.ScrollShiftX, -scrollView.ScrollOffsetY);
                     RenderElement(header, ctx, tracer, childOffsetX, childOffsetY, childCull);
                     ctx.Pop(); // translate
                     ctx.Pop(); // clip
@@ -270,7 +270,7 @@ public static class ElementRenderer
                 // border-radius: otherwise an image inside a circular avatar is still a
                 // square, and the corners of a rounded card square off wherever a child
                 // paints over them.
-                var radius = element is BoxElement rounded ? rounded.CornerRadius : CornerRadius.Zero;
+                var radius = element is BoxElement rounded ? rounded.CornersOnScreen : CornerRadius.Zero;
                 if (radius.IsZero) ctx.PushClip(clipRect);
                 else ctx.PushRoundedClip(clipRect, radius);
                 var clipScreen = clipRect.Translate(offsetX, offsetY);

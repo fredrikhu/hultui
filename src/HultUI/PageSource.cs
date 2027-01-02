@@ -50,8 +50,9 @@ internal sealed class PageSource(Element? content, bool shown, PageLook look) : 
     /// <param name="setup">The sheets to split it over; null for one page as large as the content.</param>
     /// <param name="wanted">Which of the pages to draw, and how large the content is on them.</param>
     /// <param name="appTheme">The window's theme.</param>
+    /// <param name="direction">The application's direction: of content made for the pages, and of the headers and footers.</param>
     /// <param name="text">The window's text services.</param>
-    public MadePages Make(Element windowRoot, PageSetup? setup, PagesWanted wanted, Theme appTheme, IMeasureContext text)
+    public MadePages Make(Element windowRoot, PageSetup? setup, PagesWanted wanted, Theme appTheme, LayoutDirection direction, IMeasureContext text)
     {
         if (text is not SkiaMeasureContext measure) throw new NotSupportedException("This window's surface does not draw with Skia.");
         var theme = look.Theme ?? (look.OnPaper && !shown && IsDark(appTheme) ? Theme.Light : appTheme);
@@ -67,7 +68,7 @@ internal sealed class PageSource(Element? content, bool shown, PageLook look) : 
             float laidOut = look.Width ?? width / wanted.Scale;
             root = _sheet.Width(laidOut);
             _sheet.MarkLayoutDirty();   // the paper can have changed
-            LayOut(root, laidOut, theme, measure);
+            LayOut(root, laidOut, theme, direction, measure);
         }
         var box = root.Layout.AbsoluteBorderBox;
         if (!(box.Width > 0f && box.Height > 0f))
@@ -94,10 +95,12 @@ internal sealed class PageSource(Element? content, bool shown, PageLook look) : 
         // own that is made to fit.
         float fit = width / box.Width;
         float scale = shown ? Math.Min(1f, fit) * wanted.Scale : look.Width is null ? fit : fit * wanted.Scale;
-        using var bands = new Bands(setup, theme, measure);
+        using var bands = new Bands(setup, theme, direction, measure);
         using var plan = bands.Split(root, document.Context, scale);
         var page = setup.PageSize;
         var margins = setup.Margins;
+        // What is narrower than the page stands at the side its lines start on.
+        float left = margins.Left + (root.IsRightToLeft ? width - box.Width * scale : 0f);
         var pages = new List<SkiaPdfPage>(bands.Count);
         for (int i = 0; i < bands.Count; i++)
         {
@@ -106,7 +109,7 @@ internal sealed class PageSource(Element? content, bool shown, PageLook look) : 
             pages.Add(new SkiaPdfPage(page, ground, ctx =>
             {
                 float top = margins.Top + bands.HeaderHeight(n);
-                ctx.PushTranslate(margins.Left, top);
+                ctx.PushTranslate(left, top);
                 ctx.PushTransform(Matrix3x2.CreateScale(scale));
                 if (behind is { } fill) ctx.DrawRect(new Rect(0, 0, box.Width, bands.Room(n) / scale), fill);
                 plan.Draw(ctx, n, beside: Math.Min(margins.Left, margins.Right) / scale);
@@ -118,9 +121,9 @@ internal sealed class PageSource(Element? content, bool shown, PageLook look) : 
         return pages.Count == 0 ? default : new MadePages(document.Write(pages), pages.Count);
     }
 
-    private static void LayOut(Element root, float width, Theme theme, IMeasureContext text)
+    private static void LayOut(Element root, float width, Theme theme, LayoutDirection direction, IMeasureContext text)
     {
-        StyleResolver.Resolve(root, theme);
+        StyleResolver.Resolve(root, theme, direction);
         new LayoutEngine(text).PerformLayout(root, width, float.PositiveInfinity, forceRootFill: false);
     }
 
@@ -138,7 +141,7 @@ internal sealed class PageSource(Element? content, bool shown, PageLook look) : 
 
     /// <summary>The header and the footer of every page. They take room from the content, so how many pages there are
     /// depends on them, and what they say can depend on how many there are.</summary>
-    private sealed class Bands(PageSetup setup, Theme theme, IMeasureContext text) : IDisposable
+    private sealed class Bands(PageSetup setup, Theme theme, LayoutDirection direction, IMeasureContext text) : IDisposable
     {
         private readonly List<(BoxElement? Header, BoxElement? Footer)> _pages = [];
         private readonly float _width = setup.ContentSize.Width;
@@ -203,7 +206,7 @@ internal sealed class PageSource(Element? content, bool shown, PageLook look) : 
             if (content is null) return null;
             var band = Flex.Column().Width(_width);
             band.AddChild(content);
-            LayOut(band, _width, theme, text);
+            LayOut(band, _width, theme, direction, text);
             return band;
         }
 

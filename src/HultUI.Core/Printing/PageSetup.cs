@@ -26,7 +26,7 @@ public sealed record PageSetup
     public bool Landscape { get; init; }
 
     /// <summary>What is left empty along each edge of the sheet: ¾ inch (19 mm) unless given. Most printers cannot
-    /// print on the outermost 4 to 6 mm.</summary>
+    /// print on the outermost 4 to 6 mm. Left and right are the sheet's, in a right-to-left app too.</summary>
     public Thickness Margins { get; init; } = new(72f);
 
     /// <summary>

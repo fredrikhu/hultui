@@ -68,7 +68,7 @@ internal class PopupScrollElement : ScrollViewElement
         {
             if (!Scrolls) return null;
             var box = Layout.AbsoluteBorderBox;
-            var border = BoxRead.BorderWidth;
+            var border = BoxRead.BorderWidth.In(ResolvedInherited.LayoutDirection);
             return new Rect(box.X + border.Left, box.Y + border.Top,
                 Math.Max(0f, box.Width - border.Horizontal), Math.Max(0f, box.Height - border.Vertical));
         }
@@ -85,20 +85,22 @@ internal class PopupScrollElement : ScrollViewElement
     {
         var view = Layout.AbsoluteContentBox;
         var box = Layout.AbsoluteBorderBox;
-        float right = 0f, bottom = 0f;
+        // Across, from the side a line starts on: the places are turned round 0 from right to left.
+        bool rtl = IsRightToLeft;
+        float right = float.NegativeInfinity, bottom = 0f;
         var children = Children;
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
             if (child.PositionRead.Type == PositionType.Absolute) continue;
             var at = child.Layout.AbsoluteBorderBox;
-            right = Math.Max(right, at.Right + child.BoxRead.Margin.Right);
+            right = Math.Max(right, EndOf(at, rtl) + child.BoxRead.Margin.Right);
             bottom = Math.Max(bottom, at.Bottom + child.BoxRead.Margin.Bottom);
         }
-        var (reachRight, reachBottom) = Reach(this);
-        if (reachRight > box.Right + 0.5f) right = Math.Max(right, reachRight);
+        var (reachRight, reachBottom) = Reach(this, rtl);
+        if (reachRight > EndOf(box, rtl) + 0.5f) right = Math.Max(right, reachRight);
         if (reachBottom > box.Bottom + 0.5f) bottom = Math.Max(bottom, reachBottom);
-        _contentWidth = Math.Max(0f, right - view.X);
+        _contentWidth = Math.Max(0f, right - (rtl ? -view.Right : view.X));
         _contentHeight = Math.Max(0f, bottom - view.Y);
 
         SetOffsets(ClampX(_scrollOffsetX), ClampY(_scrollOffsetY));
@@ -114,10 +116,14 @@ internal class PopupScrollElement : ScrollViewElement
     /// <summary>The layout pass has said how far it scrolls, and drawing changes nothing of that.</summary>
     internal override void UpdateContentSize() { }
 
-    /// <summary>The right and bottom edges of all there is in <paramref name="element"/> to see, in
-    /// layout coordinates: what sticks out of its parent counts, what a scroll view or a box with its
-    /// overflow hidden cuts off does not.</summary>
-    private static (float Right, float Bottom) Reach(Element element)
+    /// <summary>The edge of <paramref name="box"/> a line ends at, growing that way: its right, or what its
+    /// left is with the places turned round 0.</summary>
+    private static float EndOf(in Rect box, bool rtl) => rtl ? -box.X : box.Right;
+
+    /// <summary>The end (<see cref="EndOf"/>) and bottom edges of all there is in <paramref name="element"/>
+    /// to see, in layout coordinates: what sticks out of its parent counts, what a scroll view or a box
+    /// with its overflow hidden cuts off does not.</summary>
+    private static (float Right, float Bottom) Reach(Element element, bool rtl)
     {
         float right = float.NegativeInfinity, bottom = float.NegativeInfinity;
         var children = element.Children;
@@ -127,11 +133,11 @@ internal class PopupScrollElement : ScrollViewElement
             // Out of the flow, and placed by the app: a badge hung on a corner is no content to scroll to.
             if (child.PositionRead.Type == PositionType.Absolute) continue;
             var at = child.Layout.AbsoluteBorderBox;
-            right = Math.Max(right, at.Right);
+            right = Math.Max(right, EndOf(at, rtl));
             bottom = Math.Max(bottom, at.Bottom);
             if (child is ScrollViewElement || child.BoxRead.OverflowX == Overflow.Hidden || child.BoxRead.OverflowY == Overflow.Hidden)
                 continue;
-            var (r, b) = Reach(child);
+            var (r, b) = Reach(child, rtl);
             right = Math.Max(right, r);
             bottom = Math.Max(bottom, b);
         }
@@ -146,9 +152,9 @@ internal class PopupScrollElement : ScrollViewElement
     /// </summary>
     private protected static bool IsSqueezed(Element part, float room)
     {
-        if (part.BoxRead.Height.Unit == DimensionUnit.Percent) return Reach(part).Bottom > part.Layout.AbsoluteBorderBox.Bottom + 0.5f;
+        if (part.BoxRead.Height.Unit == DimensionUnit.Percent) return Reach(part, rtl: false).Bottom > part.Layout.AbsoluteBorderBox.Bottom + 0.5f;
         if (part.Layout.Height < room - 0.5f) return false;
-        return Reach(part).Bottom > part.Layout.AbsoluteContentBox.Bottom + 0.5f || !HasInnerView(part);
+        return Reach(part, rtl: false).Bottom > part.Layout.AbsoluteContentBox.Bottom + 0.5f || !HasInnerView(part);
     }
 
     /// <summary>Whether something in <paramref name="element"/> scrolls down by itself, a list, a scroll
@@ -204,7 +210,7 @@ internal class PopupScrollElement : ScrollViewElement
     private static bool ScrollByKey(ScrollViewElement view, KeyCode key)
     {
         float line = view.ScrollSpeed, page = Math.Max(line, view.Layout.AbsoluteContentBox.Height - line);
-        return key switch
+        return view.AlongLine(key) switch
         {
             KeyCode.Down => view.ScrollByUser(0f, line),
             KeyCode.Up => view.ScrollByUser(0f, -line),
