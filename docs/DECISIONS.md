@@ -2026,6 +2026,30 @@ Declined:
 - **The place kept as a point in the window.** Nothing to do at the click, but a scroll or a rebuild before the Tab would move
   what is under it.
 
+### A patch never breaks an app, and a minor version says what it breaks (2027-01-02)
+
+Other people build on HultUI now, so the previews' "nothing is stable" was not enough. Chosen by the user from three:
+
+- **Breaks only in minor versions**, from 0.2.0 on ([Versions and stability](STABILITY.md)). Chosen.
+- **1.0 when the features being built are in**, with nothing broken until 2.0. Too early: much new API was being added that week,
+  and a mistake found later would have had to stay.
+- **No promise, breaks announced.** It gives an app nothing to hold on to when it updates.
+
+It costs little: of the four previews only the third broke anything in the public API that `scripts/check_api.py` sees, eleven members and
+types, and the fourth nothing. Three of the eleven were marked "Breaking" in the changelog, which is why a script checks it and not
+people.
+
+**Compared with the published package, not with lists in the repository.** `Microsoft.CodeAnalysis.PublicApiAnalyzers` keeps every
+public member in a text file per project, and each new one has to be added there. That is work, and a merge conflict, for every
+addition, to catch the few removals. Package validation in the SDK (`EnablePackageValidation`) compares with a package as well, but
+its baseline is a version written down and raised by hand after each release, and every restore in the repository would download it.
+The script asks nuget.org which release is the last.
+
+**References are given to ApiCompat**, HultUI's packages and .NET's own. Without them it cannot follow a type into another assembly,
+and reported that `VideoElement` had lost an interface which was internal all along.
+
+**The documentation site follows releases, not `main`**: it describes what people install.
+
 ### Lost graphics are made again by the window, and the app is not told (2027-01-02)
 
 After a restart of the graphics driver a window makes its graphics again by itself ([THREADING.md](THREADING.md#when-the-graphics-driver-restarts)).
