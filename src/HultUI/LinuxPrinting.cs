@@ -105,7 +105,7 @@ internal sealed class LinuxPrinting(Func<string> parent, string? busAddress = nu
         var (paper, unprintable, wanted) = Picked(job.Pages,
             Dictionary(results, "settings"), Dictionary(results, "page-setup"));
         var pages = await job.MakePages(paper, unprintable, wanted);
-        if (pages.Count == 0) return false;   // a range of pages that are not there
+        if (pages.Count == 0) throw PagesWanted.NotThere();
 
         uint picked = results.TryGetValue("token", out var value) ? value.GetUInt32() : 0;
         using var file = Spool(pages.Pdf);

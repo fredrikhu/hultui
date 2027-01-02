@@ -43,16 +43,15 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
         private readonly TaskCompletionSource<bool> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly PrintedDocument _document = new(job);
         // Held while the dialog is open: what it tells comes through this.
-        private volatile IPrintTask? _task;
+        private volatile ComRef<IPrintTask>? _task;
 
         /// <summary>UI thread, and back on it after each wait: the manager is the window's.</summary>
         public async Task<bool> Show(nint window, CancellationToken closed)
         {
             var interop = WinRt.Factory<IPrintManagerInterop>(ManagerClass, typeof(IPrintManagerInterop).GUID);
             interop.GetForWindow(window, typeof(IPrintManager).GUID, out nint made);
-            using var manager = new Com(made);
-            var events = WindowsApi.Object<IPrintManager>(manager);
-            events.add_PrintTaskRequested(new WindowsPrintDialog.EventHandler(Requested), out long cookie);
+            using var manager = WindowsApi.Take<IPrintManager>(made);
+            manager.It.add_PrintTaskRequested(new WindowsPrintDialog.EventHandler(Requested), out long cookie);
             try
             {
                 interop.ShowPrintUIForWindowAsync(window, new("cdb5efb3-5788-509d-9be1-71ccb8a3362a"), out made);   // IAsyncOperation<bool>
@@ -69,9 +68,14 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
                     return await _done.Task;
                 }
             }
+            catch (COMException e)
+            {
+                throw new IOException("Windows could not show its print dialog.", e);
+            }
             finally
             {
-                events.remove_PrintTaskRequested(cookie);
+                manager.It.remove_PrintTaskRequested(cookie);
+                _task?.Dispose();
                 // Not here: a call from the dialog can have the document, and wait for this thread to make pages.
                 _ = Task.Run(_document.Dispose);
             }
@@ -81,15 +85,17 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
         {
             try
             {
-                WindowsApi.Object<IPrintTaskRequestedEventArgs>(args).get_Request(out var request);
+                using var asked = WindowsApi.Borrow<IPrintTaskRequestedEventArgs>(args);
+                asked.It.get_Request(out nint made);
+                using var request = WindowsApi.Take<IPrintTaskRequest>(made);
                 // The queue has to call it something.
                 using var title = new HString(job.Title is { Length: > 0 } given ? given : Path.GetFileNameWithoutExtension(Environment.ProcessPath) ?? "HultUI");
-                request.CreatePrintTask(title.Handle, new SourceRequestedHandler(asked =>
-                    WindowsApi.Object<IPrintTaskSourceRequestedArgs>(asked).SetSource(_document)), out var task);
-                _task = task;
-                task.add_Completed(new WindowsPrintDialog.EventHandler(Completed), out _);
-                task.get_Options(out var options);
-                StartWith(options);
+                request.It.CreatePrintTask(title.Handle, new SourceRequestedHandler(GiveSource), out made);
+                var task = _task = WindowsApi.Take<IPrintTask>(made);
+                task.It.add_Completed(new WindowsPrintDialog.EventHandler(Completed), out _);
+                task.It.get_Options(out made);
+                using var options = WindowsApi.Take<IPrintTaskOptionsCore>(made);
+                StartWith(options.It);
             }
             catch (Exception e)
             {
@@ -98,14 +104,22 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
             }
         }
 
+        private void GiveSource(nint args)
+        {
+            using var asked = WindowsApi.Borrow<IPrintTaskSourceRequestedArgs>(args);
+            asked.It.SetSource(_document);
+        }
+
         private void Completed(nint args)
         {
             try
             {
-                WindowsApi.Object<IPrintTaskCompletedEventArgs>(args).get_Completion(out var completion);
+                using var told = WindowsApi.Borrow<IPrintTaskCompletedEventArgs>(args);
+                told.It.get_Completion(out var completion);
                 if (completion == PrintTaskCompletion.Submitted) _done.TrySetResult(true);
-                else if (_document.Wrong is { } wrong) _done.TrySetException(wrong);
-                else if (completion == PrintTaskCompletion.Failed) _done.TrySetException(new IOException("Windows could not print the pages."));
+                else if (_document.Wrong is { } wrong and not COMException) _done.TrySetException(wrong);
+                else if (completion == PrintTaskCompletion.Failed || _document.Wrong is not null)
+                    _done.TrySetException(new IOException("Windows could not print the pages.", _document.Wrong));
                 else _done.TrySetResult(false);
             }
             catch (Exception e)
@@ -126,15 +140,17 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
             });
             Try(() =>
             {
-                ((IPrintTaskOptions2)options).get_PageRangeOptions(out var ranges);
-                ranges.put_AllowCustomSetOfPages(1);
+                ((IPrintTaskOptions2)options).get_PageRangeOptions(out nint made);
+                using var ranges = WindowsApi.Take<IPrintPageRangeOptions>(made);
+                ranges.It.put_AllowCustomSetOfPages(1);
             });
             Try(() =>
             {
                 const string names = "Windows.Graphics.Printing.StandardPrintTaskOptions";
-                ((IPrintTaskOptionsCoreUIConfiguration)options).get_DisplayedOptions(out var shown);
+                ((IPrintTaskOptionsCoreUIConfiguration)options).get_DisplayedOptions(out nint made);
+                using var shown = WindowsApi.Take<IStringVector>(made);
                 var standard = WinRt.Factory<IStandardPrintTaskOptionsStatic>(names, typeof(IStandardPrintTaskOptionsStatic).GUID);
-                shown.Clear();
+                shown.It.Clear();
                 standard.get_Copies(out nint name);
                 Show(name);
                 Try(() =>
@@ -155,7 +171,7 @@ internal sealed class WindowsPrinting(IWin32WindowHandle window) : IPrinting
                 {
                     try
                     {
-                        shown.Append(option);
+                        shown.It.Append(option);
                     }
                     finally
                     {
@@ -234,10 +250,21 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
 
     void IPrintDocumentPageSource.MakeDocument(nint options, nint target) => Do(() =>
     {
-        var sheet = Sheet(options);
-        var pages = Pages(sheet);
-        var wanted = new PagesWanted(Ranges: Ranges(options));
-        Drawing.Print(pages, Enumerable.Range(0, pages.Count).Where(wanted.Has), target, sheet);
+        try
+        {
+            var sheet = Sheet(options);
+            var pages = Pages(sheet);
+            var ranges = new PagesWanted(Ranges: Ranges(options));
+            int[] wanted = [.. Enumerable.Range(0, pages.Count).Where(ranges.Has)];
+            if (wanted.Length == 0) throw PagesWanted.NotThere();
+            Drawing.Print(pages, wanted, target, sheet);
+        }
+        catch
+        {
+            // IPrintDocumentPackageTarget.Cancel: no half of a job stays in the queue.
+            ((delegate* unmanaged[Stdcall]<nint, int>)(*(void***)target)[5])(target);
+            throw;
+        }
     });
 
     private const int Aborted = unchecked((int)0x80004004);   // E_ABORT
@@ -264,7 +291,8 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
 
     private static PrintPageDescription Sheet(nint options)
     {
-        WindowsApi.Object<IPrintTaskOptionsCore>(options).GetPageDescription(1, out var sheet);
+        using var picked = WindowsApi.Borrow<IPrintTaskOptionsCore>(options);
+        picked.It.GetPageDescription(1, out var sheet);
         return sheet;
     }
 
@@ -288,16 +316,19 @@ internal sealed unsafe partial class PrintedDocument(PrintJob job) : AgileObject
     /// <summary>The pages the user typed: none for all of them.</summary>
     private static List<(int First, int Last)>? Ranges(nint options)
     {
-        if (WindowsApi.Object<IPrintTaskOptionsCore>(options) is not IPrintTaskOptions2 more) return null;
-        more.get_CustomPageRanges(out var picked);
-        picked.get_Size(out uint count);
+        using var all = WindowsApi.Borrow<IPrintTaskOptionsCore>(options);
+        if (all.It is not IPrintTaskOptions2 more) return null;
+        more.get_CustomPageRanges(out nint made);
+        using var picked = WindowsApi.Take<IPrintPageRangeVector>(made);
+        picked.It.get_Size(out uint count);
         if (count == 0) return null;
         var ranges = new List<(int, int)>();
         for (uint i = 0; i < count; i++)
         {
-            picked.GetAt(i, out var range);
-            range.get_FirstPageNumber(out int first);
-            range.get_LastPageNumber(out int last);
+            picked.It.GetAt(i, out made);
+            using var range = WindowsApi.Take<IPrintPageRange>(made);
+            range.It.get_FirstPageNumber(out int first);
+            range.It.get_LastPageNumber(out int last);
             ranges.Add((first - 1, last - 1));
         }
         return ranges;

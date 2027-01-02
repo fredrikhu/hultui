@@ -104,7 +104,7 @@ public sealed class LinuxPrintingTests
         using var _ = bus;
         var portal = bus.Serve(LinuxPrinting.Service, new FakePortal { PrintAnswer = 2 });
         var printing = new LinuxPrinting(() => "", bus.Address);
-        Assert.False(await printing.Print(new Asked { Count = 0 }.Job(), default).WaitAsync(Long));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => printing.Print(new Asked { Count = 0 }.Job(), default).WaitAsync(Long));
         Assert.Single(portal.Calls);
         await Assert.ThrowsAsync<IOException>(() => printing.Print(new Asked().Job(), default).WaitAsync(Long));
     }

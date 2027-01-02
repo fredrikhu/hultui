@@ -83,6 +83,27 @@ public sealed class WindowsPrintingTests
         if (printed is not null) Assert.Equal("%PDF", printed);
     }
 
+    /// <summary>The dialog takes any number the user types. The print system says only that the job has no pages.</summary>
+    [Fact]
+    public async Task OnWindows_APageThatIsNotThere_IsToldAsThat_AndLeavesNoJob()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var document = new PrintedDocument(new PrintJob("HultUI test", new PageSetup(), (setup, _) => Task.FromResult(Pages(setup))));
+        var target = new Preview();
+
+        await Task.Run(() =>
+        {
+            nint options = s_wrappers.GetOrCreateComInterfaceForObject(new Options(9), CreateComInterfaceFlags.None);
+            nint package = ComPointer.Of<IPackageTarget>(target);
+            Assert.Throws<InvalidOperationException>(() => ((IPrintDocumentPageSource)document).MakeDocument(options, package));
+            Marshal.Release(package);
+            Marshal.Release(options);
+        });
+
+        Assert.IsType<InvalidOperationException>(document.Wrong);
+        Assert.Equal(1, target.Cancelled);
+    }
+
     /// <summary>Three pages, a line of text on each.</summary>
     private static PrintedPages Pages(PageSetup setup)
     {
@@ -107,13 +128,11 @@ public sealed class WindowsPrintingTests
     private static unsafe string? Ask(PrintedDocument document, Preview preview)
     {
         var source = (IPrintDocumentPageSource)document;
-        nint options = s_wrappers.GetOrCreateComInterfaceForObject(new Options(), CreateComInterfaceFlags.None);
-        nint target = s_wrappers.GetOrCreateComInterfaceForObject(preview, CreateComInterfaceFlags.None);
+        nint options = s_wrappers.GetOrCreateComInterfaceForObject(new Options(1, 3), CreateComInterfaceFlags.None);
+        nint package = ComPointer.Of<IPackageTarget>(preview);
         try
         {
-            Assert.Equal(0, Marshal.QueryInterface(target, typeof(IPackageTarget).GUID, out nint package));
             source.GetPreviewPageCollection(package, out var pages);
-            Marshal.Release(package);
             pages.Paginate(uint.MaxValue, options);
             pages.MakePage(2, 400, 566);
 
@@ -155,7 +174,7 @@ public sealed class WindowsPrintingTests
         finally
         {
             Marshal.Release(options);
-            Marshal.Release(target);
+            Marshal.Release(package);
         }
     }
 
@@ -166,9 +185,24 @@ public sealed class WindowsPrintingTests
     private static extern int SHCreateStreamOnFileEx(string file, uint mode, uint attributes, int create, nint template, out nint stream);
 }
 
-/// <summary>The options of the dialog: A4, and pages 1 and 3 picked.</summary>
+/// <summary>An object as COM passes one.</summary>
+internal static class ComPointer
+{
+    private static readonly StrategyBasedComWrappers s_wrappers = new();
+
+    /// <summary>A reference to one of its interfaces, which the caller releases.</summary>
+    public static nint Of<T>(object it)
+    {
+        nint unknown = s_wrappers.GetOrCreateComInterfaceForObject(it, CreateComInterfaceFlags.None);
+        Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unknown, typeof(T).GUID, out nint found));
+        Marshal.Release(unknown);
+        return found;
+    }
+}
+
+/// <summary>The options of the dialog: A4, and the pages picked.</summary>
 [GeneratedComClass]
-internal sealed partial class Options : IPrintTaskOptionsCore, IPrintTaskOptions2, IPrintPageRangeVector
+internal sealed partial class Options(params int[] picked) : IPrintTaskOptionsCore, IPrintTaskOptions2, IPrintPageRangeVector
 {
     public void GetPageDescription(uint page, out PrintPageDescription description) => description = new()
     {
@@ -176,10 +210,10 @@ internal sealed partial class Options : IPrintTaskOptionsCore, IPrintTaskOptions
         PrintableWidth = PaperSize.A4.Width, PrintableHeight = PaperSize.A4.Height, DpiX = 600, DpiY = 600,
     };
 
-    public void get_PageRangeOptions(out IPrintPageRangeOptions options) => throw new NotImplementedException();
-    public void get_CustomPageRanges(out IPrintPageRangeVector ranges) => ranges = this;
-    public void get_Size(out uint size) => size = 2;
-    public void GetAt(uint index, out IPrintPageRange range) => range = new PageRange(index == 0 ? 1 : 3);
+    public void get_PageRangeOptions(out nint options) => throw new NotImplementedException();
+    public void get_CustomPageRanges(out nint ranges) => ranges = ComPointer.Of<IPrintPageRangeVector>(this);
+    public void get_Size(out uint size) => size = (uint)picked.Length;
+    public void GetAt(uint index, out nint range) => range = ComPointer.Of<IPrintPageRange>(new PageRange(picked[index]));
 
     public void GetIids(out uint count, out nint iids) => (count, iids) = (0, 0);
     public void GetRuntimeClassName(out nint name) => name = 0;
@@ -218,23 +252,17 @@ internal partial interface IPreviewTarget
 [GeneratedComClass]
 internal sealed unsafe partial class Preview : IPackageTarget, IPreviewTarget
 {
-    private static readonly StrategyBasedComWrappers s_wrappers = new();
-
     public int Count { get; private set; }
     public List<uint> Drawn { get; } = [];
     public float Ink { get; private set; }
+    public int Cancelled { get; private set; }
 
     public void GetPackageTargetTypes(out uint count, out nint types) => throw new NotImplementedException();
-    public void Cancel() => throw new NotImplementedException();
+    public void Cancel() => Cancelled++;
     public void InvalidatePreview() { }
     public void SetJobPageCount(int type, uint count) => Count = (int)count;
 
-    public void GetPackageTarget(in Guid type, in Guid iid, out nint target)
-    {
-        nint unknown = s_wrappers.GetOrCreateComInterfaceForObject(this, CreateComInterfaceFlags.None);
-        Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unknown, iid, out target));
-        Marshal.Release(unknown);
-    }
+    public void GetPackageTarget(in Guid type, in Guid iid, out nint target) => target = ComPointer.Of<IPreviewTarget>(this);
 
     public void DrawPage(uint page, nint surface, float dpiX, float dpiY)
     {

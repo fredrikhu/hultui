@@ -16,8 +16,8 @@ if (window.CanPrint)
 }
 ```
 
-The task answers true once the system has the pages, and false when the user cancelled. It fails with what went wrong, or when
-the window closes first. What happens at the printer after that (no paper, a jam) is the system's to tell.
+The task answers true once the system has the pages, and false when the user cancelled. It fails with what went wrong, such as a
+range of pages none of which is there, or when the window closes first. What happens at the printer after that (no paper, a jam) is the system's to tell.
 
 Call it on the UI thread. The window stays alive while the dialog is open. A second call while it is open answers false.
 
@@ -58,7 +58,8 @@ dark text on white, make the content for paper.
 
 The first `CanPrint` on Linux asks the portal and waits up to a quarter of a second for it.
 
-Copies, both sides, colour and the order of the pages are the system's to do. A range of pages works on all of them. The
+Copies, both sides, colour and the order of the pages are the system's to do, and it shows what the printer can do of them. A range of
+pages works on all of them; the preview on Windows goes on showing every page. The
 scale in the Linux dialog splits the content anew: smaller text, and fewer pages.
 
 Each page is made when the dialog asks for it, for the paper picked then. So an element the window shows is printed as it is at

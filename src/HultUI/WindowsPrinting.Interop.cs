@@ -34,14 +34,14 @@ internal partial interface IPrintManager : IInspectable
 [GeneratedComInterface, Guid("d0aff924-a31b-454c-a7b6-5d0cc522fc16")]
 internal partial interface IPrintTaskRequestedEventArgs : IInspectable
 {
-    void get_Request(out IPrintTaskRequest request);
+    void get_Request(out nint request);
 }
 
 [GeneratedComInterface, Guid("6ff61e2e-2722-4240-a67c-f364849a17f3")]
 internal partial interface IPrintTaskRequest : IInspectable
 {
     void get_Deadline(out long deadline);
-    void CreatePrintTask(nint title, IPrintTaskSourceRequestedHandler handler, out IPrintTask task);
+    void CreatePrintTask(nint title, IPrintTaskSourceRequestedHandler handler, out nint task);
 }
 
 [GeneratedComInterface, Guid("f9f067be-f456-41f0-9c98-5ce73e851410")]
@@ -56,7 +56,7 @@ internal partial interface IPrintTask : IInspectable
 {
     void get_Properties(out nint properties);
     void get_Source(out nint source);
-    void get_Options(out IPrintTaskOptionsCore options);
+    void get_Options(out nint options);
     void add_Previewing(nint handler, out long cookie);
     void remove_Previewing(long cookie);
     void add_Submitting(nint handler, out long cookie);
@@ -102,14 +102,14 @@ internal partial interface IPrintTaskOptionsCoreProperties : IInspectable
 [GeneratedComInterface, Guid("62e69e23-9a1e-4336-b74f-3cc7f4cff709")]
 internal partial interface IPrintTaskOptionsCoreUIConfiguration : IInspectable
 {
-    void get_DisplayedOptions(out IStringVector options);
+    void get_DisplayedOptions(out nint options);
 }
 
 [GeneratedComInterface, Guid("eb9b1606-9a36-4b59-8617-b217849262e1")]
 internal partial interface IPrintTaskOptions2 : IInspectable
 {
-    void get_PageRangeOptions(out IPrintPageRangeOptions options);
-    void get_CustomPageRanges(out IPrintPageRangeVector ranges);
+    void get_PageRangeOptions(out nint options);
+    void get_CustomPageRanges(out nint ranges);
 }
 
 [GeneratedComInterface, Guid("ce6db728-1357-46b2-a923-79f995f448fc")]
@@ -134,7 +134,7 @@ internal partial interface IPrintPageRange : IInspectable
 [GeneratedComInterface, Guid("1d314a18-2a16-542f-a986-1b7841b878aa")]
 internal partial interface IPrintPageRangeVector : IInspectable
 {
-    void GetAt(uint index, out IPrintPageRange range);
+    void GetAt(uint index, out nint range);
     void get_Size(out uint size);
 }
 
@@ -278,7 +278,7 @@ internal abstract partial class AgileObject : IAgileObject, IMarshal
             WinRt.Check(CoCreateFreeThreadedMarshaler(0, out nint unknown), "CoCreateFreeThreadedMarshaler");
             try
             {
-                return _marshaler = WindowsApi.Object<IMarshal>(unknown);
+                return _marshaler = (IMarshal)WinRt.Wrappers.GetOrCreateObjectForComInstance(unknown, CreateObjectFlags.None);
             }
             finally
             {
@@ -352,11 +352,33 @@ internal sealed unsafe class Com(nint pointer) : IDisposable
     ~Com() => Dispose();
 }
 
+/// <summary>A COM object that is let go of at the end of a <c>using</c>, and not when the garbage collector comes to it: an app
+/// that rests collects nothing, and a print task holds the printer's handles.</summary>
+internal sealed class ComRef<T>(T it) : IDisposable where T : class
+{
+    public T It => it;
+    public void Dispose() => ((ComObject)(object)it).FinalRelease();
+}
+
 [SupportedOSPlatform("windows")]
 internal static unsafe partial class WindowsApi
 {
-    /// <summary>An object that the caller has for the length of one call, as <typeparamref name="T"/>.</summary>
-    public static T Object<T>(nint borrowed) => (T)WinRt.Wrappers.GetOrCreateObjectForComInstance(borrowed, CreateObjectFlags.None);
+    /// <summary>An object that is the caller's own, as <typeparamref name="T"/>.</summary>
+    public static ComRef<T> Borrow<T>(nint pointer) where T : class =>
+        new((T)WinRt.Wrappers.GetOrCreateObjectForComInstance(pointer, CreateObjectFlags.UniqueInstance));
+
+    /// <summary>An object that was given to HultUI, as <typeparamref name="T"/>.</summary>
+    public static ComRef<T> Take<T>(nint pointer) where T : class
+    {
+        try
+        {
+            return Borrow<T>(pointer);
+        }
+        finally
+        {
+            Marshal.Release(pointer);
+        }
+    }
 
     /// <summary>Waits for an asynchronous call to end, and throws what it failed with. Its result is then there
     /// (<see cref="Result"/>).</summary>

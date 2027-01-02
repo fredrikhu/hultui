@@ -117,7 +117,7 @@ internal sealed unsafe partial class PageDrawing : IDisposable
 
     /// <summary>Sends pages to the printer.</summary>
     /// <param name="target">The print system's IPrintDocumentPackageTarget.</param>
-    public void Print(PdfPages pages, IEnumerable<int> wanted, nint target, in PrintPageDescription sheet)
+    public void Print(PdfPages pages, int[] wanted, nint target, in PrintPageDescription sheet)
     {
         if (_context is null)
         {

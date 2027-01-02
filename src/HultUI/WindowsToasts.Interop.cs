@@ -48,7 +48,7 @@ internal static partial class WinRt
 
     public static void Check(int hr, string what)
     {
-        if (hr < 0) throw new COMException(what, hr);
+        if (hr < 0) throw new COMException($"{what} (0x{hr:X8})", hr);
     }
 
     [LibraryImport("combase.dll")]

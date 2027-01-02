@@ -57,6 +57,10 @@ internal sealed record PagesWanted(float Scale = 1f, IReadOnlyList<(int First, i
 {
     public static PagesWanted All { get; } = new();
 
+    /// <summary>What printing fails with when none of the pages the user typed is there. Not told as a cancelled dialog: the user
+    /// pressed Print, and nothing comes out.</summary>
+    public static InvalidOperationException NotThere() => new("None of the pages picked in the print dialog is in the document.");
+
     public bool Has(int page)
     {
         if (Ranges is null) return true;
