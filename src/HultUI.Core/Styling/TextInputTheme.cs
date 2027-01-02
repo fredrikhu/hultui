@@ -15,6 +15,10 @@ public sealed class TextInputTheme : IThemeExtension<TextInputTheme>
     public Color? SelectionColor { get; init; }
     public Color? CursorColor { get; init; }
 
+    /// <summary>A text area's line numbers (<see cref="Elements.TextAreaElement.LineNumbers"/>). Null:
+    /// the placeholder's colour.</summary>
+    public Color? LineNumberColor { get; init; }
+
     /// <summary>
     /// A separate colour for the bottom edge — the line a text field announces itself with.
     ///
@@ -95,6 +99,10 @@ public sealed class TextInputStyle
     /// <summary>Null: <see cref="TextInputTheme.SelectionColor"/>, then the primary colour at low
     /// alpha, or a solid one moved from it where the text would not read on that.</summary>
     public Color? Selection { get; init; }
+
+    /// <summary>A text area's line numbers. Null: <see cref="TextInputTheme.LineNumberColor"/>, then the
+    /// placeholder's colour.</summary>
+    public Color? LineNumber { get; init; }
 
     // ── Geometry ─────────────────────────────────────────────────────────
 

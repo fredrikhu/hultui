@@ -124,6 +124,7 @@
     "input/type in 2,000-line TextArea": {"bytes":845024,"shaped":4,"builds":0,"elements":0,"frames":4},
     "input/type in a wrapped 900-line TextArea": {"bytes":1069648,"shaped":4,"builds":0,"elements":0,"frames":4},
     "input/type in a one-line JSON body with an emoji": {"bytes":781488,"shaped":4,"builds":0,"elements":0,"frames":4},
+    "input/type in unwrapped code with line numbers": {"bytes":1705424,"shaped":4,"builds":0,"elements":0,"frames":4},
     "input/undo-redo in TextArea": {"bytes":840632,"shaped":0,"builds":0,"elements":0,"frames":4},
     "input/tab through 300 fields": {"bytes":1688,"shaped":0,"builds":0,"elements":0,"frames":4},
     "input/drag to reorder 200 rows": {"bytes":17280,"shaped":0,"builds":0,"elements":0,"frames":4},

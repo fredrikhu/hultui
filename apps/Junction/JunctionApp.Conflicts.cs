@@ -179,6 +179,7 @@ public partial class JunctionApp
     private readonly Dictionary<int, string> _conflictManual = new();
     private int? _conflictEditing;                                       // hunk being hand-edited
     private string _conflictEditText = "";
+    private string? _conflictEditIndent;
     private readonly Ref<TextAreaElement> _conflictEditRef = new();
     private bool _pendingConflictEditFocus;
 
@@ -268,7 +269,7 @@ public partial class JunctionApp
         else
         {
             foreach (var h in doc.Hunks)
-                inner.AddChild(ConflictHunkCard(h, doc.Hunks.Count));
+                inner.AddChild(ConflictHunkCard(h, doc));
         }
 
         body.AddChild(inner);
@@ -319,7 +320,7 @@ public partial class JunctionApp
         return bar;
     }
 
-    private Element ConflictHunkCard(ConflictHunk h, int total)
+    private Element ConflictHunkCard(ConflictHunk h, ConflictDocument doc)
     {
         var choice = _conflictChoices.GetValueOrDefault(h.Index, ConflictChoice.Unresolved);
         bool resolved = choice != ConflictChoice.Unresolved;
@@ -334,7 +335,7 @@ public partial class JunctionApp
         card.Key = $"chunk:{h.Index}:{choice}:{(editing ? "e" : "")}";
 
         var top = Flex.Row(gap: 8).AlignItems(AlignItems.Center);
-        top.AddChild(Text.New($"Conflict {h.Index + 1} of {total}").FontSize(11f)
+        top.AddChild(Text.New($"Conflict {h.Index + 1} of {doc.Hunks.Count}").FontSize(11f)
             .FontWeight(FontWeight.Medium).TextColor(Nocturne.On(0.6)).FlexGrow(1));
         if (resolved)
             top.AddChild(Ui.Tag(ChoiceLabel(choice), Nocturne.Alpha(Nocturne.Accent, 0.16), Nocturne.Accent300, 9.5f));
@@ -347,7 +348,11 @@ public partial class JunctionApp
                 .Background(Nocturne.Bg).BorderColor(Nocturne.Accent).BorderWidth(1f)
                 .CornerRadius(Nocturne.RadiusSm);
             var ta = TextArea.New(_conflictEditText);
+            // In the blocks' face, and lines as they are in the file. No line numbers: which lines of the
+            // file these will be depends on the regions above.
             ta.OnTextChanged(v => { _conflictEditText = v; })
+              .FontFamily(Fonts.Mono).FontSize(11.5f)
+              .WordWrap(false).TabIndents(_conflictEditIndent).KeepsIndent()
               .Height(Dimension.Px(120)).TextColor(Nocturne.Text).WithRef(_conflictEditRef);
             editBox.AddChild(ta);
             card.AddChild(editBox);
@@ -363,7 +368,7 @@ public partial class JunctionApp
         actions.AddChild(ChoiceButton("Ours", h.Index, ConflictChoice.Ours, choice, Nocturne.Accent300));
         actions.AddChild(ChoiceButton("Theirs", h.Index, ConflictChoice.Theirs, choice, Nocturne.Accent2_300));
         actions.AddChild(ChoiceButton("Both", h.Index, ConflictChoice.Both, choice, Nocturne.On(0.75)));
-        actions.AddChild(ConflictButton("Edit", Icons.PencilSimple, () => BeginManualEdit(h), Nocturne.On(0.7)));
+        actions.AddChild(ConflictButton("Edit", Icons.PencilSimple, () => BeginManualEdit(h, doc), Nocturne.On(0.7)));
         if (resolved)
             actions.AddChild(ConflictButton("Reset", null, () => ClearChoice(h.Index), Nocturne.On(0.55)));
         card.AddChild(actions);
@@ -547,8 +552,9 @@ public partial class JunctionApp
         MarkDirty();
     }
 
-    private void BeginManualEdit(ConflictHunk h)
+    private void BeginManualEdit(ConflictHunk h, ConflictDocument doc)
     {
+        _conflictEditIndent = ConflictIndent(doc);
         // Seed with the current resolution (or ours) so editing starts from something.
         var choice = _conflictChoices.GetValueOrDefault(h.Index, ConflictChoice.Unresolved);
         if (choice == ConflictChoice.Manual && _conflictManual.TryGetValue(h.Index, out var existing))
@@ -565,6 +571,11 @@ public partial class JunctionApp
         _pendingConflictEditFocus = true;
         MarkDirty();
     }
+
+    /// <summary>One step of the file's indent, which a region of a few lines may not show by itself. Null where
+    /// the file does not either.</summary>
+    internal static string? ConflictIndent(ConflictDocument doc) => TextIndent.Of(string.Join('\n',
+        doc.Segments.SelectMany(s => s.Context ?? [.. s.Hunk!.Ours, .. s.Hunk.Theirs])));
 
     private void SaveManualEdit(int index)
     {

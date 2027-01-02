@@ -2659,7 +2659,7 @@ or an item label that says what they hold.
 
 ## 16. TextAreaElement
 
-A multi-line, word-wrapping text editor. Not a `BoxElement`: it draws its own box from
+A multi-line text editor, for prose that wraps and for [code](#editing-code). Not a `BoxElement`: it draws its own box from
 `Theme.TextInput`, exactly as `TextInputElement` does (see "The theme owns the box"
 above — there is no `DrawsChrome` here, so a bordered area is a text area inside a
 bordered `Box`).
@@ -2675,6 +2675,12 @@ TextArea.New("initial text")       // pre-filled; caret at the end
     .Spans(highlightSpans)         // IReadOnlyList<TextSpan>, colour and decoration per range
     .Highlights(findMatches)       // IReadOnlyList<TextHighlight>, a background per range
     .GrowsWithContent();           // as tall as its wrapped text; the page scrolls, not the area
+
+TextArea.New(script)               // for code: see "Editing code"
+    .FontFamily(FontFamilies.Monospace)
+    .TabIndents().KeepsIndent()    // Tab and Shift+Tab indent, and Enter keeps the indent
+    .WordWrap(false)               // a long line is one row, and scrolls sideways
+    .LineNumbers();                // .LineNumbers(first: 120) for a part of a file
 ```
 
 `.MaxLength(...)`, `.SpellCheck(...)` and `.Style(...)` are a text input's. Everything else is a property.
@@ -2694,22 +2700,81 @@ around the page does the scrolling. An explicit height or a flex grow still wins
 | `ReadOnly` | `bool` | as [a text input's](#3-textinputelement), without a caret |
 | `MaxLength` | `int?` | as a text input's; a line break counts as one |
 | `SpellCheck`, `SpellCheckWords` | `bool`, `IReadOnlySet<string>?` | as [a text input's](#3-textinputelement); only the lines on screen are checked |
+| `TabIndents`, `Indent`, `KeepsIndent` | `bool`, `string?`, `bool` | Tab and Enter for text whose indents mean something; see **Editing code** |
+| `WordWrap` | `bool` | true by default; see **Lines that do not wrap** |
+| `LineNumbers`, `FirstLineNumber`, `LineNumberColor` | `bool`, `int`, `Color` | see **Line numbers** |
+| `Spans` | `IReadOnlyList<TextSpan>?` | syntax colouring. Sorted by start, may overlap (a tint over a token). Indexed when first drawn and kept by reference: hand a new list to change them, and the same list each build when they have not changed |
+| `Highlights` | `IReadOnlyList<TextHighlight>?` | backgrounds over the spans, such as find matches (`TextHighlight(Start, Length, Background)`); see **Find matches are highlights** below. Sorted by start, may overlap; kept by reference as the spans are |
+| `ScrollOffsetY`, `ScrollOffsetX`, `ScrollSpeed`, `Scrollbar*` | | `ScrollOffsetX` is 0 while the area wraps. Both bars look as `Scrollbar*` says |
+| `TextChanged` | `Action<string>?` | |
 
 Undo and redo work as in `TextInputElement` — Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z, `Undo()`,
 `Redo()`, the right-click menu — and a line break typed with Enter counts as typing, so a new
 line's first word starts a step of its own. A read-only area ignores both keys and has no Undo
 in its menu.
-| `Spans` | `IReadOnlyList<TextSpan>?` | syntax colouring. Sorted by start, may overlap (a tint over a token). Indexed when first drawn and kept by reference: hand a new list to change them, and the same list each build when they have not changed |
-| `Highlights` | `IReadOnlyList<TextHighlight>?` | backgrounds over the spans, such as find matches (`TextHighlight(Start, Length, Background)`); see **Find matches are highlights** below. Sorted by start, may overlap; kept by reference as the spans are |
-| `ScrollOffsetY`, `ScrollSpeed`, `Scrollbar*` | | vertical only |
-| `TextChanged` | `Action<string>?` | |
 
-**Wrapping is unconditional.** Every hard line wraps at the content-box width; there is
-no wrap switch, and the wrapped rows are cached against the text, the width and the font
+**Wrapping.** Every hard line wraps at the width the text has, unless `WordWrap` is false. The
+wrapped rows are cached against the text, the width and the font
 they wrapped with, so a resize or another font size re-wraps with nothing for you to do,
-and a rebuild that hands the area the text it already shows wraps nothing. The corollary
-is that there is never anything to the right to scroll to: `ScrollBy` ignores `dx`, and
-autoscroll is vertical.
+and a rebuild that hands the area the text it already shows wraps nothing. While it wraps there
+is never anything to the right to scroll to: `ScrollBy` ignores `dx`, and autoscroll is vertical.
+
+### Editing code
+
+`TabIndents` and `KeepsIndent` are for text whose indents mean something: code, JSON, a script, a
+Markdown source. Both are off by default, and each works without the other.
+
+| Key | With `TabIndents` |
+|---|---|
+| Tab | with a caret, or a part of a line selected: spaces to the next step from the line's start, or a tab. With more than one line selected, or all of a line's text: a step put in at the start of each of them, which stay selected |
+| Shift+Tab | a step taken out of the caret's line, or of each line the selection touches. With none left to take it does nothing |
+| Backspace | with only spaces before the caret on its line: back to the step before |
+
+With `KeepsIndent`, Enter starts the new line with the indent of the line it was pressed on. Spaces after the caret go,
+so that what moves down starts at the indent, and a line that had nothing but its indent is left empty.
+
+**What a step is.** `Indent` is one tab or some spaces: `.TabIndents("\t")`, `.TabIndents("  ")`. Left null, it is what the text
+itself is indented with, read at each Tab: a tab if more of its lines start with one than with spaces, or else the step its lines are
+most often indented by, or else four spaces. Where the area shows a part of something, ask the whole of it, as Junction
+does for a conflict: `.TabIndents(TextIndent.Of(wholeFile))`.
+
+**The keyboard can still leave the area**, in two ways:
+
+- **Escape, then Tab or Shift+Tab**, moves the focus. Escape is not used up: a dialog round the area still closes at it.
+- **Ctrl+M** gives Tab back to the window until the focus has left, or until it is pressed again. This is the way out where Escape
+  closes what the area is in. It is in the area's context menu as "Tab moves the focus", with a check mark, and a screen reader says
+  "Tab indents. Ctrl+M, then Tab, leaves the field" after the field's own description.
+
+A read-only area leaves Tab to the window whatever these say.
+
+Brackets and quotes are not closed for the user, and Home goes to the line's start, not to its first character.
+
+### Lines that do not wrap
+
+With `.WordWrap(false)` a hard line is one row, however long. The area scrolls sideways by a bar along its bottom, Shift and the
+wheel, a touchpad, a finger, the middle button, and with the caret. The last row scrolls clear of the bar. An area that also
+`GrowsWithContent` has the bar's height from the start, so a line typed past the edge moves nothing below. In a read-only
+area ← and → scroll. With a finger, a sideways drag scrolls where a line goes on past the edge, and moves the caret in an area whose lines all fit.
+
+**Give it a monospace face.** There a line longer than 2,048 characters of printable ASCII is placed by its count, and only what shows of it
+is drawn: a key typed in a line of 200,000 takes under a millisecond. In another face, or with other characters on the line, all of the
+line is laid out again for each key in it: 3 to 6 ms for 20,000 characters, and 25 to 50 ms for 200,000. Lines of
+ordinary length cost the same in any face.
+
+### Line numbers
+
+`.LineNumbers()` puts each line's number left of it, in the area's own font. A line that wraps has one number, at its first row. The
+column has room for two digits at least, and is wider from line 100. The text has what is left of the width.
+
+- **A click on a number selects its line**, with its line break. A drag from it goes on by whole lines, and Shift+click
+  selects from where the selection starts. Tab then indents them.
+- **The colour** is `LineNumberColor`: `TextInputStyle.LineNumber`, `TextInputTheme.LineNumberColor`, or else the placeholder's. The
+  caret's line has its number in the text's colour while the area has the focus.
+- **They are not text.** They are not copied, found or counted in an offset, and a screen reader does not read them.
+- **`FirstLineNumber`** is for a part of something longer. Leave the numbers out where they would not be the ones the user
+  knows: Junction's conflict editor has none, as the lines its text becomes depend on the conflicts above it.
+
+### Long documents, positions and highlights
 
 **Long documents open faster in a monospace face.** To wrap, the area needs to know which
 lines fit, and it measures each line it has no width for — every line, when a document
@@ -2729,7 +2794,7 @@ area.ScrollOffsetIntoView(offset);  // a character offset — prefer this
 ```
 
 Both scroll only if the target is off screen, and both resolve through the wrap cache to
-the true visual row. Prefer the offset form for anything that already holds an offset
+the true visual row. In an area that does not wrap, the offset form scrolls sideways to it too. Prefer the offset form for anything that already holds an offset
 (a search hit, a selection): when the whole body is one logical line — minified JSON, a
 long log line — every hit is on line 0 and the line form has nothing to say.
 

@@ -169,7 +169,7 @@ public sealed partial class Window
         for (var e = _touchText; e is not null; e = e.Parent)
         {
             if (!ReferenceEquals(e, _touchText) && e is not ScrollViewElement) continue;
-            var box = e.WindowContentBox;
+            var box = e is TextAreaElement area ? area.WindowTextBox : e.WindowContentBox;
             if (x < box.X - 1 || x > box.Right + 1 || y < box.Y || y > box.Bottom) return false;
         }
         return true;

@@ -195,11 +195,16 @@ public class AnimationFramesTests
             using var source = SkiaAnimatedImageSource.FromBytes(GifFile.Write(300, 300, Palette, 0,
                 [.. Enumerable.Range(0, 12).Select(i => GifFrame.Fill(i % 3, 0, 0, 300, 300, ms: 20))]));
             var seen = new List<int>();
+            // Counted from the last new frame: they are decoded on the thread pool, which the rest of the suite keeps busy.
             var limit = TimeSpan.FromSeconds(20);
-            for (long start = Stopwatch.GetTimestamp(); seen.Count < 30 && Stopwatch.GetElapsedTime(start) < limit; Thread.Yield())
+            for (long since = Stopwatch.GetTimestamp(); seen.Count < 30 && Stopwatch.GetElapsedTime(since) < limit; Thread.Yield())
             {
                 source.FrameToDraw();
-                if (seen.Count == 0 || seen[^1] != source.CurrentFrame) seen.Add(source.CurrentFrame);
+                if (seen.Count == 0 || seen[^1] != source.CurrentFrame)
+                {
+                    seen.Add(source.CurrentFrame);
+                    since = Stopwatch.GetTimestamp();
+                }
                 AnimationManager.Tick(0.02f);
             }
             Assert.Equal(Enumerable.Range(0, 30).Select(i => i % 12), seen);

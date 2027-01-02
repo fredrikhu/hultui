@@ -268,9 +268,10 @@ public sealed partial class Window
     }
 
     /// <summary>The cursor over <paramref name="element"/> at <paramref name="at"/>, in its tree's space: a
-    /// hand on a link in its text, else what its resolved style asks for.</summary>
+    /// hand on a link in its text, the arrow on a text area's line numbers, else what its resolved style asks for.</summary>
     private static CursorType CursorOf(Element? element, Point at, KeyModifiers modifiers) =>
-        (element is { IsEffectivelyEnabled: true } ? LinkNodes.Of(element)?.CursorAt(at, modifiers) : null) ?? CursorOf(element);
+        (element is { IsEffectivelyEnabled: true } ? LinkNodes.Of(element)?.CursorAt(at, modifiers) : null)
+        ?? (element as TextAreaElement)?.CursorAt(at) ?? CursorOf(element);
 
     /// <summary>Where the pointer was in the hovered element's tree when <see cref="HoverAt"/> last chose
     /// a cursor, and the modifiers held.</summary>

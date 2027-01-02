@@ -313,11 +313,13 @@ public class FrameAllocationTests
     /// caret on a line, repainted, as a caret blink or a search tint repaints it. It cut each
     /// line it drew out of its text again every frame, and the caret's line too: ~3 KB a frame
     /// over a screen of JSON. It keeps last frame's line strings while its line starts stand.
-    /// (A selection still allocates the array of its boxes on a line it does not fill.)</summary>
+    /// (A selection still allocates the array of its boxes on a line it does not fill.)
+    /// So do one with line numbers and one that does not wrap, with a line of 50,000 characters in view.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ASteadyRepaintOfATextArea_AllocatesNothing(bool readOnly)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void ASteadyRepaintOfATextArea_AllocatesNothing(bool readOnly, bool code)
     {
         var text = string.Join('\n', Enumerable.Range(0, 300).Select(i => $"    \"field_{i}\": \"value {i * 7919 % 10_007}\","));
         var spans = new List<Core.Rendering.TextSpan>();
@@ -331,10 +333,16 @@ public class FrameAllocationTests
         var area = TextArea.New(text).FlexGrow(1).FontFamily(Core.Styling.FontFamilies.Monospace).FontSize(12f);
         area.Spans = spans;
         area.ReadOnly = readOnly;
+        if (code)
+        {
+            area.Text = text + string.Concat(Enumerable.Repeat("0123456789", 5_000));
+            area.LineNumbers().WordWrap(false);
+        }
         using var session = Session(Flex.Column().FlexGrow(1).Children(area));
         area.Focus();
         area.CursorPosition = 40;
         session.Window.PressKey(KeyCode.Down);
+        if (code) session.Window.PressKey(KeyCode.End, KeyModifiers.Ctrl);
         for (int i = 0; i < 4; i++) session.Application.RunFrame(Frame);
         Assert.True(area.IsFocused);
 

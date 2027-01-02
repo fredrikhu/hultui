@@ -298,6 +298,14 @@ public static class Pages
             Flex.Row(gap: 12f).FlexWrap(FlexWrap.Wrap).AlignItems(AlignItems.Center).Children(
                 input, combo)));
 
+        // Code: Tab indents, Enter keeps the indent, and a long line scrolls sideways. Escape, then Tab,
+        // goes on to the next control.
+        items.Add(Section(p, "Code",
+            TextArea.New(app.Script).OnTextChanged(text => app.Script = text)
+                .WordWrap(false).LineNumbers().TabIndents().KeepsIndent()
+                .FontFamily("monospace").FontSize(13f).Height(180f)
+                .AccessibleName("Script").AutomationId("script")));
+
         // The marker shows the colour while it is being chosen, and the card through it.
         items.Add(Section(p, "Color",
             Flex.Row(gap: 16f).FlexWrap(FlexWrap.Wrap).AlignItems(AlignItems.Center).Children(

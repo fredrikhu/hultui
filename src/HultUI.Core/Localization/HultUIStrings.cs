@@ -52,6 +52,14 @@ public class HultUIStrings : StringTable
     public virtual string IgnoreSpelling => "Ignore";
     /// <summary>In the menu on a misspelled word, where the spell-checker has no word to suggest for it.</summary>
     public virtual string NoSpellingSuggestions => "No suggestions";
+    /// <summary>Menu item with a check mark, in a text area where Tab indents, and announced when it is turned on:
+    /// Tab goes to the next control, as elsewhere.</summary>
+    public virtual string TabMovesFocus => "Tab moves the focus";
+    /// <summary>Announced when <see cref="TabMovesFocus"/> is turned off.</summary>
+    public virtual string TabIndents => "Tab indents";
+    /// <summary>A screen reader's description of a text area where Tab indents: how the keyboard leaves it.
+    /// <paramref name="key"/> is the shortcut of <see cref="TabMovesFocus"/>.</summary>
+    public virtual string TabIndentsHelp(string key) => $"Tab indents. {key}, then Tab, leaves the field";
     /// <summary>Spoken name of the "⋯" on the bar over a finger's selection, which opens the whole menu.</summary>
     public virtual string More => "More";
 

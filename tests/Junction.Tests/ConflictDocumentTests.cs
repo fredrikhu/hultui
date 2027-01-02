@@ -31,6 +31,15 @@ public class ConflictDocumentTests
         ">>>>>>> feature/x\n" +
         "after\n";
 
+    /// <summary>The indent Tab puts in while a region is edited is the file's: a region of one line has none to
+    /// go by, and its markers are at the left whatever the file's is.</summary>
+    [Theory]
+    [InlineData("class A\n{\n\tint a;\n<<<<<<< HEAD\n\tint b;\n=======\n\tint c;\n>>>>>>> x\n}\n", "\t")]
+    [InlineData("a:\n  b:\n<<<<<<< HEAD\n        c\n=======\n        d\n>>>>>>> x\n  e:\nf:\n  g\n", "  ")]
+    [InlineData(TwoWay, null)]
+    public void TheIndentIsTheFiles(string text, string? indent) =>
+        Assert.Equal(indent, JunctionApp.ConflictIndent(ConflictDocument.Parse(text)));
+
     [Fact]
     public void MarkersSplitTheFileIntoContextAndHunks()
     {

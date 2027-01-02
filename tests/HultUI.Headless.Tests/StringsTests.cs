@@ -63,6 +63,7 @@ public sealed partial class StringsTests
             ColorPicker.New(Color.Black),
             ColorPanel.New(Color.Black).AllowAlpha(),
             Spinner.New(),
+            TextArea.New(App("code")).Height(40).TabIndents(),
             new SplitterHandleElement())),
         ["toasts"] = scene => scene.Show(Flex.Column(gap: 8).Children(
             [.. new[] { ToastSeverity.Success, ToastSeverity.Warning, ToastSeverity.Error }.Select(severity =>
@@ -204,6 +205,15 @@ public sealed partial class StringsTests
             scene.Show(Spinner.New());
             scene.Session.PumpFrame(TimeSpan.FromSeconds(1.1));
             Assert.NotEmpty(scene.Bridge.Announcements);
+        },
+        ["Tab given back by a text area, and taken again, said"] = scene =>
+        {
+            var area = scene.Show(TextArea.New(App("code")).Width(200).Height(60).TabIndents());
+            area.Focus();
+            scene.Key(KeyCode.M, KeyModifiers.Ctrl);
+            scene.Key(KeyCode.M, KeyModifiers.Ctrl);
+            Assert.Equal(2, scene.Bridge.Announcements.Count);
+            scene.Menu(area);
         },
         ["a new error in a field, said"] = scene =>
         {

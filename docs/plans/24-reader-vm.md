@@ -1112,6 +1112,35 @@ In WinUI NVDA says the same words. Narrator says "misspelled" there as the word 
   NVDA looks, it has let go of the field it left. It is NVDA's own, and nothing is lost by it.
 - **Whisper writes Narrator's "teh" as "tay" and "wrod" as "rod",** and once "A misspelled" as "Aim is spelled". The check allows for that.
 
+### 7.17 A text area for code (docs/ELEMENTS.md §16, "Editing code")
+
+`checks/code-editing.json` goes to the Script field on the Fluent sample's Controls gallery page (`Publish-GuestApps.ps1 -Apps fluent`). Tab
+indents there, so what matters is that a reader says how to leave, and that both ways out work.
+
+**What was heard (2027-01-02, runs `code-editing-a932-1` and `-2`)**:
+
+| Step | NVDA | Narrator |
+|---|---|---|
+| Tab to the field | "Script edit Tab indents. Ctrl+M, then Tab, leaves the field", and the caret's line | "script, edit", the text, and then "tab indents. control + m, then tab, leaves the field" |
+| Tab, Shift+Tab | nothing | "space" |
+| Escape, Tab | the next control | the same |
+| Ctrl+M, and once more | "Tab moves the focus", "Tab indents" | the same |
+| The last item of the menu | "Tab moves the focus, Ctrl+M not checked 7 of 7" | "tab moves the focus, ctrl + m, menu item, unchecked, 7 of 7" |
+| Down, to a line too long for the area | all of the line | all of it |
+| Two lines selected, Tab | "[1, 5], selected" | the two lines, "selected" |
+
+**What it means.**
+
+- **Narrator says how to leave only after the text**, here 23 seconds after the field's name. That is its order for a native field too (the value, then
+  the HelpText, 7.4). It stops after some 185 characters of a text, so a long one should not make it later; that was not tried. The two
+  steps that wait for it have `maxWaitMs`.
+- **No line number is read**, by either.
+- **The step screenshots** have the indent, the numbers, the long line scrolled sideways with the caret after its last character, and both
+  selected lines indented and put back by one Ctrl+Z.
+
+**The WinForms host** is not in this check: it draws with the graphics card's OpenGL, and the VM has none. `HostedTabKeyTests` asks its Tab on a real
+machine, with a form that is never shown.
+
 ## 8. Where the VM may differ from real hardware
 
 - **NVDA's modifier key.** The virtual keyboard sends Insert as a hardware key, which NVDA takes as its

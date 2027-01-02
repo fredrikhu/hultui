@@ -105,6 +105,18 @@ public sealed partial class FluentApp : Component
 
     protected override void OnAfterBuild() => NotesFind.Service();
 
+    /// <summary>The gallery's code area.</summary>
+    public string Script = """
+        {
+            "update": {
+                "channel": "stable",
+                "hours": [1, 5],
+                "servers": ["https://updates.example.org/stable/windows/x64", "https://mirror.example.org/stable/windows/x64"]
+            },
+            "notify": true
+        }
+        """;
+
     /// <summary>The gallery's pictures: a drawing read from an SVG file, and a GIF that moves.</summary>
     public SkiaSvgImageSource Camp => _camp ??= SkiaSvgImageSource.FromBytes(Asset("camp.svg"));
     public SkiaAnimatedImageSource Waves => _waves ??= SkiaAnimatedImageSource.FromBytes(Asset("waves.gif"));

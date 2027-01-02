@@ -811,6 +811,8 @@ public partial class MeridianApp
             })
             .FontFamily(Fonts.Mono).FontSize(12f)
             .TextColor(Azimuth.Text)
+            // Wrapped still: a body is as often one long line of JSON as it is laid out.
+            .LineNumbers().TabIndents().KeepsIndent()
             .FlexGrow(1);
         area.AutomationId("body-editor");
         box.AddChild(area);
