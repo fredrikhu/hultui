@@ -3,6 +3,37 @@
 Changes to HultUI that an app built on it may need to act on: what changed, why, and how to
 update the app. Newest first. Internal work that changes nothing an app sees is not listed here.
 
+## Unreleased
+
+### Text areas for code
+
+**New.** A `TextArea` can be one for code, a script or JSON:
+
+- `.TabIndents()` makes Tab and Shift+Tab indent and outdent the line or the selected lines, and Backspace take a step of an indent. The step is the
+  one the text uses, or yours: `.TabIndents("\t")`. `TextIndent.Of(text)` tells what a text is indented with.
+- `.KeepsIndent()` starts a new line with the indent of the line before.
+- `.WordWrap(false)` keeps a long line on one row. The area scrolls sideways (`ScrollOffsetX`).
+- `.LineNumbers()` numbers the lines, from `first:` if the text is a part of something. Their colour is `TextInputTheme.LineNumberColor`, and a click
+  on one selects its line.
+
+**What to do.** Nothing for the text areas you have: all of it is off until asked for. In an area with `.TabIndents()` the user leaves the field with
+Escape, then Tab, or with Ctrl+M, which the context menu shows and a screen reader says. If you translate HultUI, there are three new strings: `TabMovesFocus`, `TabIndents` and `TabIndentsHelp`.
+
+**Why.** See `docs/ELEMENTS.md`, "Editing code".
+
+### End stays on an empty last line
+
+**Fixed.** In a `TextArea` whose text ends with a line break, End on the last, empty line moved the caret to the end of the line above.
+
+**What to do.** Nothing.
+
+### Tab in a WinForms host reaches the focused element first
+
+**Fixed.** In a `HultUIControl` on a form Tab moved the focus without a key event, so a handler that stops Tab, which works in a window, never ran there.
+Tab is now dispatched to the focused element, and moves the focus if nothing stopped it. Ctrl+Tab and Alt+Tab no longer move the focus, as in a window.
+
+**What to do.** A handler for Tab that you wrote for a window runs in the control as well now. If it should not, remove it there.
+
 ## 0.2.0 (2027-01-02)
 
 ### Text fields can check spelling
@@ -87,35 +118,6 @@ publishes as one native executable.
 **New.** <https://fredrikhu.github.io/hultui/>: the guides, this changelog and an API reference, with search, for the latest release.
 
 **What to do.** Nothing.
-
-### Text areas for code
-
-**New.** A `TextArea` can be one for code, a script or JSON:
-
-- `.TabIndents()` makes Tab and Shift+Tab indent and outdent the line or the selected lines, and Backspace take a step of an indent. The step is the
-  one the text uses, or yours: `.TabIndents("\t")`. `TextIndent.Of(text)` tells what a text is indented with.
-- `.KeepsIndent()` starts a new line with the indent of the line before.
-- `.WordWrap(false)` keeps a long line on one row. The area scrolls sideways (`ScrollOffsetX`).
-- `.LineNumbers()` numbers the lines, from `first:` if the text is a part of something. Their colour is `TextInputTheme.LineNumberColor`, and a click
-  on one selects its line.
-
-**What to do.** Nothing for the text areas you have: all of it is off until asked for. In an area with `.TabIndents()` the user leaves the field with
-Escape, then Tab, or with Ctrl+M, which the context menu shows and a screen reader says. If you translate HultUI, there are three new strings: `TabMovesFocus`, `TabIndents` and `TabIndentsHelp`.
-
-**Why.** See `docs/ELEMENTS.md`, "Editing code".
-
-### End stays on an empty last line
-
-**Fixed.** In a `TextArea` whose text ends with a line break, End on the last, empty line moved the caret to the end of the line above.
-
-**What to do.** Nothing.
-
-### Tab in a WinForms host reaches the focused element first
-
-**Fixed.** In a `HultUIControl` on a form Tab moved the focus without a key event, so a handler that stops Tab, which works in a window, never ran there.
-Tab is now dispatched to the focused element, and moves the focus if nothing stopped it. Ctrl+Tab and Alt+Tab no longer move the focus, as in a window.
-
-**What to do.** A handler for Tab that you wrote for a window runs in the control as well now. If it should not, remove it there.
 
 ## 0.1.0-preview.4 (2026-12-31)
 
