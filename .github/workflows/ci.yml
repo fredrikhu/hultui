@@ -471,8 +471,7 @@ jobs:
 
   # The API reference is generated from the XML docs, so a bad <see cref="..."/>
   # or a link to a page that moved is a build break here rather than a broken
-  # published site. Nothing is deployed — see docs/PACKAGING.md for the
-  # publishing decisions that are still open.
+  # published site. Nothing is deployed from here: docs-site.yml publishes the site.
   docs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

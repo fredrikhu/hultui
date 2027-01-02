@@ -4,43 +4,72 @@ Build your first HultUI desktop application from scratch.
 
 ## Prerequisites
 
-- [.NET 11.0 SDK](https://dotnet.microsoft.com/download) or later (the repository's `global.json`
-  asks for 11.0.100 or a later 11.0 SDK)
+- [.NET 11.0 SDK](https://dotnet.microsoft.com/download) or later
 - A GPU with OpenGL 3.3+ support
-- Windows or Linux (X11 or Wayland). An Android app is another kind of project: [ANDROID.md](ANDROID.md).
+- Windows or Linux (X11 or Wayland). An Android app is another kind of project: [Android](ANDROID.md).
   macOS is untested and not supported
 
 ## Create a New Project
 
+Install HultUI's project templates once, and make an app from one:
+
 ```bash
-mkdir MyApp && cd MyApp
-dotnet new console
+dotnet new install HultUI.Templates
+dotnet new hultui -n MyApp
+cd MyApp
+dotnet run
 ```
 
-Edit `MyApp.csproj` to reference HultUI and the source generator:
+A window opens with a button that counts its clicks. Visual Studio and Rider list the template too, as "HultUI App".
+
+| File | What is in it |
+|------|---------------|
+| `MyApp.csproj` | The `HultUI` package, which brings the `[Reactive]` source generator and the analyzers with it |
+| `Program.cs` | The window, in light or dark as the desktop is set |
+| `MainView.cs` | What the window shows: a [component](REACTIVITY.md) |
+
+- **`--aot`** makes an app that publishes as one native executable, with no .NET to install beside it: [NativeAOT](NATIVE-AOT.md).
+- **On Windows the app has no console**, so what it writes with `Console.WriteLine` is not seen. To see it, change `WinExe` to
+  `Exe` in `MyApp.csproj`.
+
+### Tests for it
+
+The other template makes tests that click and type in the app with no window or display, in a folder beside the app's:
+
+```bash
+cd ..
+dotnet new hultui-test -n MyApp.Tests
+dotnet test MyApp.Tests
+```
+
+The app to test is the name without `.Tests`, or what `--app` says. [Headless testing](HEADLESS.md) tells what a test can do.
+
+### Without the templates
+
+Add the package to a console app:
+
+```bash
+dotnet new console -n MyApp
+cd MyApp
+dotnet add package HultUI
+```
+
+To build against HultUI's source instead, reference the projects. The generator is then a reference of its own:
 
 ```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\..\src\HultUI\HultUI.csproj" />
-    <ProjectReference Include="..\..\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false" />
-  </ItemGroup>
-</Project>
+<ItemGroup>
+  <ProjectReference Include="..\hultui\src\HultUI\HultUI.csproj" />
+  <ProjectReference Include="..\hultui\src\HultUI.SourceGenerators\HultUI.SourceGenerators.csproj"
+                    OutputItemType="Analyzer"
+                    ReferenceOutputAssembly="false" />
+</ItemGroup>
 ```
 
-Adjust the `Include` paths to match your directory structure relative to the HultUI source.
+What a new version of HultUI may change in your app is in [Versions and stability](STABILITY.md).
 
 ## Minimal App
 
-Replace `Program.cs` with:
+The rest of this guide starts from less. Replace `Program.cs` with:
 
 ```csharp
 using HultUI;

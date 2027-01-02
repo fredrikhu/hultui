@@ -1,0 +1,4 @@
+# The breaks in HultUI's public API that are meant: what an app built on a release no longer finds in the next one.
+# scripts/check_api.py fails on a break that is not here (docs/PACKAGING.md, "The API check") and prints the line to add.
+# One line each, package, rule and member, under the release it breaks with. Every one needs its "Breaking" entry in
+# CHANGELOG.md too. Leave the lines of earlier releases: they are the record.
