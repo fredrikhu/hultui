@@ -5,6 +5,45 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### GIFs move
+
+**New.** `SkiaAnimatedImageSource.FromFile("waves.gif")` is a picture that moves, from a GIF or an animated WebP. Give it to an
+`Image`, a canvas or a rich text document as any other. It has `Play`, `Pause`, `Restart`, `CurrentFrame`, `Plays` and `Ended`. Out of view it
+stands still and costs nothing, and for a user who asked the desktop for less motion it waits for `Play`.
+
+**What to do.** `SkiaImageSource` still shows the first frame, so nothing in your app starts to move by itself. Where you want it to,
+use the new source and give it a button to pause it.
+
+**Why.** See `docs/ELEMENTS.md` §8.
+
+### SVG files are drawn
+
+**New.** `SkiaSvgImageSource.FromFile("logo.svg")` draws an SVG file, sharp at every size and on every monitor, and as shapes in a PDF.
+`WithColor(color)` says what `currentColor` is, and `Tinted(color)` draws all of it in one colour. It has gradients, patterns, clips, masks,
+filters, text and style sheets. Scripts, animation and HTML inside the file are left out, and nothing is read or fetched from elsewhere.
+
+**New.** `SkiaImages.FromFile` and `FromBytes` read a picture whatever it holds: a photo, a GIF that moves or an SVG file. Use it for files
+your app did not choose.
+
+**What to do.** Nothing. If your app has an SVG library only to show files, you may not need it any more.
+
+**Why.** See `docs/ELEMENTS.md` §8 and `docs/DECISIONS.md`.
+
+### An app can be laid out from right to left
+
+**New.** `app.LayoutDirection = LayoutDirection.Rtl` lays every window out as its mirror image, for an app shown in Hebrew, Arabic or
+another language read from the right. `Left` in padding, margins, borders, corners and `Position` is then the side a line starts on, so an
+app's layout code stays as it is. `.LayoutDirection(LayoutDirection.Ltr)` keeps a part of it, such as code, as it was. New beside it:
+`Element.IsRightToLeft`, `FromStart` and `AlongLine` for elements that draw and handle keys themselves, `.MirroredWhenRightToLeft()` for a picture that
+points along the line, `TextDirection.AnyRtl`, and `ScrollEvent.RemainingAlongLine`.
+
+It is being built. The layout, text, pictures, scrolling, lists and tables turn. Controls that draw their own parts, menus and text fields
+do not yet.
+
+**What to do.** Nothing for an app that reads from the left.
+
+**Why.** See `docs/RIGHT-TO-LEFT.md`.
+
 ### A window comes back after the graphics driver restarts
 
 **Fixed.** When the graphics driver restarted, was updated, or reset a hung GPU, a window stayed black until the app was started again, or the

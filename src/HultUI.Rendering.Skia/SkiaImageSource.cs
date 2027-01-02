@@ -9,7 +9,7 @@ namespace HultUI.Rendering.Skia;
 ///
 /// <para><b>The source takes the bitmap over.</b> The constructor marks it immutable
 /// (<see cref="SKBitmap.SetImmutable"/>), the image it draws from shares its pixels, and
-/// <see cref="Dispose"/> disposes it. So finish drawing into the bitmap before you hand it
+/// <see cref="Dispose()"/> disposes it. So finish drawing into the bitmap before you hand it
 /// over, and afterwards neither change its pixels nor dispose it yourself. Reading it (its
 /// size, its pixels, encoding it) stays fine. A change made after the hand-over is not
 /// supported: a CPU surface may draw it, torn if it lands mid-frame, while a GPU window
@@ -33,6 +33,9 @@ public sealed class SkiaImageSource : IImageSource, IDisposable
 
     public bool IsLoaded => _bitmap is not null;
     public string? AlternateText { get; set; }
+
+    /// <inheritdoc/>
+    public bool MirroredWhenRightToLeft { get; init; }
 
     internal SKBitmap? Bitmap => _bitmap;
 
@@ -122,11 +125,15 @@ public sealed class SkiaImageSource : IImageSource, IDisposable
     internal static int DrawnDisposals => Volatile.Read(ref s_drawnDisposals);
     private static int s_drawnDisposals;
 
-    public void Dispose()
+    public void Dispose() => Dispose(frame: false);
+
+    /// <param name="frame">A frame of an animation, with another of its size to come, which takes the
+    /// spare texture: that is not worth a purge.</param>
+    internal void Dispose(bool frame)
     {
         // The image is made on first draw, so it says whether anything was uploaded. Any
         // thread may dispose a source, hence the interlocked count.
-        if (_image is not null) Interlocked.Increment(ref s_drawnDisposals);
+        if (_image is not null && !frame) Interlocked.Increment(ref s_drawnDisposals);
         _image?.Dispose();
         _image = null;
         _bitmap?.Dispose();

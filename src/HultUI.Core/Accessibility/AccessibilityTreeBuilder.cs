@@ -290,7 +290,7 @@ public static partial class AccessibilityTreeBuilder
         {
             clip = ScrollClip(sv, clip, place);
             cut = t_cut is null ? default : new CutChange(true, null);
-            return place.Scrolled(sv.ScrollOffsetX, sv.ScrollOffsetY);
+            return place.Scrolled(sv.ScrollShiftX, sv.ScrollOffsetY);
         }
         var style = element.BoxRead;
         if (style.OverflowX != Layout.Overflow.Hidden && style.OverflowY != Layout.Overflow.Hidden)
@@ -332,7 +332,7 @@ public static partial class AccessibilityTreeBuilder
     /// nodes, the list's siblings, have no scroll of the list's above them, so to them the offset is a
     /// shift, as a sticky element's is.</summary>
     private static Place HeaderPlace(ScrollViewElement list, Place place) =>
-        place.Shifted(new Point(-list.ScrollOffsetX, -list.ScrollOffsetY));
+        place.Shifted(new Point(-list.ScrollShiftX, -list.ScrollOffsetY));
 
     /// <summary>What a header's nodes are clipped by: the list's whole viewport.</summary>
     private static Rect HeaderClip(Element list, Rect clip, Place place) =>
@@ -395,9 +395,9 @@ public static partial class AccessibilityTreeBuilder
         // the client's thread.
         if (element is ScrollViewElement sv)
         {
-            node.SetScrollView(new Point(sv.ScrollOffsetX, sv.ScrollOffsetY),
+            node.SetScrollView(new Point(sv.ScrollShiftX, sv.ScrollOffsetY),
                 place.Unscrolled(element.Layout.AbsoluteContentBox),
-                new Size(sv.ContentWidth, sv.ContentHeight));
+                new Size(sv.ContentWidth, sv.ContentHeight), sv.IsRightToLeft);
         }
         if (textSource is not null)
         {
@@ -1081,7 +1081,9 @@ public static partial class AccessibilityTreeBuilder
     /// </summary>
     private static Rect ItemBox(IAccessibleItemSource source, int index, Rect content, float itemHeight)
     {
-        if (source.ItemRect(index) is { } r) return new Rect(content.X + r.X, content.Y + r.Y, r.Width, r.Height);
+        if (source.ItemRect(index) is { } r)
+            return new Rect(source is Element { IsRightToLeft: true } ? content.Right - r.X - r.Width : content.X + r.X,
+                content.Y + r.Y, r.Width, r.Height);
         var (localTop, height) = source.ItemBounds(index) ?? (index * itemHeight, itemHeight);
         return new Rect(content.X, content.Y + localTop, content.Width, height);
     }

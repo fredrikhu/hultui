@@ -22,7 +22,7 @@ This document records all architectural and design decisions for the HultUI fram
 |-------|--------|------------------------|-----------|
 | Rendering | SkiaSharp | Silk.NET, Veldrid, MAUI Graphics | Battle-tested 2D, handles text/shaping, used by Avalonia. Can be swapped later behind abstraction |
 | Text shaping | HarfBuzz (via SkiaSharp.HarfBuzz) | Manual shaping | Industry standard, handles complex scripts |
-| Text segmentation | Native ICU (P/Invoke) | Skia built-in, ICU4N | Full UAX #14/#29 support (line break, grapheme) via the platform's ICU, shared loader in `IcuLibrary`. UAX #9 (BiDi) uses the same library, including first-strong paragraph direction for `TextDirection.Auto`: text is complete (docs/plans/14-bidi.md), interface mirroring is not part of it |
+| Text segmentation | Native ICU (P/Invoke) | Skia built-in, ICU4N | Full UAX #14/#29 support (line break, grapheme) via the platform's ICU, shared loader in `IcuLibrary`. UAX #9 (BiDi) uses the same library, including first-strong paragraph direction for `TextDirection.Auto`: text is complete (docs/plans/14-bidi.md); the interface is turned by the layout (docs/RIGHT-TO-LEFT.md) |
 | Windowing/Input | SDL3 (ppy.SDL3-CS) | GLFW, platform-native | Cross-platform, provides GL context + input + clipboard + IME + drag-and-drop |
 | Source generators | Roslyn incremental generators | Fody, PostSharp | No runtime dependency, standard .NET tooling |
 | Test framework | xunit | NUnit, MSTest | Widely used, good async support |
@@ -2050,6 +2050,39 @@ and reported that `VideoElement` had lost an interface which was internal all al
 
 **The documentation site follows releases, not `main`**: it describes what people install.
 
+### SVG files are read by HultUI itself, and a GIF plays where it is drawn (2027-01-02)
+
+**SVG: a reader of our own**, in `src/HultUI.Rendering.Skia/Svg`, about 3,900 lines. What was weighed:
+
+- **Skia's own.** Skia has an SVG module, and SkiaSharp does not build it in. Its `SKSvgCanvas` only writes SVG.
+- **The package Svg.Skia** (6.0.0). It draws more than we do: animation, for one. It brings seven assemblies from several projects, about
+  2 MB, a CSS parser and an SVG object model built on reflection among them. Every app on HultUI would carry them, and the
+  renderer has only SkiaSharp and HarfBuzz now. Each of them would also have to keep up with SkiaSharp's versions.
+- **A package of ours around it**, for the apps that want it. Then the framework itself, a rich text document and `SkiaImages` could not
+  show an SVG file, and an app would have two kinds of pictures.
+
+What it costs is that we look after it. It was held against Chromium's drawing: 88 files written for it, one a feature, and 664
+from test sets and projects, looked alike except for fonts. 15,441 icons, flags and logos from npm were drawn without an error.
+
+**It is made into pixels at the size it is drawn**, not drawn from its shapes each frame: an icon is then a texture, as Phosphor's are.
+While its size changes its shapes are drawn instead, so dragging a window's edge does not make pixels for every width. In a PDF they
+stay shapes. A pattern is the exception: Skia turns one into a picture of one pixel to the point, which was blurred, so the tile is made
+into a picture at the page's 288 dots to the inch first.
+
+**Its text is drawn as outlines.** Gradients and strokes then work on it as on any shape, and a PDF needs no font for it. The cost is
+that it cannot be searched in the PDF.
+
+**It reads nothing but the file, and gives up in time.** An app shows files from people it does not know. A file cannot name another
+file or an address, entities are counted, and the elements, layers and tiles drawn have limits. 80,000 files damaged at random were drawn to
+look for crashes.
+
+**GIFs: the source keeps the time, not the element.** The same picture in two places then shows one frame, and it plays on a canvas and in a
+document, which have no element for it. It moves only while something draws it. Each frame drawn asks for the next, so a picture out of
+view stops with nothing to unregister. Pausing for a user who asked for less motion is the default, because the app that forgets it is
+the usual one.
+
+**`SkiaImageSource` was left as it is**: a still picture, also of a GIF. An app that updates HultUI should not find its thumbnails moving.
+
 ### Lost graphics are made again by the window, and the app is not told (2027-01-02)
 
 After a restart of the graphics driver a window makes its graphics again by itself ([THREADING.md](THREADING.md#when-the-graphics-driver-restarts)).
@@ -2094,6 +2127,18 @@ or Arabic needs, and nothing in the tree asks for that yet.
 needs Hebrew or Arabic, not before. It turned out not to need new names across the layout API: `Left` can mean the side a line
 starts on, and apps then mirror as they are. Most of the work is in the controls that draw themselves.
 
+### `Left` mirrors in a right-to-left layout (2027-01-02)
+
+The user chose to build right-to-left layout now: HultUI has apps outside this repository, and another developer builds on it, so a
+feature does not wait for an app here to ask for it. They settled the design's two open choices:
+
+- **`Left` is the side a line starts on**, so it is on the right in a right-to-left app. There are no `Start` and `End` names beside it. An app's
+  layout code then needs no change, and a part that must stay left to right says so with a direction of its own.
+- **Text without a Hebrew or Arabic letter keeps its own order**, and still lines up on the right (`TextDirection.AnyRtl`). "2.4 MB" and
+  "/home/user" stay readable, which setting everything to `TextDirection.Rtl` would not give.
+
+How to use it is in [RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md).
+
 ---
 
 ## Future Considerations
@@ -2107,4 +2152,4 @@ starts on, and apps then mirror as they are. Most of the work is in the controls
 - **Units for measurements** - points, percentage, etc. What makes sense; cm/inches do not.
 - **Theme improvements** - Color.Themed(light, dark) or something like that. We need to make some design decisions here.
 - **Keyboard navigation** - E.g. tab to focus next element (and possibility to decide what is next), arrows to change between radiobox selection.
-- **Right-to-left interface mirroring** - Designed, not built: [design/RIGHT-TO-LEFT.md](design/RIGHT-TO-LEFT.md). Distinct from right-to-left *text*, which is done; see the note above.
+- **Right-to-left interface mirroring** - Being built: [RIGHT-TO-LEFT.md](RIGHT-TO-LEFT.md). Distinct from right-to-left *text*; see the notes above.

@@ -466,7 +466,8 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         float maxY = extent is { } f ? Math.Max(0f, f.Content.Height - f.Viewport.Height) : 0f;
         _events.Add(new AndroidEvent(AndroidEventType.ViewScrolled, id)
         {
-            ScrollX = Px(offset.X, scale),
+            // From the left end whichever side the content starts on, as a HorizontalScrollView tells it.
+            ScrollX = Px(extent?.ScrolledFromLeft(offset) ?? offset.X, scale),
             ScrollY = Px(offset.Y, scale),
             MaxScrollX = Px(maxX, scale),
             MaxScrollY = Px(maxY, scale),
@@ -1208,8 +1209,11 @@ internal sealed class AndroidAccessibilityBridge : IAccessibilityBridge, ITreeDi
         }
         if (node.ScrollExtent is not { } extent) return false;
         var (up, down, left, right) = AndroidNodeMapper.ScrollRoom(node, extent);
-        var action = forward ? (down ? AndroidActions.ScrollDown : right ? AndroidActions.ScrollRight : AndroidActions.None)
-            : (up ? AndroidActions.ScrollUp : left ? AndroidActions.ScrollLeft : AndroidActions.None);
+        var (on, back) = extent.RightToLeft ? (left, right) : (right, left);
+        var (ahead, behind) = extent.RightToLeft ? (AndroidActions.ScrollLeft, AndroidActions.ScrollRight)
+            : (AndroidActions.ScrollRight, AndroidActions.ScrollLeft);
+        var action = forward ? (down ? AndroidActions.ScrollDown : on ? ahead : AndroidActions.None)
+            : (up ? AndroidActions.ScrollUp : back ? behind : AndroidActions.None);
         return action != AndroidActions.None && Page(node, action);
     }
 

@@ -43,7 +43,8 @@ public sealed partial class Window
             // Custom visual: resolve styles + layout once, then render at cursor
             if (!_dragVisualLayoutDone)
             {
-                StyleResolver.Resolve(_dragVisual, Application.Theme);
+                StyleResolver.Resolve(_dragVisual, Application.Theme,
+                    _dragSource?.ResolvedInherited.LayoutDirection ?? Application.LayoutDirection);
                 _layoutEngine.PerformLayout(_dragVisual, PlatformWindow.LayoutWidth, PlatformWindow.LayoutHeight, forceRootFill: false);
                 _dragVisualLayoutDone = true;
                 // No frame clears its marks, and one left out of it for failing to draw waits for a new one.

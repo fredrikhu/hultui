@@ -213,8 +213,8 @@ public sealed partial class Window
                         view.ScrollRangeIntoView(box.Y - content.Y, Math.Min(box.Height, content.Height - covered) + covered);
                     }
                     if (!heldX && view.ContentWidth > content.Width)
-                        view.ScrollRangeIntoViewHorizontal(box.X - content.X, Math.Min(box.Width, content.Width));
-                    box = box.Translate(-view.ScrollOffsetX, -view.ScrollOffsetY);
+                        view.ScrollRangeIntoViewHorizontal(view.FromContentStart(box), Math.Min(box.Width, content.Width));
+                    box = box.Translate(-view.ScrollShiftX, -view.ScrollOffsetY);
                     heldX = heldY = false;
                 }
             }

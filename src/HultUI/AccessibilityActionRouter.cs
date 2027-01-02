@@ -291,8 +291,8 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
                 var content = view.Layout.AbsoluteContentBox;
                 // A list's header is at the top of its viewport already: across only.
                 if (!view.InHeader(element)) view.ScrollRangeIntoView(box.Y - content.Y, box.Height);
-                view.ScrollRangeIntoViewHorizontal(box.X - content.X, box.Width);
-                box = box.Translate(-view.ScrollOffsetX, -view.ScrollOffsetY);
+                view.ScrollRangeIntoViewHorizontal(view.FromContentStart(box), box.Width);
+                box = box.Translate(-view.ScrollShiftX, -view.ScrollOffsetY);
             }
             if (parent.HasTransform) box = Element.MapRect(box, parent.TransformMatrix);
         }

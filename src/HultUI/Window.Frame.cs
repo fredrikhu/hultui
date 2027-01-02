@@ -14,7 +14,7 @@ namespace HultUI;
 
 // A frame: what asks for one, what it runs before style and layout, the drawing of it, and what it does for a
 // window that is not drawn.
-public sealed partial class Window
+public sealed partial class Window : IFrameWindow
 {
     // ──── Post-frame callbacks ────
     // One-shot actions run immediately after the next frame is presented. Used to
@@ -406,7 +406,7 @@ public sealed partial class Window
         {
             if ((_root.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(_root, theme);
+                StyleResolver.Resolve(_root, theme, Application.LayoutDirection);
                 ClearFlags(_root, DirtyFlags.Style | DirtyFlags.StyleSubtree);
                 ReapplyHoverCursor();
             }
@@ -455,7 +455,7 @@ public sealed partial class Window
             // again for what it marked (nothing else is marked by now), so this frame draws it.
             if ((_root.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(_root, theme);
+                StyleResolver.Resolve(_root, theme, Application.LayoutDirection);
                 ClearFlags(_root, DirtyFlags.Style | DirtyFlags.StyleSubtree);
                 ReapplyHoverCursor();
                 styleWasDirty = true;
@@ -794,9 +794,21 @@ public sealed partial class Window
         return true;
     }
 
+    private RepaintHandle? _repaintHandle;
+
+    /// <summary>Made when a picture that changes by itself is first drawn here.</summary>
+    RepaintHandle IFrameWindow.RepaintHandle => _repaintHandle ??= new RepaintHandle(() => _root);
+
     /// <summary>Records everything the window shows, <paramref name="root"/> and what lies over it,
     /// into <paramref name="ctx"/>.</summary>
     private void DrawContent(Element root, IRenderContext ctx, Theme theme)
+    {
+        IFrameWindow.Drawing = this;
+        try { DrawLayers(root, ctx, theme); }
+        finally { IFrameWindow.Drawing = null; }
+    }
+
+    private void DrawLayers(Element root, IRenderContext ctx, Theme theme)
     {
         // Set again by each label with a mnemonic this frame draws, the overlays' too (SetMnemonicCues).
         _focusManager.MnemonicsDrawn = false;
@@ -887,7 +899,7 @@ public sealed partial class Window
             TreeDiffer.DrainDeferred();
             if ((_root.DirtyFlags & DirtyFlags.Style) != 0)
             {
-                StyleResolver.Resolve(_root, theme);
+                StyleResolver.Resolve(_root, theme, Application.LayoutDirection);
                 ClearFlags(_root, DirtyFlags.Style | DirtyFlags.StyleSubtree);
                 ReapplyHoverCursor();
                 styleWasDirty = true;

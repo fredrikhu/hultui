@@ -41,6 +41,7 @@ public partial class RichTextEditorElement : BoxElement, IScrollbarDraggable, IA
 
     public RichTextEditorElement(RichDocument document)
     {
+        _bar = new Scrollbar(this);
         _state = new RichEditState(document);
         _lastIncoming = document;
         _state.DocumentChanged += OnStateDocumentChanged;

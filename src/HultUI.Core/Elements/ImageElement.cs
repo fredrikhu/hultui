@@ -144,8 +144,31 @@ public class ImageElement : Element
     {
         if (Source is null || !Source.IsLoaded) return;
 
+        bool mirrored = PushMirror(ctx);
         if (_sourceRect is { } crop) ctx.DrawImage(Source, Layout.AbsoluteContentBox, crop);
         else ctx.DrawImage(Source, Layout.AbsoluteContentBox, Fit);
+        if (mirrored) ctx.Pop();
+    }
+
+    private bool _mirroredWhenRightToLeft;
+
+    /// <summary>
+    /// Whether the picture is drawn mirrored in a right-to-left layout: for one that points along the
+    /// line, such as an arrow back. A source can say so of itself
+    /// (<see cref="IImageSource.MirroredWhenRightToLeft"/>), as the icon set's arrows do; this is for any
+    /// other picture. Pictures are not mirrored otherwise.
+    /// </summary>
+    public bool MirroredWhenRightToLeft
+    {
+        get => _mirroredWhenRightToLeft;
+        set { if (_mirroredWhenRightToLeft == value) return; _mirroredWhenRightToLeft = value; MarkPaintDirty(); }
+    }
+
+    private bool PushMirror(IRenderContext ctx)
+    {
+        if (!IsRightToLeft || !(_mirroredWhenRightToLeft || Source is { MirroredWhenRightToLeft: true })) return false;
+        ctx.PushMirror(Layout.AbsoluteContentBox);
+        return true;
     }
 
     /// <summary>A plain image of a picture only paints. A GPU or frame-stream source is left drawn:
@@ -162,7 +185,10 @@ public class ImageElement : Element
         if (GetType() != typeof(ImageElement) || _sourceRect is not null || ctx is not IFadingImageContext fading)
             return false;
         if (Source is null || !Source.IsLoaded) return true;
-        return fading.TryDrawImage(Source, Layout.AbsoluteContentBox, Fit, opacity);
+        bool mirrored = PushMirror(ctx);
+        bool drawn = fading.TryDrawImage(Source, Layout.AbsoluteContentBox, Fit, opacity);
+        if (mirrored) ctx.Pop();
+        return drawn;
     }
 
     // Every setter below that can change the size marks the layout when it does.
@@ -175,6 +201,7 @@ public class ImageElement : Element
         {
             Source = img.Source;
             Fit = img.Fit;
+            MirroredWhenRightToLeft = img.MirroredWhenRightToLeft;
             SourceRect = img.SourceRect;
             ScaleDownToFit = img.ScaleDownToFit;
             NaturalWidth = img.NaturalWidth;

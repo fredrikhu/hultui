@@ -336,8 +336,8 @@ public sealed partial class Window
             var cell = source.ItemRect(index) is { } r ? r
                 : source.ItemBounds(index) is { } rows ? new Rect(0, rows.Top, content.Width, rows.Height)
                 : new Rect(0, index * source.ItemHeight, content.Width, source.ItemHeight);
-            at = new Point(content.X + cell.X - list.ScrollOffsetX + cell.Width / 2,
-                content.Y + cell.Y - list.ScrollOffsetY + cell.Height / 2);
+            var shown = list.ShownAt(content, cell);
+            at = new Point(shown.X + shown.Width / 2, shown.Y + shown.Height / 2);
             var (overlay, _) = HitTestOverlays(at);
             target = overlay ?? HitTester.HitTest(_root, at);
         }

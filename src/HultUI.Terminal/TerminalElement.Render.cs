@@ -439,7 +439,7 @@ public sealed partial class TerminalElement
         if (cell.Cluster is not null || cell.Width > 1) return true;
         int cp = cell.CodePoint;
         if (cp < 0x80) return false;
-        if (BoxDrawing.Handles(cp) || IsRightToLeft(cp)) return true;
+        if (BoxDrawing.Handles(cp) || ReadsFromTheRight(cp)) return true;
         if (!_glyphs.TryGetValue(cp, out bool has))
             _glyphs[cp] = has = ctx.HasGlyph(style, cp);
         return !has;
@@ -447,7 +447,7 @@ public sealed partial class TerminalElement
 
     /// <summary>The blocks of the strongly right-to-left scripts: Hebrew, Arabic, Syriac, Thaana,
     /// N'Ko and their presentation forms, and the historic and Arabic blocks above the BMP.</summary>
-    private static bool IsRightToLeft(int cp) =>
+    private static bool ReadsFromTheRight(int cp) =>
         cp is >= 0x0590 and <= 0x08FF
             or >= 0xFB1D and <= 0xFDFF
             or >= 0xFE70 and <= 0xFEFF

@@ -313,6 +313,11 @@ public interface IRenderContext
     /// </summary>
     void PushTransform(System.Numerics.Matrix3x2 matrix) { }
 
+    /// <summary>Turns what is drawn until the paired <see cref="Pop"/> round in <paramref name="box"/>, left
+    /// to right: a picture or a path that points along the line, in a right-to-left layout. Not for
+    /// text, whose letters it would turn too.</summary>
+    void PushMirror(Rect box) => PushTransform(new System.Numerics.Matrix3x2(-1f, 0f, 0f, 1f, box.X + box.Right, 0f));
+
     void Pop();
 
     ICanvasDrawingContext CreateCanvasContext(Rect bounds);
@@ -358,4 +363,10 @@ public interface IImageSource
     Size IntrinsicSize { get; }
     bool IsLoaded { get; }
     string? AlternateText { get; }
+
+    /// <summary>Whether the picture points along the line, as an arrow back does, and so is drawn
+    /// mirrored in a right-to-left layout by the elements that show it
+    /// (<see cref="Elements.ImageElement.MirroredWhenRightToLeft"/>). False for a picture unless it says
+    /// so: a photograph, a logo, a check mark and a clock look the same in every language.</summary>
+    bool MirroredWhenRightToLeft => false;
 }
