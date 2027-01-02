@@ -141,7 +141,8 @@ what fails inside an `ErrorBoundary`, with a listener or without.
   ends.
 - **The style and layout passes, the accessibility tree and the graphics device.** What they throw leaves
   `Run()`. That includes your own code when they call it: a list's `RowHeights` function, an element's
-  `ApplyTheme`.
+  `ApplyTheme`. A restart of the graphics driver throws nothing: the window
+  [makes new graphics](THREADING.md#when-the-graphics-driver-restarts).
 - **A stack overflow or an access violation.** They end the process.
 
 ## In tests

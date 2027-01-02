@@ -99,6 +99,7 @@ WANTED = {
     ],
     os.path.join(SDK, "um", "d3d11_4.h"): [
         "ID3D11Multithread",
+        "ID3D11Device4",
     ],
     os.path.join(SDK, "shared", "dxgi.h"): [
         "IDXGIDevice",

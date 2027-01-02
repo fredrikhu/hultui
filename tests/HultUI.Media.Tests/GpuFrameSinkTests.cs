@@ -447,6 +447,67 @@ public class GpuFrameSinkTests
         Assert.Equal(0f, frame.ReferenceWhiteNits);
     }
 
+    // ── Lost graphics (docs/THREADING.md, When the graphics driver restarts) ──
+
+    /// <summary>
+    /// The window's graphics are gone: the producer lets go of what it made in them and is set up again in
+    /// the new ones, and the sink shows nothing until it has drawn there. A paused video has no new frame by
+    /// itself, and what the surface lends for it is empty.
+    /// </summary>
+    [Fact]
+    public void AfterALoss_TheProducerStartsOver_AndNothingIsShownUntilItHasDrawn()
+    {
+        var renderer = new CountingRenderer();
+        using var sink = new GpuFrameSink(new PixelFrameSink(), renderer);
+        var old = new LendingSurface(framebuffer: 7, texture: 9, internalFormat: 0x8058);
+        Assert.True(sink.TryRenderFrame(old, out _));
+        int entered = old.GLEntries;
+
+        ((IGpuImageSource)sink).GraphicsLost(old);
+        Assert.Equal((1, 1), (renderer.Prepares, renderer.Releases));
+        Assert.Equal(entered + 1, old.GLEntries);   // in the old context, which is still there to be left
+        ((IGpuImageSource)sink).GraphicsLost(old);
+        Assert.Equal(1, renderer.Releases);
+
+        var made = new LendingSurface(framebuffer: 1, texture: 2, internalFormat: 0x8058);
+        renderer.HasNewFrame = false;
+        Assert.False(sink.TryRenderFrame(made, out _));
+        Assert.Equal(2, renderer.Prepares);
+        renderer.HasNewFrame = true;
+        Assert.True(sink.TryRenderFrame(made, out var frame));
+        Assert.Equal(2u, frame.TextureId);
+        Assert.Equal(2, renderer.Prepares);
+        Assert.Equal(GpuSinkMode.Gpu, sink.Mode);
+    }
+
+    /// <summary>Another window's loss is nothing to this sink, and one disposed between the old graphics and
+    /// the new has nothing left to give back.</summary>
+    [Fact]
+    public void ALoss_TouchesOnlyTheSinksDrawnOnThatSurface()
+    {
+        var (mine, other) = (new LendingSurface(7, 9, 0x8058), new LendingSurface(1, 2, 0x8058));
+        var (here, there) = (new CountingRenderer(), new CountingRenderer());
+        var hereSink = new GpuFrameSink(new PixelFrameSink(), here);
+        using var thereSink = new GpuFrameSink(new PixelFrameSink(), there);
+        Assert.True(hereSink.TryRenderFrame(mine, out _));
+        Assert.True(thereSink.TryRenderFrame(other, out _));
+
+        var drawnOnMine = new List<IGpuImageSource>();
+        GpuFrameSink.CollectDrawnOn(mine, drawnOnMine);
+        Assert.Equal([hereSink], drawnOnMine);
+
+        ((IGpuImageSource)hereSink).GraphicsLost(other);
+        Assert.Equal(0, here.Releases);
+        ((IGpuImageSource)hereSink).GraphicsLost(mine);
+        Assert.Equal((1, 0), (here.Releases, there.Releases));
+        hereSink.Dispose();
+        Assert.Equal(1, here.Releases);
+        Assert.Empty(mine.Released);
+        drawnOnMine.Clear();
+        GpuFrameSink.CollectDrawnOn(mine, drawnOnMine);
+        Assert.Empty(drawnOnMine);
+    }
+
     /// <summary>A renderer that says what its picture is (<see cref="Range"/>), counting through another.</summary>
     private sealed class RangedRenderer(CountingRenderer inner) : IGpuFrameRenderer, IPictureRangeSource, IHdrMetadataSource
     {

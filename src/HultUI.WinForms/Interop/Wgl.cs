@@ -104,17 +104,57 @@ internal static class Wgl
                         "format can only be set once — is something else already drawing on this handle?");
             }
 
-            var context = wglCreateContext(dc);
-            if (context == IntPtr.Zero)
-                throw new InvalidOperationException($"wglCreateContext failed (Win32 {Marshal.GetLastWin32Error()}).");
-
-            return (context, dc);
+            return (CreateContextOn(dc), dc);
         }
         catch
         {
             ReleaseDC(hwnd, dc);
             throw;
         }
+    }
+
+    /// <summary>
+    /// A context on a device context that has its pixel format: the first one, or another after the
+    /// graphics were lost.
+    /// </summary>
+    /// <remarks>
+    /// It is lost when the GPU is reset, and says so, which takes WGL_ARB_create_context_robustness, and
+    /// that takes a context to ask it of. Without it NVIDIA's driver answers a reset by ending the
+    /// process. The plain context stays where the driver has no such thing.
+    /// </remarks>
+    internal static unsafe IntPtr CreateContextOn(IntPtr dc)
+    {
+        var plain = wglCreateContext(dc);
+        if (plain == IntPtr.Zero)
+            throw new InvalidOperationException($"wglCreateContext failed (Win32 {Marshal.GetLastWin32Error()}).");
+        if (!ResetNotificationAllowed || !wglMakeCurrent(dc, plain)) return plain;
+
+        var told = IntPtr.Zero;
+        var getExtensions = Extension("wglGetExtensionsStringARB");
+        var create = Extension("wglCreateContextAttribsARB");
+        if (getExtensions != IntPtr.Zero && create != IntPtr.Zero
+            && Marshal.PtrToStringAnsi(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)getExtensions)(dc)) is { } extensions
+            && extensions.Contains("WGL_ARB_create_context_robustness", StringComparison.Ordinal))
+        {
+            // WGL_CONTEXT_RESET_NOTIFICATION_STRATEGY_ARB, WGL_LOSE_CONTEXT_ON_RESET_ARB. No version and no
+            // profile: then it is the same context the plain call makes.
+            int* attributes = stackalloc int[] { 0x8256, 0x8252, 0 };
+            told = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, int*, IntPtr>)create)(dc, IntPtr.Zero, attributes);
+        }
+        wglMakeCurrent(IntPtr.Zero, IntPtr.Zero);
+        if (told == IntPtr.Zero) return plain;
+        wglDeleteContext(plain);
+        return told;
+    }
+
+    /// <summary><c>HULTUI_GL_RESET_NOTIFICATION=0</c>: as in the framework's own windows.</summary>
+    private static readonly bool ResetNotificationAllowed =
+        Environment.GetEnvironmentVariable("HULTUI_GL_RESET_NOTIFICATION") != "0";
+
+    private static IntPtr Extension(string name)
+    {
+        var address = wglGetProcAddress(name);
+        return address == 1 || address == 2 || address == 3 || address == -1 ? IntPtr.Zero : address;
     }
 
     /// <summary>
@@ -129,9 +169,8 @@ internal static class Wgl
     /// </remarks>
     internal static unsafe bool DisableVSync()
     {
-        var address = wglGetProcAddress("wglSwapIntervalEXT");
-        if (address == IntPtr.Zero || address == 1 || address == 2 || address == 3 || address == -1)
-            return false;
+        var address = Extension("wglSwapIntervalEXT");
+        if (address == IntPtr.Zero) return false;
         return ((delegate* unmanaged[Stdcall]<int, bool>)address)(0);
     }
 }

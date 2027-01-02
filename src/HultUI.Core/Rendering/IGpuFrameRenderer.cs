@@ -29,10 +29,14 @@ public interface IGpuFrameRenderer
     void OnModeDecided(GpuSinkMode mode);
 
     /// <summary>
-    /// Called once, right after <see cref="OnModeDecided"/> reported
+    /// Called right after <see cref="OnModeDecided"/> reported
     /// <see cref="GpuSinkMode.Gpu"/>, inside the GL frame with the context current:
     /// the place to create whatever the renderer needs before any frame exists — a
     /// decoder's GL render context has to be there before it can load a file.
+    /// <para>Once for each GL context, which is once unless the window loses its graphics (the
+    /// driver restarted). Then <see cref="ReleaseGL"/> is called, and this again in the new context
+    /// at the next draw, with another <paramref name="getProcAddress"/>: entry points resolved
+    /// through the old one are not to be used again.</para>
     /// </summary>
     void PrepareGL(Func<string, nint> getProcAddress);
 
@@ -84,6 +88,10 @@ public interface IGpuFrameRenderer
 
     /// <summary>Frees GL resources. Render thread, context current, before the sink deletes its own.
     /// Normally the last call; the web view's sink also makes it while a WebView2 page is hidden,
-    /// and asks that renderer to <see cref="Render"/> again when the page is back.</summary>
+    /// and asks that renderer to <see cref="Render"/> again when the page is back.
+    /// <para>And when the window's graphics were lost: then the lost context is current, deleting in
+    /// it does nothing, and <see cref="PrepareGL"/> follows in a new one. A renderer that is to
+    /// survive that forgets every GL name and entry point here, and draws its current frame again at
+    /// the next <see cref="Render"/>, even one it has drawn before: the target is new and empty.</para></summary>
     void ReleaseGL();
 }

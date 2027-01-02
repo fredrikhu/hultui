@@ -1,4 +1,6 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
+using HultUI.Core.DevTools;
 using HultUI.Core.Rendering;
 using HultUI.WebView.WebView2.Interop;
 
@@ -65,6 +67,18 @@ internal sealed unsafe class VisualCapture : IDisposable
         EnsureDispatcherQueue();
 
         // D3D11 first: the capture's frames are textures on this device.
+        CreateDevice();
+
+        // The visual WebView2 renders into, attached to no window.
+        var compositorInspectable = Com.ActivateInstance("Windows.UI.Composition.Compositor");
+        _compositor = Com.QueryInterface(compositorInspectable, ICompositor.IID);
+        Com.Release(ref compositorInspectable);
+        _container = Com.GetPtr(_compositor, ICompositor.CreateContainerVisual, "CreateContainerVisual");
+        _visual = Com.QueryInterface(_container, IVisual.IID);
+    }
+
+    private void CreateDevice()
+    {
         nint device, context;
         int level;
         Com.Check(Native.D3D11CreateDevice(0, Native.D3D_DRIVER_TYPE_HARDWARE, 0, Native.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
@@ -83,13 +97,97 @@ internal sealed unsafe class VisualCapture : IDisposable
             _winrtDevice = inspectable;
         }
         finally { Com.Release(ref dxgi); }
+        WatchDevice();
+    }
 
-        // The visual WebView2 renders into, attached to no window.
-        var compositorInspectable = Com.ActivateInstance("Windows.UI.Composition.Compositor");
-        _compositor = Com.QueryInterface(compositorInspectable, ICompositor.IID);
-        Com.Release(ref compositorInspectable);
-        _container = Com.GetPtr(_compositor, ICompositor.CreateContainerVisual, "CreateContainerVisual");
-        _visual = Com.QueryInterface(_container, IVisual.IID);
+    // ──── A lost device (docs/THREADING.md, When the graphics driver restarts) ────
+    //
+    // A restart of the driver removes the D3D11 device with the window's own graphics. The capture then
+    // sends no more frames, and nothing can be read from those it sent. The page's visual and WebView2
+    // live on, in the system's compositor and in WebView2's processes, so what is made again is the
+    // device and the capture on it. A new capture sends what the page looks like at once, which is also
+    // how a page that stands still comes back where only the window's graphics were lost.
+
+    private ManualResetEvent? _removed;
+    private RegisteredWaitHandle? _removedWait;
+    private uint _removedCookie;
+
+    /// <summary>The capture is gone and could not be made again yet. The next draw or try does.</summary>
+    private bool _restartOwed;
+
+    private bool DeviceRemoved => _device == 0 || Com.Call(_device, ID3D11Device.GetDeviceRemovedReason) < 0;
+
+    /// <summary>Has the device say when it is removed: no frame comes to be drawn then, and the window need
+    /// not notice, when it draws on another GPU or on none.</summary>
+    private void WatchDevice()
+    {
+        var device4 = Com.TryQueryInterface(_device, ID3D11Device4.IID);
+        if (device4 == 0) return;   // before Windows 10 1703
+        _removed = new ManualResetEvent(false);
+        uint cookie;
+        int hr = ((delegate* unmanaged[Stdcall]<nint, nint, uint*, int>)(*(nint**)device4)[ID3D11Device4.RegisterDeviceRemovedEvent])(
+            device4, _removed.SafeWaitHandle.DangerousGetHandle(), &cookie);
+        Com.Release(ref device4);
+        if (hr < 0) return;
+        _removedCookie = cookie;
+        _removedWait = ThreadPool.RegisterWaitForSingleObject(_removed, (_, _) => OnDeviceRemoved(), null, Timeout.Infinite, executeOnlyOnce: true);
+    }
+
+    /// <summary>A thread-pool thread. In GPU mode the draw it asks for starts over (<see cref="Render"/>),
+    /// with the GL context current.</summary>
+    private void OnDeviceRemoved()
+    {
+        if (_mode != GpuSinkMode.Pixels) { _requestRepaint(); return; }
+        lock (_gate)
+        {
+            if (!_disposed && (_restartOwed || DeviceRemoved)) Restart();
+        }
+    }
+
+    private void ReleaseDevice()
+    {
+        // Not waited for: it may be running, and waiting for the gate held here.
+        _removedWait?.Unregister(null);
+        _removedWait = null;
+        if (_removedCookie != 0)
+        {
+            var device4 = Com.TryQueryInterface(_device, ID3D11Device4.IID);
+            if (device4 != 0)
+                ((delegate* unmanaged[Stdcall]<nint, uint, void>)(*(nint**)device4)[ID3D11Device4.UnregisterDeviceRemoved])(device4, _removedCookie);
+            Com.Release(ref device4);
+            _removedCookie = 0;
+        }
+        _removed?.Dispose();
+        _removed = null;
+        Com.Release(ref _winrtDevice);
+        Com.Release(ref _context);
+        Com.Release(ref _device);
+    }
+
+    /// <summary>Makes the capture again, and the device under it if that was removed. Under the gate; the
+    /// GL side has been let go of.</summary>
+    private void Restart()
+    {
+        try
+        {
+            StopCapture();
+            Com.Release(ref _staging);
+            if (DeviceRemoved)
+            {
+                Com.Release(ref _interopTexture);
+                ReleaseDevice();
+                CreateDevice();
+            }
+            if (_width > 0 && _height > 0) Start(new Native.SizeInt32 { Width = _width, Height = _height });
+            _restartOwed = false;
+        }
+        catch (COMException e)
+        {
+            // The driver is on its way down, or not up yet.
+            StartupTrace.Mark($"webview2: no new capture yet: {e.Message}");
+            _restartOwed = true;
+            _ = Task.Delay(1000).ContinueWith(_ => OnDeviceRemoved(), TaskScheduler.Default);
+        }
     }
 
     /// <summary>What WebView2 takes as its <c>RootVisualTarget</c>: the container visual.</summary>
@@ -100,7 +198,7 @@ internal sealed unsafe class VisualCapture : IDisposable
     {
         width = _width;
         height = _height;
-        return _pool != 0 && width > 0 && height > 0;
+        return (_pool != 0 || _restartOwed) && width > 0 && height > 0;
     }
 
     /// <summary>Whether GL reads the frames in place (false: read back and uploaded, or not GPU yet).</summary>
@@ -137,6 +235,8 @@ internal sealed unsafe class VisualCapture : IDisposable
         Com.Check(Com.Call(_visual, IVisual.put_Size, new Vector2(width, height)), "Visual.Size");
         var size = new Native.SizeInt32 { Width = width, Height = height };
 
+        // A restart that is coming makes the capture at this size.
+        if (_restartOwed || DeviceRemoved) return;
         if (_pool == 0)
         {
             Start(size);
@@ -194,13 +294,17 @@ internal sealed unsafe class VisualCapture : IDisposable
         lock (_gate)
         {
             if (_disposed || _pool == 0) return;
-            var frame = TakeNewestFrame();
-            if (frame == 0) return;
-            nint texture = 0;
+            nint frame = 0, texture = 0;
             try
             {
+                frame = TakeNewestFrame();
+                if (frame == 0) return;
                 if (FrameTexture(frame, out texture, out int w, out int h))
                     CopyToPixels(texture, w, h);
+            }
+            catch (COMException) when (DeviceRemoved)
+            {
+                // Its event starts over (OnDeviceRemoved).
             }
             finally
             {
@@ -267,10 +371,38 @@ internal sealed unsafe class VisualCapture : IDisposable
     /// </summary>
     private static readonly bool InteropEnabled = Environment.GetEnvironmentVariable("HULTUI_WEBVIEW2_INTEROP") != "0";
 
-    /// <summary>Resolves GL and opens the interop device. At the first GPU draw.</summary>
-    public void PrepareGL(Func<string, nint> resolve)
+    /// <summary>
+    /// The frame sink has a GL context for the page: its first, or a new one after the window's graphics
+    /// were lost. Then the capture starts over too, so that the page is drawn into the new graphics
+    /// whether or not it changes.
+    /// </summary>
+    public void UseContext(Func<string, nint> resolve)
     {
-        if (_gl is not null) return;
+        lock (_gate)
+        {
+            if (_disposed) return;
+            if (_gl is not null)
+            {
+                CloseInterop();
+                _gl = null;
+                Restart();
+            }
+            PrepareGL(resolve);
+        }
+    }
+
+    /// <summary>Lets go of what GL has of the D3D11 device.</summary>
+    private void CloseInterop()
+    {
+        ReleaseInterop();
+        if (_gl is { } gl && _dxDevice != 0) gl.DXCloseDevice(_dxDevice);
+        _dxDevice = 0;
+    }
+
+    /// <summary>Resolves GL and opens the interop device. At the first GPU draw, and after a restart.</summary>
+    private void PrepareGL(Func<string, nint> resolve)
+    {
+        if (_gl is not null || _device == 0) return;
         _gl = new GLInterop(resolve);
         if (InteropEnabled && _gl.HasDxInterop) _dxDevice = _gl.DXOpenDevice((void*)_device);
         _uploadInstead = _dxDevice == 0;
@@ -284,13 +416,20 @@ internal sealed unsafe class VisualCapture : IDisposable
     {
         lock (_gate)
         {
-            if (_disposed || _pool == 0) return false;
+            if (_disposed) return false;
+            if (_restartOwed || (_pool != 0 && DeviceRemoved))
+            {
+                CloseInterop();
+                _gl = null;
+                Restart();
+            }
+            if (_pool == 0) return false;
             PrepareGL(resolve);
-            var frame = TakeNewestFrame();
-            if (frame == 0) return false;
-            nint texture = 0;
+            nint frame = 0, texture = 0;
             try
             {
+                frame = TakeNewestFrame();
+                if (frame == 0) return false;
                 if (!FrameTexture(frame, out texture, out int w, out int h)) return false;
                 w = Math.Min(w, width);
                 h = Math.Min(h, height);
@@ -300,6 +439,12 @@ internal sealed unsafe class VisualCapture : IDisposable
                     Upload(texture, target, w, h);
                 _awaitsFrame = false;
                 return true;
+            }
+            catch (COMException) when (DeviceRemoved)
+            {
+                // Under this very draw. The next one starts over.
+                _requestRepaint();
+                return false;
             }
             finally
             {
@@ -426,6 +571,7 @@ internal sealed unsafe class VisualCapture : IDisposable
     {
         lock (_gate)
         {
+            if (_device == 0) return;
             ReleaseInterop();
             if (_mode == GpuSinkMode.Gpu)
             {
@@ -507,8 +653,6 @@ internal sealed unsafe class VisualCapture : IDisposable
             if (_disposed) return;
             _disposed = true;
         }
-        Com.RemoveHandler(_pool, IDirect3D11CaptureFramePool.remove_FrameArrived, _frameToken);
-        _frameHandler?.Release();
         // The GL names are ReleaseGL's, which needs their context; if it has not run by now
         // they go with that context, and the interop texture goes here with the device. The
         // interop device, which ReleaseGL keeps, is closed here: on the UI thread right after the
@@ -517,16 +661,25 @@ internal sealed unsafe class VisualCapture : IDisposable
         _dxDevice = 0;
         _gl = null;
         Com.Release(ref _interopTexture);
-        CloseAndRelease(ref _session);
-        CloseAndRelease(ref _pool);
-        Com.Release(ref _item);
+        StopCapture();
         Com.Release(ref _visual);
         Com.Release(ref _container);
         Com.Release(ref _compositor);
         Com.Release(ref _staging);
-        Com.Release(ref _winrtDevice);
-        Com.Release(ref _context);
-        Com.Release(ref _device);
+        ReleaseDevice();
+    }
+
+    private void StopCapture()
+    {
+        if (_frameHandler is not null)
+        {
+            Com.RemoveHandler(_pool, IDirect3D11CaptureFramePool.remove_FrameArrived, _frameToken);
+            _frameHandler.Release();
+            _frameHandler = null;
+        }
+        CloseAndRelease(ref _session);
+        CloseAndRelease(ref _pool);
+        Com.Release(ref _item);
     }
 
     private static void CloseAndRelease(ref nint obj)

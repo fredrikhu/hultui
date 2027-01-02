@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Which way back from a restart of the graphics driver works, tried several ways at once, because
+       every try costs whoever sits at the PC a black screen. Not in HultUI.slnx, like the other spikes. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(HultUITargetFramework)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>DriverReset</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The platform layer's own table of commands, so that the calls are made as it makes them. -->
+    <Compile Include="../../src/HultUI.Platform.SDL3/VulkanCommands.cs" Link="VulkanCommands.cs" />
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+    <PackageReference Include="Vortice.Vulkan" Version="3.3.0" />
+  </ItemGroup>
+
+</Project>

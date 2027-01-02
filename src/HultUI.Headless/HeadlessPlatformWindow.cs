@@ -161,7 +161,38 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
     /// <summary>The picture of the last cursor, when <see cref="LastCursor"/> is <see cref="CursorType.Image"/>.</summary>
     public CursorImage? LastCursorImage { get; private set; }
 
-    public IRenderSurface Surface => _surface;
+    public IRenderSurface Surface => SurfaceStandIn ?? _surface;
+
+    /// <summary>Another surface in front of the raster one, for a test of what the window does with a
+    /// surface that runs OpenGL for its GPU image sources.</summary>
+    internal IRenderSurface? SurfaceStandIn { get; set; }
+
+    /// <inheritdoc/>
+    /// <remarks>Played (<see cref="Window.SimulateGraphicsLoss"/>): there are none to lose, and the window
+    /// goes through what it does when a driver restarts.</remarks>
+    public bool GraphicsLost { get; private set; }
+
+    /// <summary>How many of the next tries for new graphics fail, as while a driver is being installed.</summary>
+    internal int RestoresToRefuse { get; set; }
+
+    /// <summary>How many times the window asked for new graphics.</summary>
+    internal int RestoreTries { get; private set; }
+
+    /// <inheritdoc/>
+    public bool TryRestoreGraphics()
+    {
+        RestoreTries++;
+        if (RestoresToRefuse > 0)
+        {
+            RestoresToRefuse--;
+            return false;
+        }
+        GraphicsLost = false;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void SimulateGraphicsLoss() => GraphicsLost = true;
 
     /// <summary>The raster surface, typed — for pixel readback.</summary>
     internal SkiaRasterRenderSurface RasterSurface => _raster;

@@ -183,6 +183,13 @@ public sealed class SkiaGLRenderSurface : IRenderSurface, ISkiaExternalSurface, 
         if (gpu) _grContext.PurgeUnlockedResources(scratchResourcesOnly: false);
     }
 
+    /// <summary>
+    /// The GL context is lost, and everything in it. Skia forgets what it made there without a GL call,
+    /// and draws nothing more; the surface still runs what the sources do with
+    /// <see cref="RunExternalGL"/> as they let go, and is then only good for disposing.
+    /// </summary>
+    internal void Abandon() => _grContext.AbandonContext();
+
     public void Dispose()
     {
         foreach (var image in _lentImages.Values) image.Dispose();

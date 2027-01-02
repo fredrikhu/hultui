@@ -157,7 +157,7 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
         if (_disposed || !VulkanSwapchainChoice.RebuildWhenSizeMoveEnds(!_swapchain.IsNull, _builtOneToOne, OverAllocating))
             return false;
         Rebuild(_widthPx, _heightPx, force: true);
-        return true;
+        return !IsLost;
     }
 
     /// <summary>The extent the swapchain images were actually allocated at, which is at least
@@ -193,9 +193,18 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
         if (shown == _hdrPictureShown) return _formatSwitchOwed;
         _hdrPictureShown = shown;
         // No swapchain (a minimized window): the one built at the restore chooses with the new wish.
-        if (_disposed || _swapchain.IsNull) return false;
-        bool rebuild = !VulkanSwapchainChoice.FormatStillChosen(_formatChosenForWide, WantsWideColor)
-            && ChooseFormat(out _, trace: false) != _format;
+        if (_disposed || IsLost || _swapchain.IsNull) return false;
+        bool rebuild;
+        try
+        {
+            rebuild = !VulkanSwapchainChoice.FormatStillChosen(_formatChosenForWide, WantsWideColor)
+                && ChooseFormat(out _, trace: false) != _format;
+        }
+        catch (VulkanFailureException e)
+        {
+            Lose(e.Message);
+            return false;
+        }
         _formatSwitchOwed = rebuild;
         StartupTrace.Mark($"vulkan hdr picture {(shown ? "shown" : "gone")}: " +
             (rebuild ? $"rebuilding for {(WantsWideColor ? "scRGB" : "sRGB")}" : "format unchanged"));
@@ -393,7 +402,7 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
         {
             // Always found: registered before the renderer could submit, gone only with the device.
             return RendererQueues.TryGetValue(queue.Handle, out var host)
-                ? host.SubmitForRenderer(queue, submitCount, submits, fence)
+                ? host.Noted(host.SubmitForRenderer(queue, submitCount, submits, fence), "vkQueueSubmit")
                 : VkResult.ErrorInitializationFailed;
         }
         catch (Exception)
@@ -525,6 +534,7 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
         PickPhysicalDevice();
         CreateDeviceAndQueue();
         BuildSwapchain(widthPx, heightPx);
+        _running = true;
     }
 
     /// <summary>Whether the loader offers an instance extension, asked before the instance
@@ -570,7 +580,17 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
         // HULTUI_VULKAN_F16=1 every display event decided it was still owed scRGB and rebuilt
         // the same 8-bit swapchain — three times at start-up, and resetting the capture
         // counter each time. Asking the surface costs one query and is the honest question.
-        bool rebuilding = !_swapchain.IsNull && ChooseFormat(out _, trace: false) != _format;
+        if (_disposed || IsLost) return;
+        bool rebuilding;
+        try
+        {
+            rebuilding = !_swapchain.IsNull && ChooseFormat(out _, trace: false) != _format;
+        }
+        catch (VulkanFailureException e)
+        {
+            Lose(e.Message);
+            return;
+        }
         StartupTrace.Mark($"vulkan display changed: hdr={isHdr} whiteScale={sdrWhiteScale:0.##} " +
             $"peak={(DisplayPeakNits > 0f ? $"{DisplayPeakNits:0}" : "unknown")} " +
             (rebuilding ? $"rebuilding for {(WantsWideColor ? "scRGB" : "sRGB")}" : "format unchanged"));
@@ -1181,7 +1201,21 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
 
     public VulkanFrameTarget? AcquireNextImage()
     {
-        if (_disposed) return null;
+        if (_disposed || IsLost) return null;
+        try
+        {
+            var frame = Acquire();
+            return IsLost ? null : frame;
+        }
+        catch (VulkanFailureException e)
+        {
+            Lose(e.Message);
+            return null;
+        }
+    }
+
+    private VulkanFrameTarget? Acquire()
+    {
         // An HDR picture came on screen or left it (SetHdrPictureShown): the frame about to be drawn
         // is the first on a swapchain of the format that follows it. Destroyed first or handed over
         // as any rebuild is (VulkanSwapchainChoice.DestroyBeforeReplacing).
@@ -1212,7 +1246,13 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
             Rebuild(_widthPx, _heightPx, force: true);
             return null;
         }
-        if (result is not (VkResult.Success or VkResult.SuboptimalKHR)) return null;
+        // Not "no frame this time": the wait has no timeout, so whatever this is, it is no better
+        // next time. It was taken for that, and a window whose device was lost never drew again.
+        if (result is not (VkResult.Success or VkResult.SuboptimalKHR))
+        {
+            Lose($"vkAcquireNextImageKHR: {result}");
+            return null;
+        }
 
         // The fence is how this waits for the image without a semaphore to hand Skia — see
         // the note on the class.
@@ -1257,10 +1297,11 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
     /// </remarks>
     public bool TransitionAcquiredImage()
     {
-        if (!_haveAcquired || _swapchain.IsNull) return false;
-        if (_acquireBarrier.Ask(canDefer: _rendererSubmitsPassHere))
-            Check(SubmitAcquireBarrier(_acquiredIndex), "acquire barrier");
-        return true;
+        if (!_haveAcquired || _swapchain.IsNull || IsLost) return false;
+        if (!_acquireBarrier.Ask(canDefer: _rendererSubmitsPassHere)) return true;
+        var submitted = SubmitAcquireBarrier(_acquiredIndex);
+        if (submitted != VkResult.Success) Lose($"acquire barrier: {submitted}");
+        return !IsLost;
     }
 
     /// <summary>Records and submits the acquire barrier for <paramref name="imageIndex"/>, alone.</summary>
@@ -1351,6 +1392,19 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
 
     public void PresentAcquiredImage()
     {
+        if (_disposed || IsLost) return;
+        try
+        {
+            PresentAcquired();
+        }
+        catch (VulkanFailureException e)
+        {
+            Lose(e.Message);
+        }
+    }
+
+    private void PresentAcquired()
+    {
         if (!_haveAcquired || _swapchain.IsNull)
         {
             // Nothing to present — the swapchain was rebuilt since the acquire — but a video
@@ -1407,7 +1461,10 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
             || (result is VkResult.SuboptimalKHR && !VulkanSwapchainChoice.KeepSuboptimal(_builtOneToOne,
                 OverAllocating, _widthPx, _heightPx, _allocWidthPx, _allocHeightPx)))
             Rebuild(_widthPx, _heightPx, force: true);
+        else if (result is not (VkResult.Success or VkResult.SuboptimalKHR))
+            Lose($"vkQueuePresentKHR: {result}");
 
+        if (IsLost) return;
         // A source that went away gives its image back here, where no frame is recording.
         DestroyForgottenSlots();
     }
@@ -1482,8 +1539,19 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
     /// again.</param>
     private void Rebuild(int widthPx, int heightPx, bool force)
     {
-        if (_disposed) return;
+        if (_disposed || IsLost) return;
+        try
+        {
+            RebuildSwapchain(widthPx, heightPx, force);
+        }
+        catch (VulkanFailureException e)
+        {
+            Lose(e.Message);
+        }
+    }
 
+    private void RebuildSwapchain(int widthPx, int heightPx, bool force)
+    {
         // A swapchain built one-to-one is not optional here. Without ONE_TO_ONE the presented
         // extent must equal the window's, so skipping a rebuild because the window merely got
         // SMALLER would leave an oversized swapchain being scaled — the artefact, reintroduced.
@@ -1525,7 +1593,8 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
     private bool RebuildOnceSurfaceHasArea()
     {
         var capabilities = new VkSurfaceCapabilitiesKHR();
-        if (_vk.GetSurfaceCapabilities(_physicalDevice, _surface, &capabilities) != VkResult.Success)
+        if (Noted(_vk.GetSurfaceCapabilities(_physicalDevice, _surface, &capabilities),
+                "vkGetPhysicalDeviceSurfaceCapabilitiesKHR") != VkResult.Success)
             return false;
         // 0xFFFFFFFF is "you choose" (Wayland): then the window's own size is the area.
         bool hasArea = capabilities.currentExtent.width == uint.MaxValue
@@ -1568,11 +1637,5 @@ internal sealed unsafe partial class SdlVulkanHost : IVulkanSurfaceHost, IVulkan
         if (!_surface.IsNull && _vk.DestroySurface is not null) _vk.DestroySurface(_instance, _surface, 0);
         if (!_instance.IsNull && _vk.DestroyInstance is not null) _vk.DestroyInstance(_instance, 0);
         if (_features2 != 0) System.Runtime.InteropServices.Marshal.FreeHGlobal(_features2);
-    }
-
-    private static void Check(VkResult result, string what)
-    {
-        if (result != VkResult.Success)
-            throw new InvalidOperationException($"{what}: {result}");
     }
 }

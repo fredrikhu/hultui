@@ -1549,6 +1549,10 @@ public sealed class Application : IDisposable
         // deadline wakes.
         if (_platform is SdlWindowingPlatform && SDL3Window.NextSurfacePurge is { } purge)
             Earliest(ref at, ref deadline, purge, IdleDeadline.SurfacePurge);
+        // An OpenGL window that came to rest within a quarter of a second of asking the driver whether it
+        // was reset asks once more, at the end of the pump this deadline wakes.
+        if (_platform is SdlWindowingPlatform && SDL3Window.NextLookForLoss is { } look)
+            Earliest(ref at, ref deadline, look, IdleDeadline.Graphics);
         // The GL driver's thread walk, set off once the window has settled. Only while that is to
         // come: once it has, a pass that finds the window resting sets it off, and one that finds
         // it busy leaves it to the pass after the work, which the work's own frames or deadlines
@@ -1693,12 +1697,13 @@ public sealed class Application : IDisposable
     /// <summary>Whether a window is waiting for its next frame. A minimized one is not: it is
     /// drawn after its restore, whose event wakes the loop (see RenderDirtyWindows). Nor is a hidden
     /// one (<see cref="Window.Show()"/> marks it), or any window while the app is in the background:
-    /// they are drawn after its return.</summary>
+    /// they are drawn after its return. Nor one that waits to try for new graphics, which has a
+    /// deadline of its own.</summary>
     private bool AnyWindowNeedsRender()
     {
         if (InBackground) return false;
         foreach (var w in _windows)
-            if (w.IsOpen && w.NeedsRender && !w.IsOutOfSight) return true;
+            if (w.IsOpen && w.NeedsRender && !w.IsOutOfSight && !w.WaitsForGraphics) return true;
         return false;
     }
 
@@ -1918,7 +1923,8 @@ public sealed class Application : IDisposable
             // In the background every window stops there, forced or not: the surface is gone on
             // Android, and iOS ends an app that does GPU work while it is not on screen.
             // A hidden window (Window.Hide) is as a minimized one: not drawn, and so not shown below.
-            if (InBackground || (!force && (window.IsOutOfSight || !window.NeedsDraw)))
+            // So is one whose graphics are lost, between tries for new ones (Window.WaitsForGraphics).
+            if (InBackground || window.WaitsForGraphics || (!force && (window.IsOutOfSight || !window.NeedsDraw)))
             {
                 window.RenderFrame();
                 continue;
@@ -1932,6 +1938,8 @@ public sealed class Application : IDisposable
             window.RenderFrame(evenIfMinimized: force);
             window.Performance.EndFrame();
             frameTimes?.Frame(window, GC.GetAllocatedBytesForCurrentThread() - bytesBefore);
+            // Its graphics were lost, and it found in this frame that there are no new ones yet.
+            if (window.WaitsForGraphics) continue;
             if (FrameLog.On) FrameLog.Frame();
             // The window is created hidden; reveal it only now that its first
             // frame has been presented, so the OS never composites the blank

@@ -284,6 +284,12 @@ page shown 87 MB on GL and 134–141 on Vulkan; hidden 72 and 97; with its contr
 and 66, against 27 and 46 with no page at all. Shown again, the page's frame arrives 11–28 ms
 after the element is added; a new page's first frame, 0.25–0.35 s after its document goes in.
 
+## When the graphics driver restarts
+
+The page is not loaded again: it keeps its state, its form fields and its place, and its picture comes back with the window's
+([THREADING.md](THREADING.md#when-the-graphics-driver-restarts)). The engines restart their own GPU processes. What
+the page itself draws with WebGL or WebGPU is the page's to make again (`webglcontextlost`), as in a browser.
+
 ## Limits, for now
 
 - Drag and drop needs `[STAThread]` on Windows: files and text dropped from outside reach the

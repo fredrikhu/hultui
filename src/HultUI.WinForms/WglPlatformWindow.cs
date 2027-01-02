@@ -19,13 +19,20 @@ namespace HultUI.WinForms;
 /// procedure — which is the right relationship for a control living inside someone
 /// else's form.</para>
 /// </summary>
-internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, INativeDragSource
+internal sealed unsafe class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, INativeDragSource
 {
     private readonly HultUIControl _control;
-    private readonly SkiaGLRenderSurface _surface;
     private readonly WinFormsInputTranslator _input;
-    private readonly IntPtr _context;
     private readonly IntPtr _dc;
+    private readonly SkiaTextServices _text;
+
+    // Made again after lost graphics; without a surface meanwhile (_noSurface).
+    private SkiaGLRenderSurface? _surface;
+    private NoSurface? _noSurface;
+    private IntPtr _context;
+    private delegate* unmanaged<uint> _resetStatus;
+    private long _askedAt;
+    private string? _lostReason;
 
     private float _userScale = 1f;
     private float _textScale = 1f;
@@ -54,20 +61,103 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
         // numbers are the only way to tell a working preload from a decorative one.
         var clock = System.Diagnostics.Stopwatch.StartNew();
         (_context, _dc) = Wgl.CreateContext(Hwnd);
-        Wgl.wglMakeCurrent(_dc, _context);
-        VSyncDisabled = Wgl.DisableVSync();
+        UseContext();
         MsContext = clock.Elapsed.TotalMilliseconds;
 
         // The text pipeline every control shares: the preloaded one when there was a preload,
         // built here by the first control otherwise.
         clock.Restart();
-        _surface = new SkiaGLRenderSurface(Wgl.GetProcAddress, textServices());
+        _text = textServices();
+        MakeSurface();
         MsSurface = clock.Elapsed.TotalMilliseconds;
-        _surface.Resize(_pixelWidth, _pixelHeight, DisplayScale);
 
         _input = new WinFormsInputTranslator(control, () => DisplayScale, evt => InputReceived?.Invoke(evt));
         TextInputHost = new WinFormsTextInputHost(() => Hwnd, () => DisplayScale);
         IsOpen = true;
+    }
+
+    private void UseContext()
+    {
+        Wgl.wglMakeCurrent(_dc, _context);
+        VSyncDisabled = Wgl.DisableVSync();
+        _resetStatus = GLResetStatus.Find(Wgl.GetProcAddress);
+    }
+
+    private void MakeSurface()
+    {
+        _surface = new SkiaGLRenderSurface(Wgl.GetProcAddress, _text);
+        _surface.Resize(_pixelWidth, _pixelHeight, DisplayScale);
+    }
+
+    // ──── Lost graphics (docs/THREADING.md, When the graphics driver restarts) ────
+
+    /// <inheritdoc/>
+    public bool GraphicsLost => _lostReason is not null;
+
+    private void Lose(string reason)
+    {
+        if (_lostReason is not null) return;
+        _lostReason = reason;
+        _surface?.Abandon();
+    }
+
+    /// <inheritdoc/>
+    public void SimulateGraphicsLoss() => Lose("simulated");
+
+    private long _resettingSince;
+
+    /// <summary>Whether the lost context may be destroyed and another made: once the driver answers that
+    /// the reset is over (SDL3Window.ResetIsOver), or after ten seconds of it not being.</summary>
+    private bool ResetIsOver()
+    {
+        if (_resetStatus == null) return true;
+        MakeCurrent();
+        if (_resetStatus() == 0) return true;
+        if (_resettingSince == 0) _resettingSince = System.Diagnostics.Stopwatch.GetTimestamp();
+        return System.Diagnostics.Stopwatch.GetElapsedTime(_resettingSince).TotalSeconds > 10;
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>The handle keeps its pixel format, which can be set only once, and its device context:
+    /// what is made again is the GL context and the surface.</remarks>
+    public bool TryRestoreGraphics()
+    {
+        if (_disposed) return false;
+        if (_noSurface is null)
+        {
+            if (!ResetIsOver()) return false;
+            Console.Error.WriteLine($"[HultUI] The graphics device was lost ({_lostReason}); making new graphics.");
+            _noSurface = new NoSurface(_text.MeasureContext);
+            DisposeGraphics();
+        }
+        try
+        {
+            _context = Wgl.CreateContextOn(_dc);
+            UseContext();
+            MakeSurface();
+        }
+        catch (InvalidOperationException)
+        {
+            // No driver yet. The window tries again.
+            DisposeGraphics();
+            return false;
+        }
+        _noSurface = null;
+        _lostReason = null;
+        _resettingSince = 0;
+        return true;
+    }
+
+    private void DisposeGraphics()
+    {
+        // The surface owns GPU resources, so it has to go while its context is current.
+        if (_context != IntPtr.Zero) MakeCurrent();
+        _surface?.Dispose();
+        _surface = null;
+        _resetStatus = null;
+        Wgl.wglMakeCurrent(IntPtr.Zero, IntPtr.Zero);
+        if (_context != IntPtr.Zero) Wgl.wglDeleteContext(_context);
+        _context = IntPtr.Zero;
     }
 
     /// <summary>Milliseconds spent creating the GL context — the driver load, on the
@@ -81,7 +171,7 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
     /// <summary>False when the driver had no <c>WGL_EXT_swap_control</c>; every swap
     /// then blocks on the compositor. Surfaced so a host can say so rather than wonder
     /// why frames cost 8 ms.</summary>
-    internal bool VSyncDisabled { get; }
+    internal bool VSyncDisabled { get; private set; }
 
     /// <inheritdoc/>
     public nint Hwnd { get; }
@@ -105,7 +195,7 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
         _pixelWidth = width;
         _pixelHeight = height;
         MakeCurrent();
-        _surface.Resize(width, height, DisplayScale);
+        Surface.Resize(width, height, DisplayScale);
         ResizePending = true;
     }
 
@@ -114,13 +204,13 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
     {
         if (_disposed) return;
         MakeCurrent();
-        _surface.Resize(_pixelWidth, _pixelHeight, DisplayScale);
+        Surface.Resize(_pixelWidth, _pixelHeight, DisplayScale);
         ResizePending = true;
     }
 
     // ──── IPlatformWindow ────
 
-    public IRenderSurface Surface => _surface;
+    public IRenderSurface Surface => (IRenderSurface?)_noSurface ?? _surface!;
 
     public float LayoutWidth => _pixelWidth / DisplayScale;
     public float LayoutHeight => _pixelHeight / DisplayScale;
@@ -192,7 +282,19 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
     /// <summary>No-op: WinForms decides when the control is visible.</summary>
     public void EnsureShown() { }
 
-    public void SwapBuffers() => Wgl.SwapBuffers(_dc);
+    public void SwapBuffers()
+    {
+        Wgl.SwapBuffers(_dc);
+        if (_resetStatus == null || GraphicsLost) return;
+        // Not after every frame: the answer takes the driver up to 0.2 ms (SDL3Window.AskEvery).
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (now - _askedAt < System.Diagnostics.Stopwatch.Frequency / 4) return;
+        _askedAt = now;
+        if (_resetStatus() is not (var status and not 0)) return;
+        Lose($"glGetGraphicsResetStatus: 0x{status:X}");
+        // A paint draws every control (HultUIControl.OnPaint), so those at rest find out as well.
+        _control.Invalidate();
+    }
 
     public void Close() => IsOpen = false;
 
@@ -274,12 +376,7 @@ internal sealed class WglPlatformWindow : IPlatformWindow, IWin32WindowHandle, I
         _input.Detach();
         (TextInputHost as IDisposable)?.Dispose();
 
-        // The surface owns GPU resources, so it has to go while its context is current.
-        MakeCurrent();
-        _surface.Dispose();
-
-        Wgl.wglMakeCurrent(IntPtr.Zero, IntPtr.Zero);
-        Wgl.wglDeleteContext(_context);
+        DisposeGraphics();
         Wgl.ReleaseDC(Hwnd, _dc);
     }
 }

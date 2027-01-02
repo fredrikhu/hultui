@@ -45,7 +45,7 @@ public sealed class VulkanProbeTests
     }
 
     /// <summary>A <see cref="VulkanUiFactAttribute"/> that also needs libmpv (<see cref="VulkanVideoSkip"/>).</summary>
-    private sealed class VulkanVideoUiFactAttribute : FactAttribute
+    internal sealed class VulkanVideoUiFactAttribute : FactAttribute
     {
         public VulkanVideoUiFactAttribute() => Skip = VulkanVideoSkip;
     }

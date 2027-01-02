@@ -272,6 +272,66 @@ On Windows and Linux none of this happens: `LifecycleState` is always `Foregroun
 events are never raised. A minimized desktop window is not the background; it is
 `Window.Deactivated` and the window's minimized state, and the app keeps running and playing.
 
+## When the graphics driver restarts
+
+Windows restarts a graphics driver that stopped answering, an update replaces it while apps run, and a
+GPU that hung is reset. Everything an app had on the GPU is gone then: its textures, its swapchain, the
+OpenGL context or the Vulkan device itself. **A HultUI window notices, makes new graphics and draws itself
+again**, with OpenGL and with Vulkan, in an SDL window and in a WinForms control. The element tree, its state,
+the focus and what was typed are not on the GPU, so nothing of them is lost, and the app is not told: there is
+nothing for it to do. A line on stderr says that it happened.
+
+While the driver is away there is nothing to draw on. The window keeps its last picture, or is black, as
+the system leaves it; input, timers and posted work go on. The window tries again after 0.1 s, then ever less often, up to
+every 5 s, until the driver is back. A window whose graphics are lost again within 5 s of coming back
+waits the same way, so a GPU that fails at every frame is not asked sixty times a second. The renderer stays the
+one the window started with.
+
+What the framework brings back by itself:
+
+| What | How |
+|---|---|
+| Everything drawn by elements: boxes, text, icons, images, charts | Drawn again. Images are uploaded again from the copy in memory. |
+| A video (`MediaPlayer` with mpv) | Goes on where it was. A paused one shows the frame it stood at, an ended one its last. The sound plays on meanwhile. |
+| A web page (WebView2 and CEF) | The page itself lives in the engine's own process and is not loaded again: its picture is fetched again. |
+
+**If your app draws GPU content of its own**, it has to make that again, because only the app knows how:
+
+- **An `IGpuFrameRenderer`** (behind a `GpuFrameSink`) gets `ReleaseGL`, and then `PrepareGL` in the new context with
+  another `getProcAddress`, and is asked to `Render`. Forget every GL name and every entry point in `ReleaseGL`, and draw the current frame again at the next
+  `Render` even if nothing new has come: the target is new and empty.
+- **An `IGpuImageSource`** gets `GraphicsLost(surface)`, with the lost context still current. Forget what was made there, and make it again
+  in the next `TryRenderFrame`. One that is out of the window's tree at that moment is not told. It sees that it is given another surface than the
+  one it made its objects on, and then forgets them without deleting them: the same numbers may be someone else's textures in the new context.
+
+```csharp
+public bool TryRenderFrame(IExternalGLSurface surface, out GpuFrame frame)
+{
+    if (!ReferenceEquals(surface, _madeOn)) { _texture = 0; _madeOn = surface; }
+    if (_texture == 0) surface.RunExternalGL(() => _texture = MakeTexture(surface.GetProcAddress));
+    frame = new GpuFrame(_texture, Width, Height, BottomLeftOrigin: false);
+    return true;
+}
+
+public void GraphicsLost(IExternalGLSurface surface) => _texture = 0;
+```
+
+Anything made on a device of the app's own (Direct3D, CUDA, a second OpenGL context) is the app's to check: a restart takes those too.
+
+**To try it**, call `Window.SimulateGraphicsLoss()`, or start the app with `HULTUI_INPUT_SCRIPT=lose-graphics@3000`,
+which loses them after 3 s without a change to the app. The window then goes through the same steps, and everything it made
+on the GPU is really gone. It works in a `HeadlessSession` too, where a source of your own is told as in a real
+window.
+
+What it cannot do:
+
+- OpenGL tells an app about a restart only if its driver has `GL_ARB_robustness` or the GLES extension, and the context asked for it. HultUI asks. With a driver that has neither the
+  window stays black, or the driver ends the process, as before. `HULTUI_GL_RESET_NOTIFICATION=0` stops it asking. A window that draws
+  asks at most four times a second, and once when it comes to rest, since an answer takes NVIDIA's driver up to 0.2 ms of the UI thread.
+- After an *update* of an OpenGL driver on Windows, a running process may keep the old driver's library and get no new context until the app is
+  started again. The window keeps trying. An update has not been tried, with either renderer.
+- Inside Godot the drawing is done by Godot, which decides what happens.
+
 ## Hosting the tree yourself
 
 A custom pump that owns the element tree without an `Application` should call

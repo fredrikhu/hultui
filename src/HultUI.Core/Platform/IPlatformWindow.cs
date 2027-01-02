@@ -278,4 +278,32 @@ public interface IPlatformWindow : IDisposable
     /// rendering" otherwise). Diagnostic only — not a stable format, do not parse.
     /// </summary>
     string? DescribeGraphics() => null;
+
+    // ──── Lost graphics (docs/THREADING.md, When the graphics driver restarts) ────
+
+    /// <summary>
+    /// Whether what this window draws with is gone: its graphics driver restarted or was updated, or
+    /// the GPU hung and was reset, and everything made on it went with it. Nothing the window draws
+    /// reaches the screen until <see cref="TryRestoreGraphics"/> has made new graphics. Read by every
+    /// pass of the frame loop, so it says what the platform has already found and asks the driver
+    /// nothing. A platform that draws without a GPU never loses anything.
+    /// </summary>
+    bool GraphicsLost => false;
+
+    /// <summary>
+    /// Lets the lost graphics go, if the window still holds them, and makes new ones:
+    /// <see cref="Surface"/> is another object afterwards, with the same
+    /// <see cref="Rendering.IRenderSurface.MeasureContext"/>. False while there are none to be had
+    /// (a driver takes seconds to install); <see cref="Surface"/> then draws nothing, and the caller
+    /// asks again later. UI thread, not inside a frame's drawing, and only once the window's GPU image
+    /// sources have been told (<see cref="Rendering.IGpuImageSource.GraphicsLost"/>).
+    /// </summary>
+    bool TryRestoreGraphics() => false;
+
+    /// <summary>
+    /// Makes the window lose its graphics as a driver restart would, for trying what follows:
+    /// <see cref="GraphicsLost"/> is true by the end of the next frame. A platform with nothing to
+    /// lose ignores it.
+    /// </summary>
+    void SimulateGraphicsLoss() { }
 }

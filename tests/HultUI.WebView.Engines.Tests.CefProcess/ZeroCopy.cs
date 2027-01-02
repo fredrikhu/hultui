@@ -109,6 +109,23 @@ internal static unsafe class ZeroCopy
         first.View.ExecuteScriptAsync("document.body.style.background = '#ff8000'").Wait(5000);
         Console.WriteLine("after a change by script: " + (Pump(() => Shows(first, (0xff, 0x80, 0x00)), 5000) ? "shows it" : $"shows {At(first, first.Width - 5, first.Height - 5)}"));
 
+        // The graphics driver restarts: the window's context goes, and the engine's own with it. No page
+        // changes, and each has to come back into a target that is new and empty.
+        bool Lost()
+        {
+            EngineGl.LoseForTest = true;
+            foreach (var p in pages)
+            {
+                p.Host.Renderer!.ReleaseGL();
+                p.Target = 0;
+                p.Host.Renderer!.PrepareGL(Egl.eglGetProcAddress);
+            }
+            return Pump(() => Shows(first, (0xff, 0x80, 0x00)) && pages.Skip(1).Select((p, i) => Shows(p, Rgb(colours[(i + 1) % 4]))).All(x => x), 5000);
+        }
+        bool back = Lost() && Lost();
+        Console.WriteLine($"after lost graphics, twice: {(back ? "every page is back" : "a page is missing")}, " +
+            $"{((CefFrames)first.Host.Renderer!).Path}, the engine's context {(EngineGl.LoseForTest ? "was not made again" : "made again")}");
+
         // The <select>'s list: CEF's popup, drawn over the page in the same frame.
         // The page has the keyboard first, as a clicked web view would: CEF 154 opens a
         // <select> only in a focused page (146 opened it either way).

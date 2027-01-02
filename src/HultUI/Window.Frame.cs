@@ -87,6 +87,8 @@ public sealed partial class Window : IFrameWindow
     /// needs the frame's accessibility phase and nothing it draws.
     /// </summary>
     internal bool NeedsDraw => (_root is not null && _root.DirtyFlags != DirtyFlags.None)
+        // Found lost by the platform (an event asked it to look): a frame makes new graphics.
+        || (PlatformWindow.GraphicsLost && _root is not null)
         // DevTools continuous-redraw mode (F12 second press): render every
         // iteration so the HUD shows raw render throughput.
         || _devTools.ContinuousRedraw
@@ -197,6 +199,9 @@ public sealed partial class Window : IFrameWindow
             Application.Earliest(ref at, ref deadline, clock.GetTimestamp() + leftMs * frequency / 1000,
                 IdleDeadline.Resize);
         }
+        // The next try at new graphics, which a minimized window leaves to its restore.
+        if (_graphicsRetryAt != 0 && WaitsForGraphics && !IsOutOfSight)
+            Application.Earliest(ref at, ref deadline, _graphicsRetryAt, IdleDeadline.Graphics);
     }
 
     private bool AnyOverlayContentDirty()
@@ -259,6 +264,14 @@ public sealed partial class Window : IFrameWindow
             CollectGpuSources(_overlays[i].Content, _undrawnSources);
         if (_undrawnSources.Count == 0) return;
 
+        // Lost graphics serve nobody, and a source told that there is no surface would settle on its
+        // pixel path for good. New ones are made for it here: no draw is coming that would.
+        if (Application.InBackground ? PlatformWindow.GraphicsLost : !GraphicsReady())
+        {
+            _undrawnSources.Clear();
+            return;
+        }
+
         // Where foreign GL cannot run, the source settles on its other path, as a draw would.
         var surface = PlatformWindow.Surface as IExternalGLSurface;
         if (surface is not null && !surface.SupportsExternalGL) surface = null;
@@ -278,7 +291,8 @@ public sealed partial class Window : IFrameWindow
     /// is made current for it, as <see cref="ServiceUndrawnSources"/> does.</summary>
     private void ReleaseHiddenSourcesUndrawn()
     {
-        if (!GpuFrameSink.AnyToRelease) return;
+        // Lost graphics take everything from a source soon (ReleaseLostGraphics).
+        if (!GpuFrameSink.AnyToRelease || PlatformWindow.GraphicsLost) return;
         if (PlatformWindow.Surface is not IExternalGLSurface surface || !surface.SupportsExternalGL) return;
         PlatformWindow.MakeCurrent();
         GpuFrameSink.ReleaseHidden(surface);
@@ -670,8 +684,9 @@ public sealed partial class Window : IFrameWindow
         // after the restore draws it. A video still has to be served (ServiceUndrawnSources).
         // An app in the background stops here too, forced or not (docs/design/APP-LIFECYCLE.md):
         // on Android the surface is gone, and iOS ends an app that does GPU work off screen.
-        // So does a hidden one (Window.Hide), which draws again when it is shown.
-        if ((!evenIfMinimized && IsOutOfSight) || Application.InBackground)
+        // So does a hidden one (Window.Hide), which draws again when it is shown. And one whose
+        // graphics are lost while there are no new ones to draw with (Window.Graphics.cs).
+        if ((!evenIfMinimized && IsOutOfSight) || Application.InBackground || !GraphicsReady())
         {
             // A change that was only structure, style or layout has no paint dirt of its own,
             // and none of it is on screen: the root takes some for the restore. The structural
@@ -747,6 +762,10 @@ public sealed partial class Window : IFrameWindow
             PlatformWindow.SwapBuffers();
         }
         _perf.EndPresent();
+
+        // The graphics were gone before or during this frame, and it never reached the screen: the
+        // next makes new ones and draws it again.
+        if (PlatformWindow.GraphicsLost) _root.MarkPaintDirty();
 
         // A Vulkan surface whose swapchain is rebuilt for what this frame showed (an HDR video came
         // on screen or left it) draws the next frame on the new one, though nothing else changed.

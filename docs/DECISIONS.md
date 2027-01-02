@@ -1476,8 +1476,8 @@ Built (db783234): heroes are kept by their bytes (always the latest 2, up to 4 w
 and a hero let go is disposed at once: after 20 pages private 341.5 → 317.1 MB (−7.1 %), DXGI local
 148.9 → 137.7 (−7.5 %); a hero let go loads again on Back (2–4 blank frames against 1).
 
-Declined: dropping the decoded copy once Skia has uploaded it (−67 MB, about −20 % private). There
-is no device-loss path to make a texture again; a texture belongs to one window's `GRContext`; the
+Declined: dropping the decoded copy once Skia has uploaded it (−67 MB, about −20 % private). After
+a restart of the graphics driver the texture is made again from that copy; a texture belongs to one window's `GRContext`; the
 raster and capture paths need the pixels; and decoding again on demand would put 10–35 ms JPEG
 decodes on the UI thread. Not tried: a rest-time `PurgeUnusedResources` on Vulkan (about −70 MB at
 Aperture's Home), which is framework-wide and needs its own measurement.
@@ -1649,8 +1649,9 @@ they are not proposed again without the reason in hand:
   The nearest label decides instead, matching or not.
 - **Dropping an image's CPU bitmap after upload (19): declined.** The GPU copy is Skia's
   evictable cache; Vulkan drops textures on resize, each window has its own GPU context, and
-  the raster renderer, headless tests and `IntrinsicSize` read the CPU copy. HultUI handles no
-  device loss to re-upload from.
+  the raster renderer, headless tests and `IntrinsicSize` read the CPU copy. And after a restart
+  of the graphics driver every picture is uploaded again from it
+  ([THREADING.md](THREADING.md#when-the-graphics-driver-restarts)).
 - **A colour-space tag on `FromPixels` (20).** Only the Vulkan renderer could honour it, and
   decoding from files drops ICC profiles anyway. Converting to sRGB at decode is the better
   form, at low priority.
@@ -2081,6 +2082,22 @@ view stops with nothing to unregister. Pausing for a user who asked for less mot
 the usual one.
 
 **`SkiaImageSource` was left as it is**: a still picture, also of a GIF. An app that updates HultUI should not find its thumbnails moving.
+
+### Lost graphics are made again by the window, and the app is not told (2027-01-02)
+
+After a restart of the graphics driver a window makes its graphics again by itself ([THREADING.md](THREADING.md#when-the-graphics-driver-restarts)).
+What was chosen, and what was not:
+
+- **The sources are told, the app is not.** There is no `GraphicsLost` event on `Window` or `Application`: an app has nothing to do about
+  it, and what draws on the GPU hears it where its objects are (`IGpuImageSource.GraphicsLost`, `IGpuFrameRenderer.ReleaseGL`). An event can be
+  added if an app shows the need.
+- **Everything of the window's graphics goes, not just the device.** With Vulkan the instance, the device, the swapchain and the hidden OpenGL
+  context are made again, and with OpenGL the context. Keeping what might have survived would need a check for each on every driver.
+- **The renderer stays.** A window does not fall back from Vulkan to OpenGL, or to drawing on the CPU, while the driver is away. It
+  would come up on the fallback after each restart, without HDR for one. It waits and tries again instead.
+- **OpenGL asks for reset notification** (`LOSE_CONTEXT_ON_RESET`). Without it the driver does not say that it was reset, and some end the process.
+- **mpv's video track is switched off before its render context goes, and on again after.** Freeing the context under a playing video fails
+  the track, and a file without sound then ends.
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
