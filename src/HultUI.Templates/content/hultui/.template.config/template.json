@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Fredrik Hult",
+  "classifications": [ "Desktop", "UI", "HultUI" ],
+  "name": "HultUI App",
+  "description": "A desktop app for Windows and Linux, made with HultUI",
+  "groupIdentity": "HultUI.App",
+  "identity": "HultUI.App.CSharp",
+  "shortName": "hultui",
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "sourceName": "HultUIApp.1",
+  "defaultName": "HultUIApp",
+  "preferNameDirectory": true,
+  "symbols": {
+    "aot": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Publish as _native AOT",
+      "description": "Publish one native executable that needs no .NET on the machine it runs on. Publishing then needs the C++ build tools."
+    },
+    "skipRestore": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Skip restore",
+      "description": "Do not restore the project's packages when it is made."
+    }
+  },
+  "primaryOutputs": [
+    { "path": "HultUIApp.1.csproj" }
+  ],
+  "postActions": [
+    {
+      "id": "restore",
+      "condition": "(!skipRestore)",
+      "description": "Restore the packages the project needs.",
+      "manualInstructions": [ { "text": "Run 'dotnet restore'" } ],
+      "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
+      "continueOnError": true
+    }
+  ]
+}

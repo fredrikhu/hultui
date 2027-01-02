@@ -5,8 +5,16 @@ grid layout, fine-grained reactivity in the SolidJS mould, HarfBuzz text with
 full Unicode line breaking and BiDi, GPU rendering through SkiaSharp, and a
 headless host that lets an application be tested without a screen.
 
-Everything is `0.1.0-preview`: the framework is in real use by three
-applications built on it, and nothing about its API is stable yet.
+```bash
+dotnet new install HultUI.Templates
+dotnet new hultui -n MyApp
+```
+
+It runs on Windows, Linux and Android, and is published on
+[nuget.org](https://www.nuget.org/packages/HultUI). The source, the sample apps and
+the issues are on [GitHub](https://github.com/fredrikhu/hultui). Versions are `0.x`:
+a patch never breaks your app, and a minor version says what it breaks
+([Versions and stability](STABILITY.md)).
 
 ## Start here
 
@@ -50,9 +58,13 @@ applications built on it, and nothing about its API is stable yet.
 ## Reference
 
 - **[API reference](api/HultUI.yml)** — every public type, generated from the source.
+- **[Versions and stability](STABILITY.md)** — what a new version may change, and
+  what it never does.
+- **[Changelog](../CHANGELOG.md)** — what changed in each version, and what your app
+  has to do about it.
 - **[Design decisions](DECISIONS.md)** — the choices behind the framework, and
   the things that were measured and then declined.
-- **[Packaging](PACKAGING.md)** — what ships, and what has to happen before
-  anything is published.
+- **[Packaging](PACKAGING.md)** — what each package is, and what has to happen
+  before one is published.
 - **[WinForms interop](design/WINFORMS-INTEROP.md)** — hosting HultUI inside a
   WinForms application, spiked and costed.
