@@ -64,6 +64,20 @@ copied: Ctrl+C did nothing until the mouse had been pressed in the group.
 
 **What to do.** Nothing.
 
+### A pen is a pointer of its own
+
+**New.** What a pen does comes with `PointerType.Pen`, an ID of its own, and `PointerEvent.Pen`: how hard it presses, how it leans,
+which end is down and which of its buttons are held. It was the mouse before, in every window. Fingers on the window while a pen draws (the
+palm) press nothing. `HeadlessWindow` has a pen for tests (`PenDown`, `PenMove`, `PenTap`), and hosts can send `InputEvent.PenInput`.
+In a WinForms form too. A Godot game and a web view still get a pen as the mouse.
+
+**Changed.** On Android a pen scrolls what it is dragged over, as a finger does. `Window.PenScrolls = false` has it select and drag, as it
+does on a desktop. On Windows the barrel's button right-clicks when the tip comes down with it held, as in other Windows apps. It did so in the air.
+
+**What to do.** Nothing for an app that draws nothing. Code that asks `PointerType == PointerType.Mouse` to mean "not a finger" should ask for
+not `Touch`. A surface to draw on gets the width of its line from `e.Pen?.Pressure ?? 0.5f`. See `docs/PEN.md` and
+`samples/HultUI.Samples.Pen`.
+
 ## 0.1.0-preview.4 (2026-12-31)
 
 ### A tab in a text is blank, four spaces wide

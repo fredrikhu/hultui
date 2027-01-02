@@ -146,14 +146,16 @@ internal static unsafe class WindowsPen
         ClientToScreen(hwnd, &origin);
         if (message == WM_POINTERUPDATE && now.Pointer.HistoryCount > 1)
         {
-            const uint most = 64;
-            uint count = Math.Min(now.Pointer.HistoryCount, most);
-            var past = stackalloc PenInfo[(int)most];
-            if (GetPointerPenInfoHistory(pointer, &count, past))
+            uint count = now.Pointer.HistoryCount;
+            var past = count <= 32 ? stackalloc PenInfo[(int)count] : new PenInfo[count];
+            fixed (PenInfo* infos = past)
             {
-                // The newest first, which is the one the message is about.
-                for (int i = (int)Math.Min(count, most) - 1; i >= 0; i--) tracker.Report(Read(past[i], origin));
-                return true;
+                if (GetPointerPenInfoHistory(pointer, &count, infos))
+                {
+                    // The newest first, which is the one the message is about.
+                    for (int i = Math.Min((int)count, past.Length) - 1; i >= 0; i--) tracker.Report(Read(past[i], origin));
+                    return true;
+                }
             }
         }
         tracker.Report(Read(now, origin));

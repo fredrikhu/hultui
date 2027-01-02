@@ -182,6 +182,7 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [Reactivity Guide](docs/REACTIVITY.md) -- signals, computed values, effects, and components
 - [Animations](docs/ANIMATIONS.md) -- tweens, easing, chaining, and cancellation
 - [Drag and Drop](docs/DRAG-AND-DROP.md) -- internal element drag and OS file/text drops
+- [Pen Input](docs/PEN.md) -- pressure, tilt, eraser and barrel buttons, and the palm ignored
 - [Saving a PDF](docs/PDF.md) -- a window, an element or a page made for paper, as one page of PDF
 - [Custom Window Chrome](docs/CUSTOM-CHROME.md) -- borderless windows with custom title bars
 - [Multi-Window](docs/MULTI-WINDOW.md) -- multiple windows with shared state
@@ -245,6 +246,7 @@ these carry a whole product's worth of them.
 - [`HultUI.Samples.Animation`](samples/HultUI.Samples.Animation/) -- animation demos
 - [`HultUI.Samples.DragDrop`](samples/HultUI.Samples.DragDrop/) -- internal drag and OS file drops
 - [`HultUI.Samples.ZIndex`](samples/HultUI.Samples.ZIndex/) -- z-index layering
+- [`HultUI.Samples.Pen`](samples/HultUI.Samples.Pen/) -- a page to draw on with a pen, a finger or the mouse
 - [`HultUI.Samples.MultiWindow`](samples/HultUI.Samples.MultiWindow/) -- multi-window with shared state
 - [`HultUI.Samples.CustomChrome`](samples/HultUI.Samples.CustomChrome/) -- borderless window with custom title bar
 - [`HultUI.Samples.ThemedControl`](samples/HultUI.Samples.ThemedControl/) -- theming a control the app didn't write

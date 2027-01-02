@@ -102,6 +102,7 @@ The control shows it with `RootFactory = () => new Hud(state).Mount();`, and the
 | What the player does | Who gets it |
 |---|---|
 | Clicks or touches | HultUI, where it has a control, a background or a picture. The game elsewhere: in `_UnhandledInput`, or the Godot control behind |
+| Uses a pen | The same as the mouse: HultUI is not told how hard it presses ([PEN.md](PEN.md)) |
 | Presses a key | HultUI, while its control has Godot's focus. A key it has no use for goes on to `_UnhandledInput` |
 | Uses the gamepad | The same as a key |
 

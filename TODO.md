@@ -31,6 +31,8 @@ Nothing.
 - **A selection over many labels, as one for a screen reader** — each label of a `TextSelectionGroup` tells what is selected
   in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and nothing is said, nor
   of Ctrl+A when the focused line was selected already (docs/plans/24-reader-vm.md, 7.15). A text over the whole group would say it.
+- **Pens: what is left** — handwriting into a text field (Windows' and Android's own), tilt on Android (in `MotionEvent`, which SDL does
+  not read), and pressure in a Godot game and in a web page, which get a pen as the mouse. docs/design/PEN.md, §5.
 - **Right-to-left layout** — a mirrored window for apps in Hebrew or Arabic. Designed and tried. To be built
   when an app needs it, not before (decided 2026-12-31): docs/design/RIGHT-TO-LEFT.md.
 - **Graphite**, Skia's newer GPU backend — measured and declined on SkiaSharp 4.156 (2026-11-18,

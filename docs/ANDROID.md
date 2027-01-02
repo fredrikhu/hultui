@@ -154,6 +154,9 @@ Fingers are touch pointers, here and on desktop touchscreens:
 Pointer events say which pointer they come from: `PointerId` (the mouse is always
 `PointerEvent.MousePointerId`), `PointerType` and `IsPrimary`.
 
+**A stylus** scrolls, taps and holds as a finger does, and hovers as the mouse does. Its events say how hard it presses, and the palm of
+the hand that holds it is ignored: [PEN.md](PEN.md). `Window.PenScrolls = false` has it select and drag as on a desktop.
+
 Gestures (`docs/design/GESTURES.md`):
 - **A finger that moves 8 DIP scrolls** the innermost list or scroll view that can move that way,
   and the element it landed on gets `PointerCancel`, not a click. A sideways swipe on a shelf

@@ -134,6 +134,9 @@ element, call `MarkStyleDirty()`.
 
 You can also call `el.On<TEvent>(handler)` directly for any event type.
 
+**A pen is a pointer of its own**, and every pointer event it makes says how hard it presses, how it leans and which end is down
+(`PointerEvent.Pen`, null for the mouse and a finger): [PEN.md](PEN.md).
+
 **Work that needs the laid-out size goes in `.OnLayoutChanged`.** The element hears its border
 box (window coordinates, unscrolled) after the frame's layout and before that frame is drawn:
 after its first layout (`Previous` is null) and whenever its size or place changes after that:
