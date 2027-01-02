@@ -3,6 +3,23 @@
 Changes to HultUI that an app built on it may need to act on: what changed, why, and how to
 update the app. Newest first. Internal work that changes nothing an app sees is not listed here.
 
+## Unreleased
+
+### An app is asked before Windows signs out or shuts down
+
+**New.** `Application.SessionEnding` is raised when Windows is about to sign out, shut down or restart, or when an installer needs the app
+closed. A handler can have Windows wait for a save (`WaitFor`), or leave it to the user (`Block`), who sees the app's
+reason with "Shut down anyway" and "Cancel". `Application.SessionEndCancelled` is raised after "Cancel". In tests:
+`HeadlessSession.AskToEndSession`, `CancelSessionEnd` and `EndSession`.
+
+**Fixed.** When the session ends, `Application.Terminating` is raised, every window gets its `Closed`, and `Run()` returns. Windows ended the app without
+any of it, so what an app saves on a close was lost. On Linux, SIGTERM ended it the same way, and now closes it properly too.
+
+**What to do.** If your app can have unsaved work, handle `SessionEnding`. `CloseRequested` is not raised for it. What you save in `Closed`
+is now saved at a shutdown with no change. A translation gets two new strings, `HultUIStrings.SessionEndBusy` and `SessionEndNotSaved`.
+
+**Why.** See `docs/MULTI-WINDOW.md`, "When Windows signs out or shuts down".
+
 ## 0.2.0 (2027-01-02)
 
 ### Text fields can check spelling
@@ -87,21 +104,6 @@ publishes as one native executable.
 **New.** <https://fredrikhu.github.io/hultui/>: the guides, this changelog and an API reference, with search, for the latest release.
 
 **What to do.** Nothing.
-
-### An app is asked before Windows signs out or shuts down
-
-**New.** `Application.SessionEnding` is raised when Windows is about to sign out, shut down or restart, or when an installer needs the app
-closed. A handler can have Windows wait for a save (`WaitFor`), or leave it to the user (`Block`), who sees the app's
-reason with "Shut down anyway" and "Cancel". `Application.SessionEndCancelled` is raised after "Cancel". In tests:
-`HeadlessSession.AskToEndSession`, `CancelSessionEnd` and `EndSession`.
-
-**Fixed.** When the session ends, `Application.Terminating` is raised, every window gets its `Closed`, and `Run()` returns. Windows ended the app without
-any of it, so what an app saves on a close was lost. On Linux, SIGTERM ended it the same way, and now closes it properly too.
-
-**What to do.** If your app can have unsaved work, handle `SessionEnding`. `CloseRequested` is not raised for it. What you save in `Closed`
-is now saved at a shutdown with no change. A translation gets two new strings, `HultUIStrings.SessionEndBusy` and `SessionEndNotSaved`.
-
-**Why.** See `docs/MULTI-WINDOW.md`, "When Windows signs out or shuts down".
 
 ## 0.1.0-preview.4 (2026-12-31)
 
