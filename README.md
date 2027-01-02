@@ -29,6 +29,14 @@ A cross-platform UI framework for C#/.NET. Build desktop applications with a flu
 
 ## Quick Start
 
+```bash
+dotnet new install HultUI.Templates
+dotnet new hultui -n MyApp
+cd MyApp && dotnet run
+```
+
+Or write it yourself, in a console app with the `HultUI` package:
+
 ```csharp
 using HultUI;
 using HultUI.Core.Builders;
@@ -176,6 +184,8 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 
 ## Documentation
 
+**<https://fredrikhu.github.io/hultui/>** has all of it, with search and an API reference, for the latest release. The same guides are here:
+
 - [Getting Started](docs/GETTING-STARTED.md) -- create your first app step by step
 - [Layout Guide](docs/LAYOUT.md) -- flexbox layout in depth
 - [Elements Reference](docs/ELEMENTS.md) -- all built-in elements and their properties
@@ -193,6 +203,7 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [Accessibility](docs/ACCESSIBILITY.md) -- what an app has to do for WCAG 2.2 AA, and how to check it
 - [Headless Testing](docs/HEADLESS.md) -- drive an app with a virtual clock and assert on what it rendered
 - [NativeAOT](docs/NATIVE-AOT.md) -- publishing a self-contained native executable
+- [Versions and stability](docs/STABILITY.md) -- what a new version may change in your app, and what it never does
 - [Packaging](docs/PACKAGING.md) -- what ships, and the gates before anything is published
 - [Continuous Integration](docs/CI.md) -- the workflows, the GitHub-hosted runners they use, and the rules for a public repository
 - [Design Decisions](docs/DECISIONS.md) -- architectural rationale
@@ -208,10 +219,10 @@ one browsable site with [DocFX](https://dotnet.github.io/docfx/):
 dotnet tool restore && dotnet docfx docfx.json --serve
 ```
 
-CI builds it on every push with `--warningsAsErrors`, so a broken
+CI builds it on every pull request with `--warningsAsErrors`, so a broken
 `<see cref="..."/>` or a link to a page that moved fails the build rather than
-the published site. Nothing is deployed anywhere yet -- see
-[docs/PACKAGING.md](docs/PACKAGING.md).
+the published site. A release publishes it -- see
+[docs/PACKAGING.md](docs/PACKAGING.md#the-documentation-site).
 
 ## Apps
 
@@ -279,7 +290,8 @@ Report a vulnerability privately, not in a public issue: see [SECURITY.md](SECUR
 
 ## License
 
-[Mozilla Public License 2.0](LICENSE) (MPL-2.0).
+[Mozilla Public License 2.0](LICENSE) (MPL-2.0). The files the project templates make in your project are yours, under any terms
+you like.
 
 Third-party code and assets in the tree keep their own licenses, noted beside them:
 

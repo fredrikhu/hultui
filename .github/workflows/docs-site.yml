@@ -1,0 +1,103 @@
+# Publishes the documentation site (docfx.json) to GitHub Pages: https://fredrikhu.github.io/hultui/
+#
+# The site describes the packages people install, so a release publishes it: when nuget.yml has put
+# the packages of a hultui-vX.Y.Z tag on nuget.org, it starts this with the tag. A preview does not,
+# or the site would describe what most people do not have.
+#
+# By hand, with a tag, it publishes that release's site again. Without one it publishes main as it
+# is, for a correction that cannot wait, and every page says at its foot that it is main.
+#
+#     gh workflow run docs-site.yml [-f tag=hultui-v0.2.0]
+#
+# It always runs on main, whatever it builds: Pages takes a deployment from the default branch only
+# (the github-pages environment's rule).
+#
+# ci.yml's docs job builds the same site on every pull request and publishes nothing.
+# GitHub-hosted runners only (docs/CI.md).
+
+name: Docs site
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to publish the site of, hultui-vX.Y.Z (empty for main as it is)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-site
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      # What the foot of every page says, and where the API reference's links to the source go.
+      - name: What to publish
+        id: what
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            {
+              echo "ref=refs/heads/main"
+              echo "source=main"
+              echo "foot=HultUI's main branch on $(date -u +%Y-%m-%d), which can be ahead of the packages"
+            } >> "$GITHUB_OUTPUT"
+          else
+            [[ "$TAG" =~ ^hultui-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::Not a release's tag: '$TAG'"; exit 1; }
+            {
+              echo "ref=refs/tags/$TAG"
+              echo "source=$TAG"
+              echo "foot=HultUI ${TAG#hultui-v}"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ steps.what.outputs.ref }}
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # As ci.yml's docs job: DocFX loads the source generator as an analyzer, and does not build it.
+      - name: Restore tools, and build the source generator
+        run: |
+          dotnet tool restore
+          dotnet build src/HultUI.SourceGenerators/HultUI.SourceGenerators.csproj -c Release
+
+      - name: Build the site
+        env:
+          DOCFX_SOURCE_BRANCH_NAME: ${{ steps.what.outputs.source }}
+          FOOT: ${{ steps.what.outputs.foot }}
+        run: dotnet docfx docfx.json --warningsAsErrors -m "_appFooter=$FOOT"
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: artifacts/docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # No checkout: this job runs no code of the repository.
+    permissions:
+      pages: write     # the deployment
+      id-token: write  # how Pages knows that it comes from this workflow
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

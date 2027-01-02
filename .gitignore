@@ -41,3 +41,6 @@ TestResults/
 # What a CI job tests and what came of it (scripts/ci)
 /ci-tests.slnf
 /test-summary.json
+
+# Python, from running the scripts
+__pycache__/

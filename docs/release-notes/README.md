@@ -3,6 +3,7 @@
 What was built in HultUI, why, and what it took: the notes written as each piece of work was done, by date.
 Each says what was true on its day. What has changed since is in a later note, or added below with its own date.
 
+- [January 2027](2027-01.md)
 - [December 2026](2026-12.md)
 - [November 2026](2026-11.md)
 - [October 2026](2026-10.md)
