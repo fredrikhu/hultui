@@ -97,7 +97,9 @@ public sealed class AccessibilityNode
 
     /// <summary>
     /// How far this node's content is scrolled, in layout units: a scroll view's (a virtual
-    /// list's) offset; zero for anything that does not scroll. Its descendants' bounds have it
+    /// list's) offset; zero for anything that does not scroll. Across, it is to the left where that is
+    /// where the content goes on from the start (<see cref="AccessibleScrollExtent.RightToLeft"/>), and
+    /// negative then. Its descendants' bounds have it
     /// subtracted (<see cref="BoundingRect"/>), so a scroll moves them on screen and leaves them
     /// where they were within it (<see cref="UnscrolledRect"/>).
     /// </summary>
@@ -126,7 +128,7 @@ public sealed class AccessibilityNode
             var above = ScrollAbove();
             var viewport = s.Viewport;
             return new AccessibleScrollExtent(
-                new Rect(viewport.X - above.X, viewport.Y - above.Y, viewport.Width, viewport.Height), s.Content);
+                new Rect(viewport.X - above.X, viewport.Y - above.Y, viewport.Width, viewport.Height), s.Content) { RightToLeft = s.RightToLeft };
         }
     }
 
@@ -383,7 +385,7 @@ public sealed class AccessibilityNode
         if (Columns is not { } columns || (uint)column >= (uint)columns.Count
             || _extras?.Scroll is not { } s || !TryGetItemBox(s, row, RowCount, out var line, out offscreen))
             return false;
-        (box, bool across) = columns.Place(column, line, OnScreen(s.Viewport), s.Offset.X);
+        (box, bool across) = columns.Place(column, line, OnScreen(s.Viewport), Math.Abs(s.Offset.X), s.RightToLeft);
         offscreen |= across;
         return true;
     }
@@ -392,7 +394,7 @@ public sealed class AccessibilityNode
     /// -1 for none.</summary>
     internal int ColumnAt(int row, float x) =>
         Columns is { } columns && _extras?.Scroll is { } s && TryGetItemBox(s, row, RowCount, out var line, out _)
-            ? columns.ColumnAt(x, line, OnScreen(s.Viewport), s.Offset.X) : -1;
+            ? columns.ColumnAt(x, line, OnScreen(s.Viewport), Math.Abs(s.Offset.X), s.RightToLeft) : -1;
 
     /// <summary>A box in the content of the scroll views above, on screen.</summary>
     private Rect OnScreen(Rect inContent)
@@ -426,8 +428,10 @@ public sealed class AccessibilityNode
         if (placed is { } cell)
         {
             // Placed on both axes (a list in columns): out of the viewport when it misses it on either.
-            float across = cell.X - s.Offset.X;
-            box = new Rect(viewport.X - above.X + across, viewport.Y - above.Y + scrolled, cell.Width, height);
+            // Its place is from the side the content starts on.
+            float across = cell.X - Math.Abs(s.Offset.X);
+            box = new Rect(viewport.X - above.X + (s.RightToLeft ? viewport.Width - across - cell.Width : across),
+                viewport.Y - above.Y + scrolled, cell.Width, height);
             offscreen = across + cell.Width <= 0f || across >= viewport.Width || scrolled + height <= covered || scrolled >= viewport.Height;
             return true;
         }
@@ -440,20 +444,22 @@ public sealed class AccessibilityNode
     /// <summary>Gives the node its scroll view's geometry (<see cref="ScrollExtent"/>) and offset. The
     /// viewport is where it sits in the content of the scroll views above, as the node's own box
     /// (<see cref="UnscrolledRect"/>). While the tree is built.</summary>
-    internal void SetScrollView(Point offset, Rect viewport, Size content)
+    internal void SetScrollView(Point offset, Rect viewport, Size content, bool rightToLeft = false)
     {
         var scroll = Scroll;
         scroll.Offset = offset;
         scroll.Viewport = viewport;
         scroll.Content = content;
+        scroll.RightToLeft = rightToLeft;
         scroll.IsScrollView = true;
     }
 
     /// <summary>Whether the node's scroll view has <paramref name="offset"/>,
     /// <paramref name="viewport"/> (in the content of the views above) and
     /// <paramref name="content"/> now.</summary>
-    internal bool HasScrollView(Point offset, Rect viewport, Size content) =>
-        _extras?.Scroll is { IsScrollView: true } s && s.Offset == offset && s.Viewport == viewport && s.Content == content;
+    internal bool HasScrollView(Point offset, Rect viewport, Size content, bool rightToLeft) =>
+        _extras?.Scroll is { IsScrollView: true } s && s.Offset == offset && s.Viewport == viewport && s.Content == content
+            && s.RightToLeft == rightToLeft;
 
     /// <summary>
     /// Gives a scroll view's node in a tree that is out its scroll view's offset and geometry now
@@ -461,7 +467,7 @@ public sealed class AccessibilityNode
     /// thread reads the offset, the viewport and the content as they were or as they are, each
     /// set whole. The list it stands for stays.
     /// </summary>
-    internal void ReplaceScrollView(Point offset, Rect viewport, Size content)
+    internal void ReplaceScrollView(Point offset, Rect viewport, Size content, bool rightToLeft = false)
     {
         var extras = Extras;
         // The list it stands for, and the items it serves on demand, stay.
@@ -469,6 +475,7 @@ public sealed class AccessibilityNode
         scroll.Offset = offset;
         scroll.Viewport = viewport;
         scroll.Content = content;
+        scroll.RightToLeft = rightToLeft;
         scroll.IsScrollView = true;
         Volatile.Write(ref extras.Scroll, scroll);
     }
@@ -832,6 +839,7 @@ public sealed class AccessibilityNode
         public Rect Viewport;
         public Size Content;
         public bool IsScrollView;
+        public bool RightToLeft;
         public IAccessibleItemSource? Items;
         // A list served on demand: its items' number and the selected ones, ascending (Served).
         public int ItemCount;
@@ -1091,7 +1099,18 @@ internal readonly struct ServedItems(int count, int[]? selected)
 /// <param name="Viewport">The box its content scrolls in, on screen in layout units: the scroll of
 /// the views above it applied, not its own (<see cref="AccessibilityNode.ScrollOffset"/>).</param>
 /// <param name="Content">How big the content that scrolls in it is.</param>
-public readonly record struct AccessibleScrollExtent(Rect Viewport, Size Content);
+public readonly record struct AccessibleScrollExtent(Rect Viewport, Size Content)
+{
+    /// <summary>Whether the content starts on the right and goes on to the left: a scroll view in a
+    /// right-to-left part of an app.</summary>
+    public bool RightToLeft { get; init; }
+
+    /// <summary>How far the content is scrolled across from its left end, for a platform that counts from
+    /// there whichever side it starts on, where the node is at <paramref name="offset"/>
+    /// (<see cref="AccessibilityNode.ScrollOffset"/>).</summary>
+    public float ScrolledFromLeft(Point offset) =>
+        RightToLeft ? Math.Max(0f, Content.Width - Viewport.Width) + offset.X : offset.X;
+}
 
 /// <summary>
 /// The rows of a list of composite rows as a reader counts them (<see cref="AccessibilityNode.RowPlaces"/>):

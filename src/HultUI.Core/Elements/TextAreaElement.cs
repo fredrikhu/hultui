@@ -411,7 +411,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     // Scrollbar appearance — facades over the shared Scrollbar, which is where the arithmetic,
     // the painting and the hover expansion live. This is the bar down the side; one that does not wrap has
     // another along the bottom (_sideways), which looks as this one does.
-    private readonly Scrollbar _bar = new();
+    private readonly Scrollbar _bar;
     private void BarsAlike() => _sideways?.Bar.CopyFrom(_bar);
 
     public Color ScrollbarColor { get => _bar.TrackColor; set { _bar.TrackColor = value; BarsAlike(); } }
@@ -497,6 +497,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     public TextAreaElement()
     {
+        _bar = new Scrollbar(this);
         IsFocusable = true;
         Box.Padding = new Thickness(4, 8, 4, 8);
         // No font size of its own — see TextInputElement: a default here made the theme's
@@ -2574,8 +2575,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// by geometry, because the bar is painted over the text it scrolls.</summary>
     public void SetScrollbarHover(Point? position)
     {
-        _bar.SetHover(position is { } p && IsOverSideBar(p), this);
-        _sideways?.Bar.SetHover(position is { } q && IsOverBottomBar(q), this);
+        _bar.SetHover(position is { } p && IsOverSideBar(p));
+        _sideways?.Bar.SetHover(position is { } q && IsOverBottomBar(q));
     }
 
     public void UpdateScrollbarDrag(Point position)

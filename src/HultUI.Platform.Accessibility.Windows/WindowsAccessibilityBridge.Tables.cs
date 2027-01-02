@@ -106,7 +106,7 @@ public sealed partial class WindowsAccessibilityBridge
         float most = extent.Content.Width - extent.Viewport.Width;
         int column = table.Columns!.IndexOf(key);
         if (most <= 0f || column < 0) return;
-        float to = table.Columns.RevealOffset(column, extent.Content.Width, extent.Viewport.Width, table.ScrollOffset.X);
+        float to = table.Columns.RevealOffset(column, extent.Content.Width, extent.Viewport.Width, Math.Abs(table.ScrollOffset.X));
         _host.SetScrollPercent(tableId, Math.Clamp(to / most * 100.0, 0.0, 100.0), NoScroll);
     }
 }

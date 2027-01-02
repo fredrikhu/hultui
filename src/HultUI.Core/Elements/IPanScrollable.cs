@@ -9,6 +9,8 @@ namespace HultUI.Core.Elements;
 /// <see cref="TextAreaElement"/> and the rich text editor implement it; implement it on any other
 /// surface that scrolls content it owns. A finger that lands on it, or inside it, and moves past
 /// the touch slop along an axis it can still move in scrolls it 1:1, and a flick throws it.
+/// Across, positive is to the right whichever way a line goes: a finger's directions, which a
+/// surface laid out from right to left turns round itself.
 /// </summary>
 public interface IPanScrollable
 {
@@ -21,6 +23,7 @@ public interface IPanScrollable
     Point PanBy(float dx, float dy);
 
     /// <summary>The offset, so a gesture can carry its position across a rebuild that replaced
-    /// the surface under it.</summary>
+    /// the surface under it. Across, it grows to the right as <see cref="PanBy"/> does, so it is
+    /// negative in content that starts on the right.</summary>
     Point PanOffset { get; set; }
 }

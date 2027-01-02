@@ -90,7 +90,7 @@ public sealed class DevToolsOverlay
             var shiftedClip = new Rect(clip.X - scrollOffsetX, clip.Y - scrollOffsetY, clip.Width, clip.Height);
             ctx.PushClip(shiftedClip);
 
-            float childOffsetX = scrollOffsetX + sv.ScrollOffsetX;
+            float childOffsetX = scrollOffsetX + sv.ScrollShiftX;
             float childOffsetY = scrollOffsetY + sv.ScrollOffsetY;
 
             foreach (var child in element.Children)
@@ -164,7 +164,7 @@ public sealed class DevToolsOverlay
         {
             if (current is ScrollViewElement sv)
             {
-                x += sv.ScrollOffsetX;
+                x += sv.ScrollShiftX;
                 y += sv.ScrollOffsetY;
             }
             current = current.Parent;

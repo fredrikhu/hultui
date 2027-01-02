@@ -24,9 +24,9 @@ public partial class TextAreaElement
     // Such a cut starts at a multiple of this, so that a scroll mostly draws the string it drew before.
     private const int CutStep = 256;
 
-    private sealed class SidewaysScroll
+    private sealed class SidewaysScroll(TextAreaElement area)
     {
-        public readonly Scrollbar Bar = new();
+        public readonly Scrollbar Bar = new(area);
         public float Offset;
         // The widest line, as of the last pass over the line starts.
         public float Widest;
@@ -51,7 +51,7 @@ public partial class TextAreaElement
         set
         {
             if (WordWrap == value) return;
-            _sideways = value ? null : new();
+            _sideways = value ? null : new(this);
             _sideways?.Bar.CopyFrom(_bar);
             if (_sideways is { } sideways) sideways.Bar.ThemeThumb = _bar.ThemeThumb;
             // A width taken by its count is not the measured one to the bit, and wrapping compares those.

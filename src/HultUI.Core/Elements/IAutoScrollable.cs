@@ -30,6 +30,7 @@ public interface IAutoScrollable
     float ScrollOffsetY { get; set; }
 
     /// <summary>Moves the view by a scroll delta — positive is further down and further
-    /// right through the content. Returns true when something actually moved.</summary>
+    /// right through the content, as the pointer is from where it was pressed, whichever way a
+    /// line goes. Returns true when something actually moved.</summary>
     bool ScrollBy(float dx, float dy);
 }

@@ -28,16 +28,18 @@ public sealed partial class TableView<T>
     /// <summary>How much a key or a choice in the header's menu widens or narrows a column.</summary>
     private const float WidthStep = 20f;
 
-    private static readonly KeyChord WiderKey = new(KeyCode.Right, KeyModifiers.Ctrl);
-    private static readonly KeyChord NarrowerKey = new(KeyCode.Left, KeyModifiers.Ctrl);
+    /// <summary>Ctrl and the arrow to a column's end for wider, to its start for narrower: in a right-to-left
+    /// table Ctrl+Left is wider.</summary>
+    private static KeyChord WidthKey(Element? header, bool wider) =>
+        new(wider != (header is { IsRightToLeft: true }) ? KeyCode.Right : KeyCode.Left, KeyModifiers.Ctrl);
 
     // The live header row, for announcing the app's answer to a press from the pressed column's cell.
     private readonly Ref<Element> _headerRef = new();
 
     /// <summary>Whether Tab stops on the headers that do something: sort (Enter or Space), resize
-    /// (Ctrl+Left and Ctrl+Right), or open a menu (the Menu key or Shift+F10). On by default. Off for a
-    /// list that owns Tab itself (a two-pane file manager switches panes): it offers the same another
-    /// way, with <see cref="SortBy"/>, <see cref="SetWidth"/>, <see cref="FitWidth"/> and
+    /// (Ctrl+Right wider and Ctrl+Left narrower, the other way round in a right-to-left table), or open a
+    /// menu (the Menu key or Shift+F10). On by default. Off for a list that owns Tab itself (a two-pane
+    /// file manager switches panes): it offers the same another way, with <see cref="SortBy"/>, <see cref="SetWidth"/>, <see cref="FitWidth"/> and
     /// <see cref="SetVisible"/>.</summary>
     public bool HeadersTakeFocus { get; set; } = true;
 
@@ -275,8 +277,8 @@ public sealed partial class TableView<T>
             cell.On<KeyDownEvent>(e =>
             {
                 if (!ReferenceEquals(e.Target, e.CurrentTarget)) return;
-                bool wider = WiderKey.Matches(e);
-                if (resizable && (wider || NarrowerKey.Matches(e)))
+                bool wider = WidthKey(e.CurrentTarget, wider: true).Matches(e);
+                if (resizable && (wider || WidthKey(e.CurrentTarget, wider: false).Matches(e)))
                 {
                     ResizeFrom(e.CurrentTarget, column, WidthOf(column) + (wider ? WidthStep : -WidthStep));
                     e.StopPropagation = true;
@@ -316,6 +318,7 @@ public sealed partial class TableView<T>
         {
             var words = HultUIStrings.Current;
             float width = WidthOf(column);
+            var header = HeaderOf(column.Id);
             ContextMenuItem Resize(string label, KeyChord? chord, bool disabled, Func<float?> to) => new()
             {
                 Label = label,
@@ -324,8 +327,8 @@ public sealed partial class TableView<T>
                 IsDisabled = disabled,
                 Action = () => { if (to() is { } next) ResizeFrom(HeaderOf(column.Id), column, next); },
             };
-            items.Add(Resize(words.ColumnWider, WiderKey, width >= column.MaxWidth, () => WidthOf(column) + WidthStep));
-            items.Add(Resize(words.ColumnNarrower, NarrowerKey, width <= column.MinWidth, () => WidthOf(column) - WidthStep));
+            items.Add(Resize(words.ColumnWider, WidthKey(header, wider: true), width >= column.MaxWidth, () => WidthOf(column) + WidthStep));
+            items.Add(Resize(words.ColumnNarrower, WidthKey(header, wider: false), width <= column.MinWidth, () => WidthOf(column) - WidthStep));
             items.Add(Resize(words.ColumnFit, null, false, () => ContentWidth(column)));
         }
         bool first = items.Count > 0;
@@ -472,8 +475,8 @@ public sealed partial class TableView<T>
             _dragFrom = e.Position.X;
             _dragWidth = WidthOf(column);
             _dragGiven = _widths.TryGetValue(id, out float given) ? given : null;
-            // At the start edge, moving right makes the column narrower.
-            _dragSign = atStart ? -1f : 1f;
+            // At the start edge, moving right makes the column narrower; from right to left, at the other.
+            _dragSign = atStart != e.CurrentTarget.IsRightToLeft ? -1f : 1f;
         });
         grip.On<PointerMoveEvent>(e =>
         {
@@ -639,9 +642,13 @@ public sealed partial class TableView<T>
             if (!FrozenEdge) return;
             // Down the whole cell, so the rule runs unbroken from the header to the last row.
             var box = Layout.AbsoluteBorderBox;
-            float x = MathF.Round(box.Right) - 0.5f;
+            float x = EndRule(box);
             ctx.DrawLine(new Point(x, box.Y), new Point(x, box.Bottom), _rule, 1f);
         }
+
+        /// <summary>Where a line one unit wide goes inside the edge the cell ends at.</summary>
+        private protected float EndRule(in Rect box) =>
+            IsRightToLeft ? MathF.Round(box.X) + 0.5f : MathF.Round(box.Right) - 0.5f;
     }
 
     /// <summary>A header cell: a cell that lights under the pointer when it sorts, with a mark
@@ -705,7 +712,7 @@ public sealed partial class TableView<T>
             // A short mark at the cell's end, a third of its height in from top and bottom.
             var box = Layout.AbsoluteBorderBox;
             float inset = box.Height / 3f;
-            float x = MathF.Round(box.Right) - 0.5f;
+            float x = EndRule(box);
             ctx.DrawLine(new Point(x, box.Y + inset), new Point(x, box.Bottom - inset), _divider, 1f);
         }
     }
@@ -762,7 +769,7 @@ public sealed partial class TableView<T>
             if (Direction is not { } direction) return;
             var box = Layout.AbsoluteContentBox;
             // The chevron in the first 8 px: with no place drawn that is the whole box, as before.
-            float cx = box.X + 4f, cy = box.Y + box.Height / 2f;
+            float cx = FromStart(box, box.X + 4f), cy = box.Y + box.Height / 2f;
             float half = 3.5f, rise = direction == SortDirection.Ascending ? -1.75f : 1.75f;
             // A stroked chevron: up for ascending, down for descending.
             var left = new Point(cx - half, cy - rise);
@@ -773,7 +780,7 @@ public sealed partial class TableView<T>
             if (Priority > 0)
             {
                 _priorityText ??= Priority.ToString(CultureInfo.InvariantCulture);
-                ctx.DrawText(_priorityText, new Rect(box.X + 10, box.Y, box.Width - 10, box.Height),
+                ctx.DrawText(_priorityText, FromStart(box, new Rect(box.X + 10, box.Y, box.Width - 10, box.Height)),
                     ResolvedInherited, TextOverflow.Clip, 1);
             }
         }
@@ -827,7 +834,7 @@ public sealed partial class TableView<T>
             if (!PickedUp) return;
             const float width = 2f;
             var box = Layout.AbsoluteBorderBox;
-            ctx.DrawRect(new Rect(AtStart ? box.X : box.Right - width, box.Y, width, box.Height), _line);
+            ctx.DrawRect(FromStart(box, new Rect(AtStart ? box.X : box.Right - width, box.Y, width, box.Height)), _line);
         }
 
         protected internal override void ApplyTheme(Theme theme)

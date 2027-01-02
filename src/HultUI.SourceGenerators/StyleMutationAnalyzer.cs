@@ -72,7 +72,7 @@ public sealed class StyleMutationAnalyzer : DiagnosticAnalyzer
     private static readonly HashSet<string> MetricAffecting =
     [
         "FontFamily", "FontSize", "FontWeight", "FontSlant",
-        "LineHeight", "LetterSpacing", "TextAlign", "TextDirection",
+        "LineHeight", "LetterSpacing", "TextAlign", "TextDirection", "LayoutDirection",
     ];
 
     /// <summary>

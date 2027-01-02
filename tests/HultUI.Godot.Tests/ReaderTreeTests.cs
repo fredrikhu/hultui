@@ -166,6 +166,23 @@ public class ReaderTreeTests
             """.ReplaceLineEndings("\n"), reader.Read());
     }
 
+    /// <summary>Its columns go on to the left where lines start on the right, and the ones in view are found from there.</summary>
+    [Fact]
+    public void ALongListInColumnsFromRightToLeftHasTheItemsInViewAndTheNextOnes()
+    {
+        var list = List(3000).Flow(ListFlow.Columns, 110);
+        list.LayoutDirection(Core.Layout.LayoutDirection.Rtl);
+        using var reader = new Reader(Box.New().Width(220).Children(list));
+        Assert.Equal(Enumerable.Range(0, 5).Select(i => $"item {i}"), Items(reader));
+        Assert.Equal(new Rect(110, 20, 110, 20), reader.BoxOf("item 1"));
+        Assert.Equal(new Rect(0, 20, 110, 20), reader.BoxOf("item 3"));
+
+        list.ScrollOffsetX = 110 * 500;
+        reader.Frame();
+        Assert.Equal(Enumerable.Range(999, 6).Select(i => $"item {i}"), Items(reader));
+        Assert.Equal(new Rect(110, 0, 110, 20), reader.BoxOf("item 1000"));
+    }
+
     [Fact]
     public void ALongListHasTheItemsInViewAndTheNextOnes()
     {

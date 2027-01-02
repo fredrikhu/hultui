@@ -88,7 +88,9 @@ public interface IAccessibleItemSource
 
     /// <summary>
     /// Where item <paramref name="index"/> sits in the container's content space, both axes: for
-    /// a container that lays its items out in columns as well as rows. Wins over
+    /// a container that lays its items out in columns as well as rows. Across it is measured from the
+    /// side a line starts on, the right one in a right-to-left container
+    /// (<see cref="Element.IsRightToLeft"/>). Wins over
     /// <see cref="ItemBounds"/>; null (the default) falls back to it. Must be cheap, and must not
     /// realize the item: it may be asked for every item, and off the UI thread.
     /// </summary>

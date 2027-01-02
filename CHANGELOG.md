@@ -29,6 +29,21 @@ your app did not choose.
 
 **Why.** See `docs/ELEMENTS.md` §8 and `docs/DECISIONS.md`.
 
+### An app can be laid out from right to left
+
+**New.** `app.LayoutDirection = LayoutDirection.Rtl` lays every window out as its mirror image, for an app shown in Hebrew, Arabic or
+another language read from the right. `Left` in padding, margins, borders, corners and `Position` is then the side a line starts on, so an
+app's layout code stays as it is. `.LayoutDirection(LayoutDirection.Ltr)` keeps a part of it, such as code, as it was. New beside it:
+`Element.IsRightToLeft`, `FromStart` and `AlongLine` for elements that draw and handle keys themselves, `.MirroredWhenRightToLeft()` for a picture that
+points along the line, `TextDirection.AnyRtl`, and `ScrollEvent.RemainingAlongLine`.
+
+It is being built. The layout, text, pictures, scrolling, lists and tables turn. Controls that draw their own parts, menus and text fields
+do not yet.
+
+**What to do.** Nothing for an app that reads from the left.
+
+**Why.** See `docs/RIGHT-TO-LEFT.md`.
+
 ### Text areas for code
 
 **New.** A `TextArea` can be one for code, a script or JSON:

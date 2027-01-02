@@ -216,6 +216,7 @@ public static class ElementProperties
             Add(rows, "Align", resolved.TextAlign, TextAlign.Start);
             Add(rows, "Decoration", resolved.Decoration, TextDecoration.None);
             Add(rows, "Direction", resolved.TextDirection, TextDirection.Ltr);
+            Add(rows, "Layout direction", resolved.LayoutDirection, LayoutDirection.Ltr);
             Add(rows, "Line height", resolved.LineHeight, 0f);
             Add(rows, "Letter spacing", resolved.LetterSpacing, 0f);
             Add(rows, "Cursor", resolved.Cursor, CursorType.Default);

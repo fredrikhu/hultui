@@ -131,7 +131,7 @@ public sealed partial class Window
         if (vx == 0f && vy == 0f) return;   // back inside the dead zone: parked, not finished
 
         // A scroll view hears it as the user's (UserScrolled); a text area has no listener to tell.
-        if (_autoScrollTarget is ScrollViewElement view) view.ScrollByUser(vx * dt, vy * dt);
+        if (_autoScrollTarget is ScrollViewElement view) view.ScrollByUser(view.AlongLine(vx * dt), vy * dt);
         else _autoScrollTarget.ScrollBy(vx * dt, vy * dt);
 
         // Speed in layout units per second from the pointer's displacement on one axis,

@@ -119,7 +119,7 @@ public sealed partial class Window
         page.AddChild(save.Content!);
         try
         {
-            StyleResolver.Resolve(page, theme);
+            StyleResolver.Resolve(page, theme, Application.LayoutDirection);
             new LayoutEngine(PlatformWindow.Surface.MeasureContext)
                 .PerformLayout(page, width, float.PositiveInfinity, forceRootFill: false);
             return Page(page, theme, save.Options);

@@ -22,7 +22,8 @@ public interface ISidewaysScroller
     /// vertical axis, whether a middle press starts an autoscroll or is just a middle press.</summary>
     bool CanScrollSideways { get; }
 
-    /// <summary>Moves the content by <paramref name="dx"/> — positive is further right through
-    /// it, the same sense as <c>ScrollOffsetX</c>. Returns true when something actually moved.</summary>
+    /// <summary>Moves the content by <paramref name="dx"/> — positive is further along a line
+    /// through it, the same sense as <c>ScrollOffsetX</c>: to the right, or to the left where a line
+    /// starts on the right. Returns true when something actually moved.</summary>
     bool ScrollSidewaysBy(float dx);
 }

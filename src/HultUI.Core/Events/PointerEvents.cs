@@ -201,6 +201,18 @@ public sealed class ScrollEvent : ElementEvent
     public float RemainingDeltaY => ConsumedY ? 0 : ScrollDeltaY;
 
     /// <summary>
+    /// <see cref="RemainingDeltaX"/> along a line of the element that is handling the event: positive is
+    /// back towards where its lines start. The same where they go from left to right. From right to left
+    /// (<see cref="Element.IsRightToLeft"/>) a wheel tilted, or two fingers moved, sideways is turned round,
+    /// as the content goes on to the left there; a wheel turned with Shift held is not: down is on, along
+    /// a line as down a page. What to scroll content that goes along a line by.
+    /// </summary>
+    public float RemainingAlongLine => RemainingAlong(CurrentTarget is { IsRightToLeft: true });
+
+    /// <summary><see cref="RemainingAlongLine"/> for lines that go the way <paramref name="rtl"/> says.</summary>
+    internal float RemainingAlong(bool rtl) => rtl && !ShiftTurnsSideways ? -RemainingDeltaX : RemainingDeltaX;
+
+    /// <summary>
     /// Whether <paramref name="scroller"/> may use this event. False while a wheel gesture that
     /// started on another scroller is still going: a page being scrolled keeps scrolling when a
     /// list inside it passes under the pointer, rather than the list taking over halfway down —

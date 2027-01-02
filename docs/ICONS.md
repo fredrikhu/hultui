@@ -50,6 +50,10 @@ static class Icons { public const string Branch = "git-branch"; }
 
 `Junction.Tests.IconNameTests` reflects over exactly such a class and asserts every constant is in the bundle. Copy that pattern rather than sprinkling literals — the check belongs to the app that owns the constants, not to the icon library.
 
+**Icons that point along the line turn by themselves** in a [right-to-left layout](RIGHT-TO-LEFT.md): `arrow-left`, `caret-right`, `sign-out`,
+`sidebar` and the like. A clock or a check mark does not. Artwork of your own says so on its source
+(`SkiaImageSource.MirroredWhenRightToLeft`) or on the element (`.MirroredWhenRightToLeft()`).
+
 ### File icons
 
 ```csharp

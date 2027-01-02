@@ -36,6 +36,18 @@ public class PhosphorTests
         }
     }
 
+    /// <summary>An arrow on points the other way where lines start on the right, and a clock does not go
+    /// round backwards. A name of the turned ones that is not in the set would be a slip.</summary>
+    [Fact]
+    public void WhatPointsAlongTheLine_IsTurnedFromRightToLeft()
+    {
+        foreach (var name in (string[])["caret-right", "arrow-left", "sidebar", "sign-out"])
+            Assert.True(Phosphor.Source(name, 16f, Color.White)!.MirroredWhenRightToLeft, name);
+        foreach (var name in (string[])["clock", "magnifying-glass", "check", "play", "caret-down"])
+            Assert.False(Phosphor.Source(name, 16f, Color.White)!.MirroredWhenRightToLeft, name);
+        Assert.All(Phosphor.PointsAlongTheLine, name => Assert.True(Phosphor.Has(name), name));
+    }
+
     [Fact]
     public void AnUnknownNameIsSurvivable()
     {
