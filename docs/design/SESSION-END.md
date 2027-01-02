@@ -59,7 +59,7 @@ HultUI:
 | "Cancel" while the end is held | No window is told. `GetSystemMetrics(SM_SHUTTINGDOWN)` goes back to 0 after 25 ms, and the process lives on |
 | A no from a window without a reason text | Ignored where the app has a hidden window, also when another of its windows has the text |
 | Nobody clicks for 60 s | Windows cancels, and locks the computer |
-| An installer (Restart Manager) | Waits 5 s for the question, then 35 s for the end. Then it gives up with error 351, and the app is not told |
+| An installer (Restart Manager) | Waits 5 s for the question, then 35 s for the end. 5 s into the end it sends every window `WM_CLOSE`, hidden ones too. After the 35 s it gives up with error 351 |
 
 ### What follows from it
 
@@ -71,6 +71,8 @@ HultUI:
 - **The end is held until the app has closed its windows**, and then up to five seconds for the process to go by itself. An app that takes
   over four seconds and gave no reason gets "Still working." too, or Windows would end it a second later.
 - **A "Cancel" in the end** is found by looking at `SM_SHUTTINGDOWN` ten times a second. The app stays open and gets `SessionEndCancelled`.
+- **`WM_CLOSE` does nothing while the end is held.** It is the installer's, and taken for the user's it closed an app in the middle of its save.
+  The app closes its windows itself when it is done.
 - **A forced question** (`ENDSESSION_CRITICAL`, after "Shut down anyway") is answered at once. The app is asked all the same, and what it waits
   for is waited for when the session ends.
 - **A block always has a text**, `HultUIStrings.SessionEndNotSaved` where a handler threw or work failed.
@@ -86,8 +88,11 @@ on a lock takes messages on an STA thread. So a window asks only while the UI th
 (`SDL3Window.AtRest`). Otherwise, and for an app in the tray, it leaves the question to the hidden window, which brings it to the
 loop. That window has the app's title and icon.
 
-An app that holds the end for over five seconds is still listed twice: its windows are on screen, and the hidden one waits. Hiding them for that
-time would leave one line, but they would have to be brought back after a "Cancel", maximized or not.
+An app that holds the end for over five seconds is still listed twice: its windows are on screen, and the hidden one waits. So is one whose
+save fails within the first four seconds. Hiding the windows for that time would leave one line, but they would have to be brought back after a
+"Cancel", maximized or not.
+
+The screen with "Cancel" comes up to nine seconds into a save: four for the question, and Windows' own five for the end.
 
 ## 4. Linux: SIGTERM
 

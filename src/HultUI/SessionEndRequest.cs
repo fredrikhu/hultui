@@ -55,8 +55,8 @@ public sealed class SessionEndRequest
 
     /// <summary>
     /// Has the session wait until <paramref name="work"/> is done: a document on its way to the disk, a
-    /// copy that should not stop in the middle. The app goes on running meanwhile. After about five seconds
-    /// Windows shows <paramref name="reason"/> beside the app's name, with "Shut down anyway" and "Cancel".
+    /// copy that should not stop in the middle. The app goes on running meanwhile. After five to nine
+    /// seconds Windows shows <paramref name="reason"/> beside the app's name, with "Shut down anyway" and "Cancel".
     /// Work that fails blocks the session, as <see cref="Block"/> does, and its exception goes to
     /// <see cref="Application.UnhandledException"/>. After about four seconds it is too late to block, and
     /// <see cref="Application.SessionEnding"/> is raised again instead, with <see cref="CanBlock"/> false.

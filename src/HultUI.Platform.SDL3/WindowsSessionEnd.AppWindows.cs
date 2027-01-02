@@ -64,6 +64,10 @@ internal sealed unsafe partial class WindowsSessionEnd
             case WM_ENDSESSION when wParam == 0:
                 ShutdownBlockReasonDestroy(hwnd);
                 break;
+            // An installer sends it to every window five seconds into the end. Taken for the user's, it closed an
+            // app in the middle of its save. The app closes its windows itself when it is done.
+            case WM_CLOSE when t_app is { _ending: true, _disposed: false }:
+                return 0;
             case WM_NCDESTROY:
                 RemoveWindowSubclass(hwnd, &AppProc, AppSubclassId);
                 if (t_app is { } left && left._windows.Remove(hwnd))

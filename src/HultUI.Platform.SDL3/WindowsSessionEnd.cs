@@ -45,6 +45,7 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
     private readonly ISessionEndFollower _follower;
     private readonly AutoResetEvent _changed = new(false);
     private volatile bool _disposed;
+    private volatile bool _ending;   // from the end until a "Cancel"
     private volatile nint _window;
     private readonly string? _title;
     private volatile SessionEndAsk? _ask;      // the last one, until the session goes on
@@ -118,6 +119,9 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
                     if (wParam != 0) watch.Ends((uint)lParam);
                     else watch.Stays();
                     return 0;
+                // An installer sends it to every window five seconds into the end.
+                case WM_CLOSE:
+                    return 0;
             }
         }
         return DefSubclassProc(hwnd, message, wParam, lParam);
@@ -155,6 +159,7 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
 
     private void Ends(uint flags)
     {
+        _ending = true;
         var ask = Begin(_window, flags, canBlock: false);
         _follower.SessionEnds(ask);
         long started = Environment.TickCount64;
@@ -183,6 +188,7 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
     private void Stays()
     {
         _ask = null;
+        _ending = false;
         ShowNothing();
         _follower.SessionStays();
     }
@@ -238,7 +244,7 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
 
     // ──── Win32 ────
 
-    private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016;
+    private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016, WM_CLOSE = 0x0010;
     private const uint ENDSESSION_CLOSEAPP = 0x1, ENDSESSION_CRITICAL = 0x40000000, ENDSESSION_LOGOFF = 0x80000000;
     private const uint WS_POPUP = 0x80000000;
     private const uint INFINITE = 0xFFFFFFFF, QS_ALLINPUT = 0x04FF, MWMO_INPUTAVAILABLE = 4, PM_REMOVE = 1;

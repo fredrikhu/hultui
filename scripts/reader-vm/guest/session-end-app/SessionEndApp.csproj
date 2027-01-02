@@ -9,6 +9,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyTitle>Session end sample</AssemblyTitle>
+    <!-- To see that Windows' shutdown screen shows the app's own. -->
+    <ApplicationIcon>..\..\..\..\apps\Junction\Assets\junction.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

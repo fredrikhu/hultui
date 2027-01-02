@@ -101,7 +101,7 @@ app.SessionEnding += request =>
 
 - **Say nothing and the session may end.** An app with no handler never holds Windows up.
 - **`Block(reason)`** lets the user decide. Windows shows the reason beside the app's name, with "Shut down anyway" and "Cancel". Keep it to one short sentence.
-- **`WaitFor(work, reason)`** holds the shutdown until the task is done, while the app goes on running. Windows shows the reason after about five seconds. Work that fails blocks, as `Block` does, and its exception goes to `Application.UnhandledException`. Later than about four seconds it cannot block any more: `SessionEnding` is then raised again with `CanBlock` false.
+- **`WaitFor(work, reason)`** holds the shutdown until the task is done, while the app goes on running. Windows shows the reason after five to nine seconds. Work that fails blocks, as `Block` does, and its exception goes to `Application.UnhandledException`. Later than about four seconds it cannot block any more: `SessionEnding` is then raised again with `CanBlock` false.
 - **The user can still end it.** "Shut down anyway" leaves an app that blocked about a second, and ends one that waits for a save at once. Write files so that a half-written one is never left: to a new file, then `File.Move` over the old. An installer waits about 35 seconds.
 - **Both must be called before the handler's first `await`.** Later they throw: the system has its answer by then.
 - **`request.Reason`** says which it is: `ShutDown`, `SignOut`, or `CloseApp`, an installer that needs this app closed.

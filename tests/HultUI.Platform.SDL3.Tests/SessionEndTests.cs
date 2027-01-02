@@ -33,7 +33,7 @@ public sealed class SessionEndTests
         }
     }
 
-    private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016;
+    private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016, WM_CLOSE = 0x0010;
     private const uint CloseApp = 1, Critical = 0x40000000, LogOff = 0x80000000;
 
     private static Task<nint> Send(nint window, uint message, nint wParam, uint flags) =>
@@ -246,6 +246,41 @@ public sealed class SessionEndTests
         {
             DestroyWindow(window);
             DestroyWindow(second);
+        }
+    }
+
+    /// <summary>An installer that closes the app sends every window <c>WM_CLOSE</c> five seconds into the end. It
+    /// closed an app in the middle of its save.</summary>
+    [Fact]
+    public async Task Windows_WhileTheAppSavesAtTheEnd_NothingClosesItsWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var before = WindowsSessionEnd.ShuttingDown;
+        bool ending = true;
+        WindowsSessionEnd.ShuttingDown = () => Volatile.Read(ref ending);
+        var (watch, app, hidden) = Start();
+        using var _ = watch;
+        nint window = OnScreen("Report.txt", watch);
+        try
+        {
+            var end = Send(hidden, WM_ENDSESSION, 1, CloseApp);
+            app.Next("ends");
+            SendMessageW(window, WM_CLOSE, 0, 0);
+            SendMessageW(hidden, WM_CLOSE, 0, 0);
+            Assert.True(IsWindow(window) && IsWindow(hidden));
+            SpinWait.SpinUntil(() => end.IsCompleted, 300);   // the end has been seen to be one
+            Volatile.Write(ref ending, false);
+            Assert.True(SpinWait.SpinUntil(() => end.IsCompleted, 10_000));
+
+            // Called off: the user closes windows again.
+            SendMessageW(window, WM_CLOSE, 0, 0);
+            Assert.False(IsWindow(window));
+            await end;
+        }
+        finally
+        {
+            WindowsSessionEnd.ShuttingDown = before;
+            DestroyWindow(window);
         }
     }
 
