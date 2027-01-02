@@ -26,7 +26,7 @@ In the game's `.csproj`, set the target framework and add the package:
 </PropertyGroup>
 
 <ItemGroup>
-  <PackageReference Include="HultUI.Godot" Version="0.1.0-preview.*" />
+  <PackageReference Include="HultUI.Godot" Version="0.2.*" />
 </ItemGroup>
 ```
 
