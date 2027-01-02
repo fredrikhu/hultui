@@ -66,6 +66,7 @@ Each page is made when the dialog asks for it, for the paper picked then. So an 
 that moment, not as it was when `Print` was called. Content made for paper is mounted once and unmounted when the dialog is done.
 
 On Android the print screen covers the app, which is then in the background. The pages are made there all the same.
+On a new device no printer is picked, and Android shows its Print button once the user picks one, or "Save as PDF".
 
 ## In a test
 

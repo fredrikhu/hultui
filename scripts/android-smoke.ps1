@@ -130,11 +130,11 @@ function ReadScreen {
     }
 }
 
-# Taps what has a resource id in the system's own screens, once it is there.
-function TapOn([string] $id, [int] $seconds) {
+# Taps what has a resource id, or a text, in the system's own screens, once it is there.
+function TapOn([string] $what, [int] $seconds) {
     $deadline = (Get-Date).AddSeconds($seconds)
     do {
-        $node = try { ([xml](ReadScreen)).SelectNodes('//node') | Where-Object { $_.GetAttribute('resource-id') -match $id -and $_.GetAttribute('enabled') -eq 'true' } | Select-Object -First 1 } catch { }
+        $node = try { ([xml](ReadScreen)).SelectNodes('//node') | Where-Object { ($_.GetAttribute('resource-id') -match $what -or $_.GetAttribute('text') -match $what) -and $_.GetAttribute('enabled') -eq 'true' } | Select-Object -First 1 } catch { }
         $box = if ($node) { [regex]::Match($node.GetAttribute('bounds'), '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$') }
         if ($box -and $box.Success) {
             $n = 1..4 | ForEach-Object { [int]$box.Groups[$_].Value }
@@ -144,7 +144,7 @@ function TapOn([string] $id, [int] $seconds) {
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
     # What was there instead. The view tree is read from the activity: uiautomator has no dump of a screen that keeps moving.
-    Write-Host "nothing to tap for '$id'. uiautomator: $(Adb shell uiautomator dump /sdcard/ui.xml 2>&1)"
+    Write-Host "nothing to tap for '$what'. uiautomator: $(Adb shell uiautomator dump /sdcard/ui.xml 2>&1)"
     try {
         ([xml](ReadScreen)).SelectNodes('//node') | Where-Object { $_.GetAttribute('text') -or $_.GetAttribute('content-desc') } |
             ForEach-Object { Write-Host "  $($_.GetAttribute('resource-id')) '$($_.GetAttribute('text'))' '$($_.GetAttribute('content-desc'))' enabled $($_.GetAttribute('enabled')) $($_.GetAttribute('bounds'))" }
@@ -249,12 +249,13 @@ try {
         $over = WaitFor { Adb shell dumpsys activity activities } 'ResumedActivity.*printspooler' 20
         Check "printing: three pages, made behind the print screen ($way)" ($over -and $made -match 'page 3 of 3') $made
         if ($way -eq 'printed') {
-            # The preview is there when the print button is. Then the system asks where the PDF goes.
-            Adb shell rm -f "/sdcard/Download/HultUI*.pdf" | Out-Null
+            # A new device says "Select a printer", and has no print button until one is picked. Then the system asks where the PDF goes.
+            Adb shell 'rm -f /sdcard/Download/HultUI\ smoke\ test*.pdf' | Out-Null
+            $printer = (TapOn 'printspooler:id/destination_spinner$|^Select a printer$' 30) -and (TapOn '^Save as PDF$' 15)
             $button = TapOn 'printspooler:id/print_button$' 30
             Shot 'printing'
             $save = TapOn '^android:id/button1$' 30
-            $detail = "print button: $button, save button: $save"
+            $detail = "printer: $printer, print button: $button, save button: $save"
         }
         else {
             Start-Sleep -Seconds 2
@@ -271,7 +272,7 @@ try {
                 Select-Object -Last 80 | ForEach-Object { Write-Host $_ }
         }
     }
-    $pdf = WaitFor { Adb shell "head -c 4 /sdcard/Download/HultUI*.pdf" } '%PDF' 20
+    $pdf = WaitFor { Adb shell 'head -c 4 /sdcard/Download/HultUI\ smoke\ test*.pdf 2>/dev/null' } '%PDF' 20
     Check 'printing: "Save as PDF" writes one' ([bool]$pdf) "$pdf"
     Shot 'printed'
 }
