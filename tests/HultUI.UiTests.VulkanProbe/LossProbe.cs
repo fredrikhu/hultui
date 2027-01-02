@@ -39,12 +39,12 @@ internal static class LossProbe
     /// "probe: ready" and waits that long for the driver to be restarted by somebody else, in the real
     /// frame loop, and then checks as it does after a played loss. At rest, or drawing at the display's
     /// rate with <c>--busy</c>; a video plays, or is paused first with <c>--paused</c>. Exits 6 when
-    /// nothing was lost.</summary>
+    /// nothing was lost, and 1 when the graphics were lost and never came back.</summary>
     public static int RealSeconds;
     public static bool Busy, Paused;
 
-    /// <summary>Waits for a real loss to come and go. False when none came in time, or no graphics after it.</summary>
-    private static bool WaitForRealLoss(Application app)
+    /// <summary>Waits for a real loss to come and go. 0 when it did, and otherwise what to exit with.</summary>
+    private static int WaitForRealLoss(Application app)
     {
         var sdl = (SDL3Window)app.PrimaryWindow.PlatformWindow;
         var old = sdl.Surface;
@@ -67,7 +67,7 @@ internal static class LossProbe
         });
         if (!lost) Console.WriteLine("probe: nothing was lost");
         else Console.WriteLine($"probe: {(sdl.GraphicsLost ? "no new graphics yet" : "new graphics")} {DateTime.Now:HH:mm:ss.fff}");
-        return lost && !sdl.GraphicsLost;
+        return !lost ? 6 : sdl.GraphicsLost ? 1 : 0;
     }
 
     public static int Run(RendererKind renderer, string point, int losses)
@@ -96,7 +96,7 @@ internal static class LossProbe
 
         if (RealSeconds > 0)
         {
-            if (!WaitForRealLoss(app)) return 6;
+            if (WaitForRealLoss(app) is var exit and not 0) return exit;
             Settle(app);
             ok &= Check(app, "after", gpu);
             Console.WriteLine($"probe: own source told {own.Lost}, shown sink prepared {shown.Prepared} released {shown.Released}, "
@@ -281,11 +281,13 @@ internal static class LossProbe
         Console.WriteLine($"probe: {((SDL3Window)window.PlatformWindow).DescribeGraphics()}");
         Console.WriteLine($"probe: {player.State}, {player.VideoSize}, {player.SinkMode}");
         bool ok = true;
+        int waited = 0;
         if (RealSeconds > 0)
         {
             if (Paused) player.Pause();
             Run(app, 300);
             ok = Lose(Paused ? "paused" : "playing", Paused ? PlaybackState.Paused : PlaybackState.Playing, still: Paused);
+            if (waited != 0) return waited;
             Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
             return ok ? 0 : 1;
         }
@@ -311,7 +313,7 @@ internal static class LossProbe
             var at = player.Position;
             RestoredAt.SetValue(window, 0L);
             if (RealSeconds == 0) window.SimulateGraphicsLoss();
-            else if (!WaitForRealLoss(app)) return false;
+            else if ((waited = WaitForRealLoss(app)) != 0) return false;
             long start = Stopwatch.GetTimestamp();
             while (RealSeconds == 0 && !window.PlatformWindow.GraphicsLost && Stopwatch.GetElapsedTime(start).TotalSeconds < 2) Run(app, 1);
             double back = double.NaN;
@@ -390,7 +392,7 @@ internal static class LossProbe
         {
             RestoredAt.SetValue(app.PrimaryWindow, 0L);
             if (RealSeconds == 0) app.PrimaryWindow.SimulateGraphicsLoss();
-            else if (!WaitForRealLoss(app)) return 6;
+            else if (WaitForRealLoss(app) is var exit and not 0) return exit;
             Run(app, 100);
             ok = Becomes($"after {loss}, standing still", loss % 2 == 1 ? new(0, 255, 0) : new(255, 0, 255), 5);
             _ = page.ExecuteScriptAsync($"document.body.style.background = '{(loss % 2 == 1 ? "#FF00FF" : "#00FF00")}'");
