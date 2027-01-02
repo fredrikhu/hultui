@@ -390,6 +390,7 @@ public sealed partial class StringsTests
         nameof(HultUIStrings.WindowsCredentialManager), nameof(HultUIStrings.DesktopKeyring), nameof(HultUIStrings.DeviceSecureStorage),
         nameof(HultUIStrings.ProgramNotInstalled), nameof(HultUIStrings.OtherSettingWins), nameof(HultUIStrings.SystemSettingWins),
         nameof(HultUIStrings.DefaultNotSaved), nameof(HultUIStrings.ProgramNeedsTerminal), nameof(HultUIStrings.NothingOpensFiles),
+        nameof(HultUIStrings.SessionEndBusy), nameof(HultUIStrings.SessionEndNotSaved),
     ];
 
     /// <summary>The palette open with more commands than it shows.</summary>

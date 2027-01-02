@@ -361,8 +361,9 @@ from a worker to its frame, median 16.2 → 0.6 ms (it waited for the next tick)
 
 **Closing belongs to the form.** A control's `Window` is never asked to close by the system:
 the form is, so `Window.CloseRequested` is not raised under this host. An app that asks
-"Close? There is unsaved work" handles `Form.FormClosing` and sets `e.Cancel`. So do hiding, the tray and the task
-bar: `Window.Hide` does nothing, `Window.Progress` shows nowhere and `TrayIcon.IsSupported` is false. A form has
+"Close? There is unsaved work" handles `Form.FormClosing` and sets `e.Cancel`. That covers Windows shutting down too,
+with the `CloseReason` `WindowsShutDown`; `Application.SessionEnding` is not raised. Hiding, the tray and the task
+bar also belong to the form: `Window.Hide` does nothing, `Window.Progress` shows nowhere and `TrayIcon.IsSupported` is false. A form has
 `Hide()` and `NotifyIcon`.
 
 **`HultUIControl`** is the mount point. It creates its GL context in

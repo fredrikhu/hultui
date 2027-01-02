@@ -73,8 +73,47 @@ window.Closed += () =>
 
 `app.Run()` drives all windows from a single event loop. It continues until every window is closed or the application quits. Closed windows are automatically disposed and removed from the window list.
 
-- **`app.Quit()`** ends the application from any thread. Every open window closes and raises `Closed`. `CloseRequested` is not asked, so ask about unsaved work first.
+- **`app.Quit()`** ends the application from any thread. Every open window closes and raises `Closed`. Neither `CloseRequested` nor `SessionEnding` is asked, so ask about unsaved work first.
 - **`app.ExitMode = ExitMode.OnQuit`** keeps `Run()` going without a window, for an app that lives in the tray. `PrimaryWindow` throws while there is none, and `CreateWindow` makes a new one. The default is `OnLastWindowClosed`.
+
+### When Windows signs out or shuts down
+
+Windows asks each app first. `app.SessionEnding` is that question, on the UI thread:
+
+```csharp
+app.SessionEnding += request =>
+{
+    if (!document.IsDirty) return;
+    if (request.CanBlock) request.Block($"{document.Name} has changes that are not saved.");
+    else document.SaveDraft();   // "Shut down anyway": the last chance
+};
+app.SessionEndCancelled += AskToSave;   // "Cancel": the user is back
+```
+
+An app that can save without asking has Windows wait for it instead:
+
+```csharp
+app.SessionEnding += request =>
+{
+    if (document.IsDirty) request.WaitFor(document.SaveAsync(), $"Saving {document.Name}.");
+};
+```
+
+- **Say nothing and the session may end.** An app with no handler never holds Windows up.
+- **`Block(reason)`** lets the user decide. Windows shows the reason beside the app's name, with "Shut down anyway" and "Cancel". Keep it to one short sentence.
+- **`WaitFor(work, reason)`** holds the shutdown until the task is done, while the app goes on running. Windows shows the reason after five to nine seconds. Work that fails blocks, as `Block` does, and its exception goes to `Application.UnhandledException`. Later than about four seconds it cannot block any more: `SessionEnding` is then raised again with `CanBlock` false.
+- **The user can still end it.** "Shut down anyway" leaves an app that blocked about a second, and ends one that waits for a save at once. Write files so that a half-written one is never left: to a new file, then `File.Move` over the old. An installer waits about 35 seconds.
+- **Both must be called before the handler's first `await`.** Later they throw: the system has its answer by then.
+- **`request.Reason`** says which it is: `ShutDown`, `SignOut`, or `CloseApp`, an installer that needs this app closed.
+- **`CloseRequested` is not raised.** An app that answers that by hiding in the tray would keep Windows from shutting down.
+
+Then the app ends: `app.Terminating` is raised, every window closes with its `Closed`, and `Run()` returns. What an app saves in `Closed` is saved, as when the user closes it. Code after `Run()` has about five seconds, or what is left of the one second after "Shut down anyway". None of this needs a window: an app that lives in the tray is asked too.
+
+**On Linux** a desktop ends its apps with SIGTERM and does not ask. `SessionEnding` is raised all the same, with `CanBlock` false and the reason `CloseApp`, and then the app ends in the same way. A second SIGTERM ends the process at once.
+
+**In a WinForms form** none of it is raised: the form's `FormClosing` is, with `CloseReason.WindowsShutDown`. On Android save in `EnteringBackground`.
+
+In a headless test, `session.AskToEndSession()` asks and returns the answer, `CancelSessionEnd()` turns back and `EndSession()` ends it ([HEADLESS.md](HEADLESS.md)). How it works is in [design/SESSION-END.md](design/SESSION-END.md).
 
 ### Hiding a window
 

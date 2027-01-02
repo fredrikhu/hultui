@@ -37,7 +37,7 @@ public enum FramePacing
     Unlimited,
 }
 
-public sealed class Application : IDisposable
+public sealed partial class Application : IDisposable
 {
     private static Application? _current;
 
@@ -180,8 +180,13 @@ public sealed class Application : IDisposable
     /// </summary>
     public event Action? LowMemory;
 
-    /// <summary>Raised on the UI thread when the system ends the app, where it says so (Android
-    /// rarely does). Best effort: do not rely on it to save; save in <see cref="EnteringBackground"/>.</summary>
+    /// <summary>
+    /// Raised on the UI thread when the system ends the app, before its windows close: Windows signs out or
+    /// shuts down (after <see cref="SessionEnding"/>, which can wait or object), an installer closes the app,
+    /// or SIGTERM arrives on Linux. Save here what belongs to no window, quickly: the process is gone some
+    /// seconds later. Android rarely says so, so save in <see cref="EnteringBackground"/> there. Not raised by
+    /// <see cref="Quit"/>, nor when the last window closes.
+    /// </summary>
     public event Action? Terminating;
 
     /// <summary>
@@ -823,8 +828,9 @@ public sealed class Application : IDisposable
             lifecycle.EnteringBackground += OnEnteringBackground;
             lifecycle.EnteredForeground += OnEnteredForeground;
             lifecycle.LowMemory += OnLowMemory;
-            lifecycle.Terminating += () => UnhandledExceptions.Call(Terminating);
+            lifecycle.Terminating += TellTerminating;
         }
+        (_platform as ISessionEndPlatform)?.FollowSessionEnd(new SessionEndFollower(this));
         SystemBarsFollow?.Invoke(_theme);
         // Claim this thread before any window (and therefore any element) exists, so
         // the tree can never be built on one thread and driven from another.
@@ -1257,6 +1263,7 @@ public sealed class Application : IDisposable
         if (!_platform.PumpEvents(onWindowClose: _onWindowClose ??= OnWindowCloseRequested))
         {
             _quitRequested = true;
+            TellTerminating();
             CloseWindowsOnQuit();
             return false;
         }

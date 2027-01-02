@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using HultUI.Core.Platform;
 using HultUI.Core.Rendering;
 using HultUI.Core.Styling;
@@ -16,7 +17,7 @@ namespace HultUI.Platform.SDL3;
 /// surfaces, driven by SDL's event queue.
 /// </summary>
 public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSource, IDesktopSettingsSource, IAppLifecycleSource,
-    IAppFonts, ITrayPlatform
+    IAppFonts, ITrayPlatform, ISessionEndPlatform
 {
     // The event type Wake pushes. SDL hands types out from a counter it never
     // rewinds, so this is registered once per process and shared by every
@@ -110,7 +111,11 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             _self = GCHandle.Alloc(this);
             SDL_AddEventWatch(&LifecycleWatch, GCHandle.ToIntPtr(_self));
             _preferences?.Start();
+            if (_sessionEndFollower is { } follower)
+                _sessionEnd = OperatingSystem.IsWindows() ? WatchSessionEnd(follower, title)
+                    : OperatingSystem.IsLinux() ? new TerminationSignal(follower) : null;
         }
+        if (OperatingSystem.IsWindows()) (_sessionEnd as WindowsSessionEnd)?.Follow(window.GetWin32Hwnd());
         return window;
     }
 
@@ -177,7 +182,24 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
     // they are pushed, since the system may suspend the app before the queue is read. So an event
     // watch handles them, synchronously, when it runs on the UI thread, and the queue brings the
     // rest there; the watch records what it handled so the queue does not handle it twice.
-    // SDL never sends them on Windows or Linux, where the app stays in the foreground.
+    // SDL never sends them on Windows or Linux, where the app stays in the foreground. The session's end
+    // there comes another way (_sessionEnd, docs/design/SESSION-END.md).
+
+    private ISessionEndFollower? _sessionEndFollower;
+    private IDisposable? _sessionEnd;
+
+    void ISessionEndPlatform.FollowSessionEnd(ISessionEndFollower follower) => _sessionEndFollower = follower;
+
+    [SupportedOSPlatform("windows")]
+    private WindowsSessionEnd WatchSessionEnd(ISessionEndFollower follower, string title) => new(follower, title)
+    {
+        // Thrown from PumpEvents, as what an app's handler throws inside SDL's watch is.
+        Failed = e => _watchFailure ??= ExceptionDispatchInfo.Capture(e),
+        Wake = Wake,
+    };
+
+    /// <summary>For tests.</summary>
+    internal IDisposable? SessionEnd => _sessionEnd;
 
     private readonly int _uiThread = Environment.CurrentManagedThreadId;
     private GCHandle _self;
@@ -413,7 +435,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             if (releaseIn > 0)
             {
                 long start = Stopwatch.GetTimestamp();
-                if (SDL_WaitEventTimeout(null, releaseIn + 1)) return;
+                if (Wait(releaseIn + 1)) return;
                 _timerResolution.Release();
                 if (timeoutMs != Timeout.Infinite)
                 {
@@ -422,7 +444,14 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
                 }
             }
         }
-        SDL_WaitEventTimeout(null, timeoutMs);
+        Wait(timeoutMs);
+
+        static bool Wait(int ms)
+        {
+            SDL3Window.AtRest = true;
+            try { return SDL_WaitEventTimeout(null, ms); }
+            finally { SDL3Window.AtRest = false; }
+        }
     }
 
     private SDL_Window* _waitWindow;
@@ -461,6 +490,7 @@ public sealed unsafe class SdlWindowingPlatform : IWindowingPlatform, IMonitorSo
             _self.Free();
         }
         _preferences?.Dispose();
+        _sessionEnd?.Dispose();
         _panel?.Dispose();
         DestroyWaitWindow();
         _text?.Dispose();

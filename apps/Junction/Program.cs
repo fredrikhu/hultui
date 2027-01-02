@@ -133,8 +133,7 @@ internal static class JunctionProgram
         // startup frames and then stops), which is useless for steady-state GL numbers;
         // a self-re-registering post-frame callback keeps NeedsRender true so Render /
         // Flush / Present are exercised every frame. This is how automation grabs a
-        // steady-state GL trace without interaction (SDL3/Wayland doesn't turn
-        // SIGINT/SIGTERM into a clean quit, so a signal can't do the flush).
+        // steady-state GL trace without interaction.
         if (int.TryParse(Environment.GetEnvironmentVariable("HULTUI_TRACE_MS"), out var traceMs) && traceMs > 0)
         {
             var deadline = Environment.TickCount64 + traceMs;

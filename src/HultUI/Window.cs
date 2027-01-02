@@ -684,8 +684,9 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
     /// ask "Close? There is unsaved work", and call <see cref="Close"/> once the user has answered.
     /// <para>On the UI thread, after the platform's events are taken, as <see cref="Activated"/>
     /// is: a handler may open a dialog. Not raised by <see cref="Close"/>, nor when the
-    /// application quits (Cmd+Q, a signal, the session ending), which no window can stop: each
-    /// window still open then closes, with <see cref="Closed"/>.</para>
+    /// application quits, which no window can stop: each window still open then closes, with
+    /// <see cref="Closed"/>. Before Windows signs out or shuts down
+    /// <see cref="Application.SessionEnding"/> asks.</para>
     /// </summary>
     public event Action<WindowCloseRequest>? CloseRequested;
 

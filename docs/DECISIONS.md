@@ -2082,6 +2082,16 @@ the usual one.
 
 **`SkiaImageSource` was left as it is**: a still picture, also of a GIF. An app that updates HultUI should not find its thumbnails moving.
 
+### Windows shutting down is a question of its own, not a window's close (2027-01-02)
+
+`Application.SessionEnding` asks, and `Window.CloseRequested` is not raised. WinForms and WPF raise a window's closing event for it, with a
+reason an app may look at. Here the documented way to live in the tray is to cancel `CloseRequested` and hide, so every such app would
+have kept Windows from shutting down. An app that wants both asks in both.
+
+Windows is answered from a hidden window on a thread of its own. It ends the process when the app's windows return from
+its last message, and on the UI thread no `await` comes back inside a message. A window on screen only says the no, so that Windows' screen
+lists the app once. See [design/SESSION-END.md](design/SESSION-END.md).
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

@@ -94,5 +94,7 @@
       href: design/PERMISSIONS.md
     - name: Desktop integration (design)
       href: design/DESKTOP-INTEGRATION.md
+    - name: The end of the session (design)
+      href: design/SESSION-END.md
 - name: API
   href: api/toc.yml

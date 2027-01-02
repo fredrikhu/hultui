@@ -179,7 +179,8 @@ are enough.
 
 **What these events are not.** They are not raised for a minimized desktop window, which keeps
 running, playing and downloading. That is `Window.Deactivated` and the window's minimized state.
-An app that wants to save on the desktop too saves in `Window.CloseRequested`, as today.
+An app that wants to save on the desktop too saves in `Window.CloseRequested`, as today, and in
+`Application.SessionEnding` when Windows shuts down ([SESSION-END.md](SESSION-END.md), 2027-01-02), which also raises `Terminating`.
 
 ## 4. Tests
 
