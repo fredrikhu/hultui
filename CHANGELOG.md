@@ -3,7 +3,7 @@
 Changes to HultUI that an app built on it may need to act on: what changed, why, and how to
 update the app. Newest first. Internal work that changes nothing an app sees is not listed here.
 
-## Unreleased
+## 0.2.0 (2027-01-02)
 
 ### Text fields can check spelling
 
