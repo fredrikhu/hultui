@@ -192,7 +192,8 @@ out of a shipped build. See [DevTools](docs/DEVTOOLS.md).
 - [Reactivity Guide](docs/REACTIVITY.md) -- signals, computed values, effects, and components
 - [Animations](docs/ANIMATIONS.md) -- tweens, easing, chaining, and cancellation
 - [Drag and Drop](docs/DRAG-AND-DROP.md) -- internal element drag and OS file/text drops
-- [Saving a PDF](docs/PDF.md) -- a window, an element or a page made for paper, as one page of PDF
+- [Saving a PDF](docs/PDF.md) -- a window, an element or content made for paper, as one page or split over several
+- [Printing](docs/PRINTING.md) -- the system's print dialog, with what the window shows or content made for paper
 - [Custom Window Chrome](docs/CUSTOM-CHROME.md) -- borderless windows with custom title bars
 - [Multi-Window](docs/MULTI-WINDOW.md) -- multiple windows with shared state
 - [Icons](docs/ICONS.md) -- SVG icon rendering, the bundled Phosphor set, and file-type glyphs
@@ -263,6 +264,7 @@ these carry a whole product's worth of them.
 - [`HultUI.Samples.Dropdown`](samples/HultUI.Samples.Dropdown/) -- single-select dropdowns, mouse and keyboard
 - [`HultUI.Samples.Fluent`](samples/HultUI.Samples.Fluent/) -- the Windows 11 / WinUI look, built from HultUI primitives
 - [`HultUI.Samples.RichTextTable`](samples/HultUI.Samples.RichTextTable/) -- a rich text editor holding a 300-row, 10-column table, with the DevTools HUD on continuous redraw: scroll and read the FPS at each depth
+- [`HultUI.Samples.Printing`](samples/HultUI.Samples.Printing/) -- prints an order of three pages, with a table's header on each, and saves it as a PDF
 - [`HultUI.Samples.VideoPlayer`](samples/HultUI.Samples.VideoPlayer/) -- open a video file (dialog, drop, or argument) and play it through libmpv, with the overlay that appears on pointer movement and fades
 - [`HultUI.Samples.ProceduralVideo`](samples/HultUI.Samples.ProceduralVideo/) -- video from an algorithm: plasma, a Julia set, Life, computed per frame from the playhead's time, no decoder; a slider sets the delivery pace from 1 to 250 fps
 - [`HultUI.Samples.Godot`](samples/HultUI.Samples.Godot/) -- a small Godot game with its HUD, pause menu and name entry in HultUI, by mouse, keyboard or gamepad; opened in Godot, not by `dotnet run` ([docs/GODOT.md](docs/GODOT.md))

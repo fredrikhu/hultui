@@ -424,6 +424,12 @@ session.Window.AuditAccessibility(
 
 An audit takes 2 to 4 ms for a 480 × 360 window, and 20 to 40 ms for an app's at 1400 × 900. HultUI's own controls are audited in every state and theme by `AccessibilityGalleryTests`. It lists what is still wrong with them, and the step of the plan that puts it right.
 
+## Printing
+
+`session.Window.Printer` stands in for the system's print dialog ([Printing](PRINTING.md#in-a-test)): the test says what the user does
+(`EnqueuePrint(paper)`, `EnqueueCancel()`; without either the user cancels), and reads what was printed from `Printed`, with its title, its
+paper, its number of pages and the PDF.
+
 ## Simulated Monitors
 
 A session has no desktop unless it is given one. `HeadlessOptions.Monitors` simulates monitors, so multi-monitor code — `Application.Monitors`, `Window.MoveToMonitor`, `Application.MonitorsChanged` — runs, and renders, on a machine with one screen:

@@ -14,7 +14,8 @@ namespace HultUI;
 /// <summary>A PDF, and how many pages it has. Null with no pages, where none of them was wanted.</summary>
 internal readonly record struct MadePages(SKData? Pdf, int Count);
 
-/// <summary>What <see cref="Window.SavePdf"/> say about pages, the same for both.</summary>
+/// <summary>What the options of <see cref="Window.SavePdf"/> and <see cref="Window.Print"/> say about the document, the same for
+/// both.</summary>
 internal sealed record PageLook
 {
     public string? Title { get; init; }

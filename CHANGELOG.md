@@ -5,6 +5,27 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### Apps can print
+
+**New.** `Window.Print` shows the system's print dialog, with its preview where it has one, and prints the window's content, one element of
+it, or content made for paper: on Windows, on Linux through the desktop portal, and on Android. `Window.CanPrint` tells whether there is a
+dialog. In a headless test `HeadlessWindow.Printer` stands in for it, and cancels unless the test says otherwise.
+
+**What to do.** Nothing. To offer it, call `Print` from a button, and hide the button where `CanPrint` is false.
+
+**Why.** See `docs/PRINTING.md`.
+
+### A PDF can have several pages
+
+**New.** `PdfOptions.Pages` splits what `Window.SavePdf` writes over sheets of paper, with margins, and a header and a footer for each page.
+A line of text, a table's row and a card are not cut in two, and a heading stays with what follows. `.StartsPage()`, `.KeepTogether()`,
+`.KeepWithNext()` and `.RepeatOnPages()` say otherwise for one element, `TableView.ForPages(items)` is the whole table under a header that is
+drawn on each page, and an element that draws its own content overrides `AddPageParts` to be split.
+
+**What to do.** Nothing: without `Pages` there is one page as large as the content, as before.
+
+**Why.** See `docs/PDF.md`, "Several pages".
+
 ### Text fields can check spelling
 
 **New.** `.SpellCheck()` on a `TextInput`, a `TextArea` or a `RichTextEditor` underlines misspelled words and offers corrections in the field's menu. The
