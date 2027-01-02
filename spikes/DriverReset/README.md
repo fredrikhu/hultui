@@ -6,8 +6,8 @@ the driver and two crashed while the lost objects were destroyed or new ones mad
 had come back before that.
 
 A restart makes the screen black for whoever sits at the PC, so this tries every way back at once. Each
-is a process of its own with one small window (`Variants.cs` lists them): destroy the lost context at
-once, wait until the driver says that the reset is over, leave the old objects alone, a new window, the
+is a process of its own with one small window (`Variants.cs` lists them): destroy the lost context at once, wait until the
+driver says that the reset is over, wait without a call, leave the old objects alone, a new window, the
 other API, or drawing on the CPU and never calling the driver again.
 
 ```
@@ -21,4 +21,8 @@ first, other programs lose their graphics too**.
 
 In `DIR`: `report.txt` sums up; `<variant>.log` has every call before it is made and after; for a window
 that did not return from a call for four seconds, `<variant>.stacks.txt` has the stacks of its threads
-and the text of its windows; `watcher.log` says when Direct3D lost its device and could make a new one.
+and the text of its windows; a process that crashed leaves `<variant>.dmp`; `watcher.log` says when Direct3D lost its device and could make a new one.
+
+What is known without a restart: NVIDIA's OpenGL and Vulkan are one file, `nvoglv64.dll`, which stays in
+the process after everything of both is destroyed. In a window that had a Vulkan swapchain, what the CPU
+draws into the window does not show.

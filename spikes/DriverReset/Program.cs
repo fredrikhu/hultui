@@ -14,6 +14,7 @@ if (name == "stuck")
 {
     // For trying the watcher: a message box, which is what the driver was suspected of.
     Log.Say($"READY");
+    if (OperatingSystem.IsWindows()) Native.RefuseActivation();   // not in front of whoever works at the PC
     Log.Step("MessageBoxW", () => OperatingSystem.IsWindows() ? Native.MessageBox(0, "a box for the watcher", "stuck", 0) : 0);
     return 0;
 }

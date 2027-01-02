@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 
@@ -30,6 +29,10 @@ internal static class Watcher
             foreach (var argument in (string[])[$"--variant={variant.Name}", $"--place={children.Count}", $"--log={log}", $"--seconds={seconds}"])
                 start.ArgumentList.Add(argument);
             if (simulate is not null) start.ArgumentList.Add($"--simulate={simulate}");
+            // .NET writes one of a process that crashes; our own stacks are only of those that hang.
+            start.Environment["DOTNET_DbgEnableMiniDump"] = "1";
+            start.Environment["DOTNET_DbgMiniDumpType"] = "1";
+            start.Environment["DOTNET_DbgMiniDumpName"] = Path.Combine(folder, variant.Name + ".dmp");
             // The driver's and SDL's own words.
             start.RedirectStandardError = start.RedirectStandardOutput = true;
             var process = Process.Start(start)!;
@@ -73,7 +76,7 @@ internal static class Watcher
             child.Process.WaitForExit(5000);
             var lines = Lines(child);
             report.AppendLine($"{child.Variant.Name}: {child.Variant.What}");
-            report.AppendLine($"    exit {(child.Process.HasExited ? $"0x{child.Process.ExitCode:X}" : "none")}, shows {child.Pixel}");
+            report.AppendLine($"    exit {(child.Process.HasExited ? $"0x{child.Process.ExitCode:X}" : "none")}, shows {child.Pixel}{(lines.Any(l => l.Contains(" BACK")) && !Shows(child) ? ", WRONG" : "")}");
             foreach (var line in lines.Where(l => l.Length > 13 && (l[13..].StartsWith("LOST") || l[13..].StartsWith("BACK")
                 || l[13..].StartsWith("STUCK") || l[13..].StartsWith("FREE") || l[13..].StartsWith("RESULT") || l[13..].StartsWith("THREW"))))
                 report.AppendLine("    " + line);
@@ -87,6 +90,14 @@ internal static class Watcher
     [SupportedOSPlatform("windows")]
     private static void TakeStacks(Child child, string path) =>
         new Thread(() => Stacks.Write(child.Process, path)) { IsBackground = true }.Start();
+
+    /// <summary>Green from the GPU and yellow from the CPU, as near as an HDR display says them.</summary>
+    private static bool Shows(Child child)
+    {
+        var (r, g, b) = child.Variant.Back == Api.Software ? (200, 160, 0) : (0, 160, 0);
+        var at = child.Pixel.Split('(', ',', ')').Where(part => int.TryParse(part, out _)).Select(int.Parse).ToArray();
+        return at.Length == 0 || (at.Length == 3 && Math.Abs(at[0] - r) < 20 && Math.Abs(at[1] - g) < 20 && Math.Abs(at[2] - b) < 20);
+    }
 
     private static void Said(Variant variant, string? line)
     {
@@ -109,33 +120,25 @@ internal static class Watcher
     /// <summary>When the GPU was reset and when a new device works again, from Direct3D, which is known
     /// to come back in the same process.</summary>
     [SupportedOSPlatform("windows")]
-    private static unsafe void Clock()
+    private static void Clock()
     {
-        nint device = 0;
+        Direct3D? device = null;
         bool failed = false;
-        while (true)
+        for (;; Thread.Sleep(20))
         {
-            if (device == 0)
+            if (device is null)
             {
-                int result = Native.D3D11CreateDevice(0, 1, 0, 0, 0, 0, 7, out device, 0, 0);
-                if (result < 0)
-                {
-                    if (!failed) Log.Say($"Direct3D: no new device, 0x{result:X}");
-                    failed = true;
-                    Thread.Sleep(50);
-                    continue;
-                }
-                Log.Say("Direct3D: a device");
-                failed = false;
+                device = Direct3D.Create();
+                if (device is not null) Log.Say("Direct3D: a device");
+                else if (!failed) Log.Say("Direct3D: no new device");
+                failed = device is null;
             }
-            int reason = ((delegate* unmanaged<nint, int>)(*(nint**)device)[39])(device);
-            if (reason != 0)
+            else if (device.Reason is var reason and not 0)
             {
                 Log.Say($"Direct3D: device removed, 0x{reason:X}");
-                Marshal.Release(device);
-                device = 0;
+                device.Release();
+                device = null;
             }
-            Thread.Sleep(20);
         }
     }
 }

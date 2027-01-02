@@ -11,6 +11,46 @@ internal static unsafe partial class Native
     public static partial int MessageBox(nint owner, string text, string title, uint type);
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetProcessDpiAwarenessContext(nint context);
+    [LibraryImport("user32")] private static partial nint SetWindowsHookExW(int kind, delegate* unmanaged<int, nint, nint, nint> hook, nint module, uint thread);
+    [LibraryImport("user32")] private static partial nint CallNextHookEx(nint hook, int code, nint w, nint l);
+    [LibraryImport("kernel32")] private static partial uint GetCurrentThreadId();
+
+    /// <summary>No window of this thread becomes the active one, a message box neither.</summary>
+    public static void RefuseActivation() => SetWindowsHookExW(5, &Hook, 0, GetCurrentThreadId());   // WH_CBT
+
+    [UnmanagedCallersOnly]
+    private static nint Hook(int code, nint w, nint l) => code == 5 ? 1 : CallNextHookEx(0, code, w, l);   // HCBT_ACTIVATE
+
+    [LibraryImport("user32", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    private static partial nint CreateWindowExW(uint more, string kind, string text, uint style, int x, int y, int w, int h,
+        nint parent, nint menu, nint module, nint state);
+    [LibraryImport("user32")] private static partial int GetClientRect(nint window, int* rect);
+    [LibraryImport("user32")] private static partial int SetLayeredWindowAttributes(nint window, uint key, byte alpha, uint flags);
+    [LibraryImport("user32")] private static partial int FillRect(nint dc, int* rect, nint brush);
+    [LibraryImport("gdi32")] private static partial nint CreateSolidBrush(uint color);
+    [LibraryImport("gdi32")] private static partial int DeleteObject(nint thing);
+
+    /// <summary>A child over the whole window. A static control lets the mouse through to its parent.</summary>
+    public static nint Child(nint parent, bool layered, out string made)
+    {
+        int* r = stackalloc int[4];
+        GetClientRect(parent, r);
+        nint child = CreateWindowExW(layered ? 0x80000u : 0, "Static", "", 0x50000000, 0, 0, r[2], r[3], parent, 0, 0, 0);
+        made = child != 0 ? $"{r[2]}x{r[3]}" : $"FAILED {Marshal.GetLastPInvokeError()}";
+        if (child != 0 && layered) SetLayeredWindowAttributes(child, 0, 255, 2);
+        return child;
+    }
+
+    public static void Fill(nint window, byte red, byte green, byte blue)
+    {
+        int* r = stackalloc int[4];
+        GetClientRect(window, r);
+        nint dc = GetDC(window), brush = CreateSolidBrush((uint)(red | green << 8 | blue << 16));
+        FillRect(dc, r, brush);
+        DeleteObject(brush);
+        ReleaseDC(window, dc);
+    }
+
     [LibraryImport("user32")] private static partial int EnumWindows(delegate* unmanaged<nint, nint, int> each, nint state);
     [LibraryImport("user32")] private static partial int EnumChildWindows(nint of, delegate* unmanaged<nint, nint, int> each, nint state);
     [LibraryImport("user32")] private static partial uint GetWindowThreadProcessId(nint window, uint* process);

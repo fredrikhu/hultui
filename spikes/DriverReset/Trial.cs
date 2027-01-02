@@ -36,6 +36,8 @@ internal sealed unsafe class Trial(Variant variant, int place)
     private long _asked;
     private (byte, byte, byte) _color = Before;
     private string? _lost;
+    private nint _canvas;
+    private Direct3D? _direct3D;
 
     public int Run(int seconds)
     {
@@ -44,6 +46,8 @@ internal sealed unsafe class Trial(Variant variant, int place)
         SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0"u8);
         if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) return 3;
         if (!Start(variant.Api) || !StartHidden()) return 3;
+        if (variant.Told && OperatingSystem.IsWindows()) _direct3D = Direct3D.Create();
+        Modules("at the start");
         Log.Say("READY");
         long end = Stopwatch.GetTimestamp() + seconds * Stopwatch.Frequency;
         bool back = false;
@@ -108,7 +112,15 @@ internal sealed unsafe class Trial(Variant variant, int place)
         {
             case Api.OpenGL: return (_gl = GlRenderer.Create(_window, variant.Notify)) is not null;
             case Api.Vulkan: return (_vk = VkRenderer.Create(_window)) is not null;
-            default: return _software = true;
+            default:
+                if (variant.Canvas != Canvas.Window && OperatingSystem.IsWindows())
+                {
+                    nint window = SDL_GetPointerProperty(SDL_GetWindowProperties(_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0);
+                    _canvas = Native.Child(window, variant.Canvas == Canvas.LayeredChild, out string made);
+                    Log.Say($"  {variant.Canvas}: {made}");
+                    if (_canvas == 0) return false;
+                }
+                return _software = true;
         }
     }
 
@@ -127,6 +139,11 @@ internal sealed unsafe class Trial(Variant variant, int place)
         bool asks = Stopwatch.GetElapsedTime(_asked).TotalMilliseconds >= 250;
         if (asks) _asked = Stopwatch.GetTimestamp();
         _frames++;
+        if (variant.Told && _losses == 0)
+        {
+            if (!OperatingSystem.IsWindows() || !asks ? Simulation.IsReset : Simulation.IsReset || _direct3D?.Removed == true)
+                return "Direct3D's device was removed";
+        }
         if (_gl is not null)
         {
             if (draws && !_gl.Draw(_color)) Once($"  the swap failed: {SDL_GetError()}");
@@ -139,10 +156,15 @@ internal sealed unsafe class Trial(Variant variant, int place)
         }
         if (_vk is not null)
         {
-            if (Simulation.LosesDevice) return "simulated";
+            if (!variant.Told && Simulation.LosesDevice) return "simulated";
             if (draws) _vk.Draw(_color, out _);
             else if (asks) _vk.Ask();
             return _vk.Lost;
+        }
+        if (_software && _canvas != 0 && OperatingSystem.IsWindows())
+        {
+            Native.Fill(_canvas, 200, 160, 0);
+            return null;
         }
         if (_software)
         {
@@ -218,10 +240,6 @@ internal sealed unsafe class Trial(Variant variant, int place)
             else Log.Step("SDL_DestroyWindow", () => SDL_DestroyWindow(_window));
             _window = null;
         }
-        if (variant.Unload)
-        {
-            Log.Step("SDL_GL_UnloadLibrary", SDL_GL_UnloadLibrary);
-        }
         Modules("after letting go");
     }
 
@@ -247,11 +265,14 @@ internal sealed unsafe class Trial(Variant variant, int place)
         return outcome == "right";
     }
 
+    /// <summary>The drivers in the process, and where, so that the address of a crash can be told.</summary>
     private static void Modules(string when)
     {
         if (OperatingSystem.IsWindows())
             Log.Say($"  {when}: " + string.Join(", ", Process.GetCurrentProcess().Modules.Cast<ProcessModule>()
-                .Select(m => m.ModuleName).Where(n => n.StartsWith("nvogl", StringComparison.OrdinalIgnoreCase)
-                    || n.Equals("opengl32.dll", StringComparison.OrdinalIgnoreCase) || n.StartsWith("vulkan-1", StringComparison.OrdinalIgnoreCase))));
+                .Where(m => m.ModuleName.StartsWith("nvogl", StringComparison.OrdinalIgnoreCase)
+                    || m.ModuleName.Equals("opengl32.dll", StringComparison.OrdinalIgnoreCase)
+                    || m.ModuleName.StartsWith("vulkan-1", StringComparison.OrdinalIgnoreCase))
+                .Select(m => $"{m.ModuleName} at {m.BaseAddress:X}")));
     }
 }
