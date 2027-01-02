@@ -41,7 +41,13 @@
   <ItemGroup>
     <!-- The desktop's notification server on Linux (docs/design/NOTIFICATIONS.md §4), on the same
          D-Bus library as the AT-SPI bridge. -->
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1217.0" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
+    <PackageReference Include="Vortice.Vulkan" Version="3.4.0" />
   </ItemGroup>
 
   <ItemGroup>

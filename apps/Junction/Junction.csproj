@@ -43,7 +43,7 @@
   <ItemGroup>
     <!-- Merge request descriptions and review notes: CommonMark plus the GitLab
          extensions (task lists, strikethrough, autolinks). See Markdown.cs. -->
-    <PackageReference Include="Markdig" Version="1.6.0" />
+    <PackageReference Include="Markdig" Version="1.8.0" />
   </ItemGroup>
 
 </Project>
