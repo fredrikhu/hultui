@@ -2646,7 +2646,7 @@ public abstract partial class Element
         // The menu the build set, if any; the element's own stays this element's (see _contextMenuItems).
         _contextMenuItems = source._contextMenuItems;
         _opacity = source._opacity;
-        if (_extras is not null || source._extras is not null) (Enter, Exit) = (source.Enter, source.Exit);
+        if (_extras is not null || source._extras is not null) (Enter, Exit, PageRules) = (source.Enter, source.Exit, source.PageRules);
         Transform = source.Transform;
         AccessibilityHidden = source.AccessibilityHidden;
         // Interaction config follows the latest build, like event handlers: overrides

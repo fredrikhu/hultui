@@ -12,6 +12,8 @@
 #      brings back the same process (one activity per task, HultUIActivity.LaunchMode)
 #   5. Aperture keeps its process through a new theme colour (Android 12) and contrast level
 #      (Android 14), which HultUI.Platform.Android.targets puts in the manifest
+#   6. printing (-e sample printing): the pages are made with Android's print screen over the app, Back
+#      cancels, and "Save as PDF" leaves a PDF in Downloads
 # The clip is a file because the trimmed libmpv has no lavfi, so the sample's own default
 # (av://lavfi:testsrc2) fails. A short H.264 test pattern does:
 #   ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=30:duration=10 -c:v libx264 -pix_fmt yuv420p -an smoke.mp4
@@ -128,6 +130,29 @@ function ReadScreen {
     }
 }
 
+# Taps what has a resource id, or a text, in the system's own screens, once it is there.
+function TapOn([string] $what, [int] $seconds) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    do {
+        $node = try { ([xml](ReadScreen)).SelectNodes('//node') | Where-Object { ($_.GetAttribute('resource-id') -match $what -or $_.GetAttribute('text') -match $what) -and $_.GetAttribute('enabled') -eq 'true' } | Select-Object -First 1 } catch { }
+        $box = if ($node) { [regex]::Match($node.GetAttribute('bounds'), '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$') }
+        if ($box -and $box.Success) {
+            $n = 1..4 | ForEach-Object { [int]$box.Groups[$_].Value }
+            Adb shell input tap ([int](($n[0] + $n[2]) / 2)) ([int](($n[1] + $n[3]) / 2))
+            return $true
+        }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $deadline)
+    # What was there instead. The view tree is read from the activity: uiautomator has no dump of a screen that keeps moving.
+    Write-Host "nothing to tap for '$what'. uiautomator: $(Adb shell uiautomator dump /sdcard/ui.xml 2>&1)"
+    try {
+        ([xml](ReadScreen)).SelectNodes('//node') | Where-Object { $_.GetAttribute('text') -or $_.GetAttribute('content-desc') } |
+            ForEach-Object { Write-Host "  $($_.GetAttribute('resource-id')) '$($_.GetAttribute('text'))' '$($_.GetAttribute('content-desc'))' enabled $($_.GetAttribute('enabled')) $($_.GetAttribute('bounds'))" }
+    } catch { Write-Host "  no dump: $_" }
+    Adb shell dumpsys activity top | Where-Object { $_ -match '^\s*(ACTIVITY|View Hierarchy)|id/' } | Select-Object -Last 60 | ForEach-Object { Write-Host $_ }
+    $false
+}
+
 try {
     Adb wait-for-device
     Check 'install the spike' ((Adb install -r $spikeApk 2>&1 | Select-String 'Success') -ne $null)
@@ -215,6 +240,41 @@ try {
         CheckSetting 'a new theme colour' 'theme_customization_overlay_packages' '{"android.theme.customization.system_palette":"B3261E","android.theme.customization.color_source":"preset","android.theme.customization.theme_style":"TONAL_SPOT"}'
     }
     if ($api -ge 34) { CheckSetting 'a new contrast level' 'contrast_level' '1.0' }
+
+    # 6. Printing: Android's print screen covers the app, which makes the pages from behind it.
+    foreach ($way in 'cancelled', 'printed') {
+        Adb logcat -c
+        Launch $spikeActivity @('-e', 'sample', 'printing')
+        $made = WaitFor { SpikeLines } '^printing: (page 3 of 3|failed|a print screen: False)' 90
+        $over = WaitFor { Adb shell dumpsys activity activities } 'ResumedActivity.*printspooler' 20
+        Check "printing: three pages, made behind the print screen ($way)" ($over -and $made -match 'page 3 of 3') $made
+        if ($way -eq 'printed') {
+            # A new device says "Select a printer", and has no print button until one is picked. Then the system asks where the PDF goes.
+            Adb shell 'rm -f /sdcard/Download/HultUI\ smoke\ test*.pdf' | Out-Null
+            $printer = (TapOn 'printspooler:id/destination_spinner$|^Select a printer$' 30) -and (TapOn '^Save as PDF$' 15)
+            $button = TapOn 'printspooler:id/print_button$' 30
+            Shot 'printing'
+            $save = TapOn '^android:id/button1$' 30
+            $detail = "printer: $printer, print button: $button, save button: $save"
+        }
+        else {
+            Start-Sleep -Seconds 2
+            Adb shell input keyevent KEYCODE_BACK
+            $detail = ''
+        }
+        $heard = WaitFor { SpikeLines } '^printing: (printed|cancelled|failed)' 30
+        Check "printing: the app hears that it was $way" ($heard -eq "printing: $way") "$heard $detail"
+        if ($heard -ne "printing: $way") {
+            Adb shell dumpsys print | Select-Object -First 60 | ForEach-Object { Write-Host $_ }
+            # What the print screen's own process says, and the app, without what each uiautomator dump adds.
+            $spooler = ProcessId 'com.android.printspooler'
+            Adb logcat -d -v threadtime | Where-Object { ($_ -match "^\S+ \S+ +$spooler " -or $_ -match 'print|pdf|HultUI') -and $_ -notmatch 'AccessibilityNodeInfoDumper|accessibility o|report=' } |
+                Select-Object -Last 80 | ForEach-Object { Write-Host $_ }
+        }
+    }
+    $pdf = WaitFor { Adb shell 'head -c 4 /sdcard/Download/HultUI\ smoke\ test*.pdf 2>/dev/null' } '%PDF' 20
+    Check 'printing: "Save as PDF" writes one' ([bool]$pdf) "$pdf"
+    Shot 'printed'
 }
 finally {
     Adb logcat -d -v threadtime | Set-Content -Path (Join-Path $Out 'logcat.txt')

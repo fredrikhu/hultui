@@ -243,7 +243,8 @@ HultUI's own messages go to logcat under `DOTNET` (what a desktop app writes to 
 CI's `android` job (`ci.yml`) builds the spike and Aperture this way, as Debug, and runs
 `scripts/android-smoke.ps1` on an API 35 emulator. The script checks first frames on GL ES, a
 tap, the Fluent sample, a video and Aperture's made-up library, that a launch by another
-intent resumes the app, and that a new theme colour and contrast level leave it running. It runs the same way at the desk against an emulator or a device:
+intent resumes the app, that a new theme colour and contrast level leave it running, and that printing makes its pages
+behind Android's print screen and hears what became of it. It runs the same way at the desk against an emulator or a device:
 `pwsh scripts/android-smoke.ps1 -Clip <an H.264 file> [-Serial <device>]`. GitHub's hosted
 emulator now and then shows a system "Pixel Launcher isn't responding" dialog over the app, which
 takes the app's taps and its place on the screen. This script and the release one (below) tap the

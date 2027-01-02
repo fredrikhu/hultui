@@ -47,6 +47,7 @@
     <Project Path="samples/HultUI.Samples.Fluent/HultUI.Samples.Fluent.csproj" />
     <Project Path="samples/HultUI.Samples.WinFormsHost/HultUI.Samples.WinFormsHost.csproj" />
     <Project Path="samples/HultUI.Samples.VideoPlayer/HultUI.Samples.VideoPlayer.csproj" />
+    <Project Path="samples/HultUI.Samples.Printing/HultUI.Samples.Printing.csproj" />
     <Project Path="samples/HultUI.Samples.ProceduralVideo/HultUI.Samples.ProceduralVideo.csproj" />
     <Project Path="samples/HultUI.Samples.Terminal/HultUI.Samples.Terminal.csproj" />
     <Project Path="samples/HultUI.Samples.WebView/HultUI.Samples.WebView.csproj" />

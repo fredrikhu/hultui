@@ -1720,6 +1720,18 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         else activation?.StopTracking();
     }
 
+    /// <summary>The window as the desktop portal names one, for a dialog of the portal's to open over it: empty where there is
+    /// no name for it. UI thread.</summary>
+    internal string PortalHandle()
+    {
+        if (_window == null || !OperatingSystem.IsLinux()) return "";
+        if (WindowSystem == "x11")
+            return $"x11:{WindowNumber(SDL_PROP_WINDOW_X11_WINDOW_NUMBER):x}";
+        // The compositor's name for it, which SDL asks for as the window shows.
+        return SDL_GetStringProperty(SDL_GetWindowProperties(_window), SDL_PROP_WINDOW_WAYLAND_XDG_TOPLEVEL_EXPORT_HANDLE_STRING, (string?)null)
+            is { Length: > 0 } handle ? "wayland:" + handle : "";
+    }
+
     private nint WindowPointer(ReadOnlySpan<byte> name)
     {
         var props = SDL_GetWindowProperties(_window);

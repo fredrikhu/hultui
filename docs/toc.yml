@@ -24,6 +24,8 @@
       href: DRAG-AND-DROP.md
     - name: Saving a PDF
       href: PDF.md
+    - name: Printing
+      href: PRINTING.md
     - name: Video playback
       href: MEDIA.md
     - name: Charts

@@ -38,8 +38,10 @@ a patch never breaks your app, and a minor version says what it breaks
   and flame graphs, keyboard and screen-reader ready.
 - **[Diagrams](DIAGRAMS.md)** — nodes in nested frames with routed edges, on a
   surface that pans and zooms, collapses and drills down.
-- **[Saving a PDF](PDF.md)** — a window, an element or a page made for paper, as one
-  page of PDF.
+- **[Saving a PDF](PDF.md)** — a window, an element or content made for paper, as
+  one page or split over several.
+- **[Printing](PRINTING.md)** — the system's print dialog, with what the window
+  shows or content made for paper.
 - **[Godot games](GODOT.md)** — HultUI menus and a HUD inside a game, by mouse,
   keyboard or gamepad.
 

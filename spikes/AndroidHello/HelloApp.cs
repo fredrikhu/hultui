@@ -382,6 +382,45 @@ internal static class HelloApp
     }
 
     /// <summary>
+    /// Printing (docs/PRINTING.md): opens Android's print screen at once, with a list of three pages. What the app hears goes
+    /// to logcat as "printing: …".
+    /// </summary>
+    private static void RunPrinting(Stopwatch clock)
+    {
+        using var app = new Application("Printing", 400, 800);
+        app.SetRoot(Flex.Column().Padding(24).Children(Text.New("Printing").FontSize(24f)));
+        var window = app.PrimaryWindow;
+        app.Post(async () =>
+        {
+            Info($"printing: a print screen: {window.CanPrint}");
+            var list = Flex.Column().Children([.. Enumerable.Range(1, 120).Select(n => Flex.Column().Height(20).Children(Text.New($"Line {n}")))]);
+            try
+            {
+                bool printed = await window.Print(list, new PrintOptions
+                {
+                    Title = "HultUI smoke test",
+                    Pages = new HultUI.Core.Printing.PageSetup
+                    {
+                        Paper = HultUI.Core.Printing.PaperSize.A4,
+                        Footer = page =>
+                        {
+                            Info($"printing: page {page.Number} of {page.Count}");
+                            return Text.New($"{page.Number} / {page.Count}");
+                        },
+                    },
+                });
+                Info("printing: " + (printed ? "printed" : "cancelled"));
+            }
+            catch (Exception e)
+            {
+                Info("printing: failed, " + e);
+            }
+        });
+        Info($"printing sample made at {clock.ElapsedMilliseconds} ms");
+        app.Run();
+    }
+
+    /// <summary>
     /// The password-burst check (scripts/password-burst-check.ps1): a sign-in form's two fields, an
     /// address of kind Url and a masked token. Each field's value goes to logcat as it changes (test
     /// strings only), and so does every key and text event SDL queues (<see cref="SdlProbe.LogKeys"/>).
@@ -450,6 +489,7 @@ internal static class HelloApp
             else if (Sample == "credentials") TestCredentials();
             else if (Sample == "notifications") RunNotifications(clock);
             else if (Sample == "widgets") ChecklistState.RunApp();
+            else if (Sample == "printing") RunPrinting(clock);
             else
             {
                 // A tap on the checklist widget that started the app (ChecklistWidget).

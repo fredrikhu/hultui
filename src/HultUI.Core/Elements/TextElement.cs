@@ -687,6 +687,14 @@ public partial class TextElement : Element
             ctx.DrawText(Content, contentBox, style, Overflow, MaxLines);
     }
 
+    protected internal override void AddPageParts(Printing.PageParts parts, IRenderContext ctx)
+    {
+        if (string.IsNullOrEmpty(Content)) return;
+        var content = Layout.AbsoluteContentBox;
+        var lines = ctx.LayoutParagraph(Content, ResolvedInherited, content.Width, DrawnSpans, MaxLines, Overflow).Lines;
+        if (lines.Count > 1) parts.AddLines(lines, content.Y - Layout.AbsoluteY, together: HeadingLevel > 0);
+    }
+
     /// <summary>Whether <paramref name="paragraph"/> is what laying this label out now would give:
     /// everything it was laid out from is as it was. Spans compare by reference — the setter keeps
     /// the list it has when handed an equal one, so only a real change replaces it, and the underlines

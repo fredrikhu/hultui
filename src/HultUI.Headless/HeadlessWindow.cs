@@ -44,6 +44,12 @@ public sealed partial class HeadlessWindow
     /// </summary>
     public HeadlessFileDialogs FileDialogs => (HeadlessFileDialogs)_platform.FileDialogs;
 
+    /// <summary>
+    /// This window's print dialog. Nothing opens; queue what the user would have done with
+    /// <see cref="HeadlessPrinter.EnqueuePrint"/> before triggering the action that prints.
+    /// </summary>
+    public HeadlessPrinter Printer => _platform.Printer;
+
     /// <summary>The window's recorded text-input host (IME arm/disarm state).</summary>
     public HeadlessTextInputHost TextInputHost => (HeadlessTextInputHost)_platform.TextInputHost;
 

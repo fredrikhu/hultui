@@ -357,6 +357,19 @@ public static class ElementExtensions
     /// is; see <see cref="Element.AccessibleError"/>. It draws nothing.</summary>
     public static T AccessibleError<T>(this T el, string? error) where T : Element { el.AccessibleError = error; return el; }
 
+    // ──── Pages (docs/PDF.md) ────
+    /// <summary>Starts the element on a new page, in a PDF of several pages and on paper; see
+    /// <see cref="Element.StartsPage"/>.</summary>
+    public static T StartsPage<T>(this T el, bool starts = true) where T : Element { el.StartsPage = starts; return el; }
+    /// <summary>Keeps the element on one page, in a PDF of several pages and on paper; see
+    /// <see cref="Element.KeepTogether"/>. False lets it be split however small it is.</summary>
+    public static T KeepTogether<T>(this T el, bool together = true) where T : Element { el.KeepTogether = together; return el; }
+    /// <summary>Keeps the element on the page that what follows it starts on; see <see cref="Element.KeepWithNext"/>.</summary>
+    public static T KeepWithNext<T>(this T el, bool keep = true) where T : Element { el.KeepWithNext = keep; return el; }
+    /// <summary>Draws the element again at the top of every further page its parent goes on to: a table's header. See
+    /// <see cref="Element.RepeatOnPages"/>.</summary>
+    public static T RepeatOnPages<T>(this T el, bool repeat = true) where T : Element { el.RepeatOnPages = repeat; return el; }
+
     // ──── Events ────
     /// <summary>Hears the clicks that reach this element, its descendants' too. On a box it is the mouse's
     /// alone, though a screen reader is told of a button: for a box that acts as one use

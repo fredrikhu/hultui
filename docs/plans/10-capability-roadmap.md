@@ -17,8 +17,8 @@ A candidate is **in spirit** when it is one of:
 
 Explicitly **out of spirit** (see [Not included](#not-included-out-of-spirit)):
 a CSS selector/stylesheet cascade, media-query/breakpoint engine, and print/PDF
-export. (WebView and video were on this list; both were later taken up as opt-in
-satellite packages — see *Not included*.)
+export. (WebView, video, PDF and printing were on this list and were later taken
+up — see *Not included*.)
 
 ## Priority order
 
@@ -119,7 +119,7 @@ Mirrors the master plan's exclusion list — kept out on purpose, with the reaso
 - **Backdrop-filter (frosted glass), background images, CSS filters, blend modes**
   — low value vs. cost; the `CanvasElement` immediate-mode escape hatch covers
   bespoke cases.
-- **Print / PDF export** — out of scope for a Skia UI toolkit.
+- **Print / PDF export** — was out of scope here; done since: `docs/PDF.md` (2026-12-28) and `docs/PRINTING.md` (2027-01-02).
 - ~~WebView / video / embedded browser~~ — reversed. Video shipped as `HultUI.Media`
   (docs/design/MEDIA.md) and a web view is being built as `HultUI.WebView`
   (docs/design/WEBVIEW.md). Both are satellite packages an app opts into, so the

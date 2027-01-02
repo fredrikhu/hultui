@@ -184,7 +184,7 @@ public class BoxElement : Element
         }
     }
 
-    private bool HasBorder
+    internal bool HasBorder
     {
         get
         {

@@ -531,6 +531,8 @@ public abstract class HultUIActivity : SDLActivity
         // A password manager (docs/design/AUTOFILL.md): the window says where the focus is among its
         // text fields, and the service fills them through SDL's surface.
         global::HultUI.Window.AutofillPlatform = _autofill;
+        var printing = new AndroidPrinting(this);
+        global::HultUI.SystemPrinting.Platform = _ => printing;
         // TalkBack (docs/design/TALKBACK.md): each window's tree as virtual views on SDL's surface,
         // its actions through the window's router onto the UI thread.
         global::HultUI.AccessibilityBridgeFactory.Platform = window =>
