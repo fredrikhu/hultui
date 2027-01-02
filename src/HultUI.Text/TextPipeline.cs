@@ -2201,6 +2201,7 @@ public sealed class TextPipeline
         IReadOnlyList<Core.Rendering.TextSpan>? spans, char mark = NoMark, bool rtlParagraph = false)
     {
         int sourceLength = to - from + (mark == Ellipsis ? 1 : 0);
+        int end = to;
         to = IsHyphen(mark) ? to - 1 : InkEnd(text, from, to);
 
         // Each segment's level, and where its runs start in the runs of the line, in logical
@@ -2261,6 +2262,32 @@ public sealed class TextPipeline
         var logicalRuns = new List<ShapedRun>(lineRuns.Count + (mark == Ellipsis ? 1 : 0));
         logicalRuns.AddRange(lineRuns);
         lineRuns.Clear();   // the line keeps its runs; the kept list does not
+
+        // The white space at the end has the paragraph's own direction (UAX #9, L1): past the line's left edge in a
+        // right-to-left paragraph, past its right edge in any other. It moves no word, and makes the line no wider and no taller.
+        if (mark == Unwrapped && to < end)
+        {
+            byte level = paraLevels[to];
+            float left = 0f, right = x;
+            var (ascent, descent, leading) = (maxAscent, maxDescent, maxLeading);
+            for (int i = to, b; i < end; i = b)
+            {
+                b = spans is null ? end : NextStyleBoundary(spans, i, end);
+                var eff = spans is null ? style : EffectiveStyleAt(style, spans, i);
+                ItemizeRange(text, i, b, eff, Kept(_lineRuns));
+                foreach (var (runStart, runEnd, font) in _lineRuns)
+                    AddRun(text, runStart, runEnd, font, eff, level);
+            }
+            _lineRuns.Clear();
+            foreach (var run in lineRuns)
+            {
+                if (run.IsRtl) run.OffsetX = left -= run.Width;
+                else (run.OffsetX, right) = (right, right + run.Width);
+                logicalRuns.Add(run);
+            }
+            lineRuns.Clear();
+            if (to > from) (maxAscent, maxDescent, maxLeading) = (ascent, descent, leading);
+        }
 
         if (mark == Ellipsis)
         {
@@ -2422,8 +2449,11 @@ public sealed class TextPipeline
         (fitsFrom, fitsBelow) = (_fitsFrom, _fitsBelow);
         (_fitsFrom, _fitsBelow) = outer;
 
+        // A line with no edge to wrap at keeps the white space it ends in, past its end: the caret of a text field
+        // stands after a space typed at the end of Hebrew too.
         if (textOffset < text.Length && (!maxLines.HasValue || lines.Count < maxLines.Value))
-            lines.Add(BidiLine(text, textOffset, text.Length, style, levels, bidi, spans));
+            lines.Add(BidiLine(text, textOffset, text.Length, style, levels, bidi, spans,
+                ReferenceEquals(allBreaks, NoBreaks) && char.IsWhiteSpace(text[^1]) ? Unwrapped : NoMark));
 
         float totalHeight = 0, maxLineWidth = 0;
         foreach (var placed in lines)
@@ -2599,6 +2629,10 @@ public sealed class TextPipeline
     // What a line draws after its text (LineStyle.Mark): nothing, the ellipsis of a truncated line,
     // or the hyphen of one broken at a soft hyphen (HyphenOf).
     private const char NoMark = '\0', Ellipsis = '…', Hyphen = '\u2010', HyphenMinus = '-';
+
+    // Nothing drawn after it either, and it has runs for the white space it ends in, past its end: a line of BiDi text
+    // laid out at no width (ComputeWrappedBidi), remembered beside the one of the same text without (RememberedLine).
+    private const char Unwrapped = ' ';
 
     private static bool IsHyphen(char mark) => mark is Hyphen or HyphenMinus;
 

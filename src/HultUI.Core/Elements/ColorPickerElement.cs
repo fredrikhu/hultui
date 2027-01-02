@@ -252,14 +252,14 @@ public sealed class ColorPickerElement : Element
         float top = box.Y + _theme.Padding.Top;
         float height = Math.Max(0f, box.Height - _theme.Padding.Vertical);
         var swatch = new Rect(box.X + _theme.Padding.Left, top, height, height);
-        ColorPaint.Swatch(ctx, swatch, new CornerRadius(3f), Value, _outline);
+        ColorPaint.Swatch(ctx, FromStart(box, swatch), new CornerRadius(3f), Value, _outline);
 
         float left = swatch.Right + SwatchGap;
         float right = box.Right - _theme.Padding.Right - chevron - _theme.ChevronGap;
-        ctx.DrawText(DisplayText, new Rect(left, top, Math.Max(0f, right - left), height), style, TextOverflow.Ellipsis, 1);
+        ctx.DrawText(DisplayText, FromStart(box, new Rect(left, top, Math.Max(0f, right - left), height)), style, TextOverflow.Ellipsis, 1);
 
         ChevronPainter.Draw(ctx, _theme.ChevronShape,
-            new Rect(box.Right - _theme.Padding.Right - chevron, box.Y, chevron, box.Height),
+            FromStart(box, new Rect(box.Right - _theme.Padding.Right - chevron, box.Y, chevron, box.Height)),
             _theme.ChevronColor, _theme.ChevronStrokeWidth, chevronStyle, _theme.FontSize);
     }
 

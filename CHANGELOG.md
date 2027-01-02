@@ -35,10 +35,13 @@ your app did not choose.
 another language read from the right. `Left` in padding, margins, borders, corners and `Position` is then the side a line starts on, so an
 app's layout code stays as it is. `.LayoutDirection(LayoutDirection.Ltr)` keeps a part of it, such as code, as it was. New beside it:
 `Element.IsRightToLeft`, `FromStart` and `AlongLine` for elements that draw and handle keys themselves, `.MirroredWhenRightToLeft()` for a picture that
-points along the line, `TextDirection.AnyRtl`, and `ScrollEvent.RemainingAlongLine`.
+points along the line, `TextDirection.AnyRtl`, `ScrollEvent.RemainingAlongLine` and `MenuRequest.LayoutDirection`. A picture's source, an SVG
+file's too, can say `MirroredWhenRightToLeft` itself, and is then turned in menus as well.
 
-It is being built. The layout, text, pictures, scrolling, lists and tables turn. Controls that draw their own parts, menus and text fields
-do not yet.
+It is being built. `TextArea` and the rich text editor do not turn yet.
+
+**Changed.** In a one-line field that ends in a space after Hebrew or Arabic, the caret stands after the space. It did not move when the
+space was typed.
 
 **What to do.** Nothing for an app that reads from the left.
 

@@ -1,5 +1,6 @@
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 
 namespace HultUI;
@@ -100,7 +101,7 @@ public sealed partial class Window
         bool alt = (key.Modifiers & KeyModifiers.Alt) != 0;
         long now = Application.Platform.TimeProvider.GetUtcNow().ToUnixTimeMilliseconds();
         bool taken = true;
-        switch (key.KeyCode)
+        switch (active.AlongLine(key.KeyCode))
         {
             case KeyCode.Up:
                 active.MoveSelection(-1);
@@ -210,7 +211,8 @@ public sealed partial class Window
     /// </summary>
     /// <param name="items">What to show. Nothing opens for an empty list, and
     /// <paramref name="onClosed"/> still runs.</param>
-    /// <param name="pos">Top-left corner, in window coordinates.</param>
+    /// <param name="pos">The corner it opens from, in window coordinates: its top left one, or its top right
+    /// one when the application is laid out from right to left.</param>
     /// <param name="onClosed">Runs once, when the menu has closed for any reason — an item
     /// chosen, a click outside, Escape, another menu opening — and after the chosen item's
     /// action, so an owner waiting for a choice can treat a close with none as a dismissal.</param>
@@ -235,7 +237,7 @@ public sealed partial class Window
             if (request?.Closed is { } closed) Application.InvokeOnMainThread(() => closed(MenuCloseReason.Dismissed));
             return;
         }
-        ShowContextMenu(items, position, request?.Closed);
+        ShowContextMenu(items, position, request?.Closed, direction: request?.LayoutDirection);
         _contextMenuNavigate = request?.Navigate;
         if (request?.HighlightFirst == true && _contextMenuElement is { } menu)
         {
@@ -261,11 +263,14 @@ public sealed partial class Window
     }
 
     /// <param name="items">The items.</param>
-    /// <param name="pos">Top-left corner, in window coordinates; unused with <paramref name="anchor"/>.</param>
+    /// <param name="pos">The corner it opens from, in window coordinates, the top one where a line starts in
+    /// it; unused with <paramref name="anchor"/>.</param>
     /// <param name="onClosed">Told why the menu closed.</param>
     /// <param name="anchor">Opened from the keyboard: the box the menu goes below (above, when there
     /// is no room below), with its first item highlighted and its mnemonics shown.</param>
-    private void ShowContextMenu(IReadOnlyList<ContextMenuItem> items, Point pos, Action<MenuCloseReason>? onClosed, Rect? anchor = null)
+    /// <param name="direction">The menu's direction; null for the application's.</param>
+    private void ShowContextMenu(IReadOnlyList<ContextMenuItem> items, Point pos, Action<MenuCloseReason>? onClosed, Rect? anchor = null,
+        LayoutDirection? direction = null)
     {
         // Close any existing context menu first
         CloseContextMenu(MenuCloseReason.Replaced);
@@ -285,14 +290,27 @@ public sealed partial class Window
         // quality chips, a Galaxy S25); a long press's menu went there too before this.
         else if (Core.Accessibility.AccessibilityClients.Active) menuElement.MoveToChoice();
         _contextMenuElement = menuElement;
-        _contextMenuOverlay = ShowOverlay(menuElement, pos.X, pos.Y, dismissOnOutsideClick: true, hitTestable: true);
+        bool rtl = (direction ?? Application.LayoutDirection) == LayoutDirection.Rtl;
+        if (anchor is { } under) pos = new Point(rtl ? under.Right : under.X, under.Bottom);
+        _contextMenuOverlay = Show(new OverlayEntry
+        {
+            Id = _nextOverlayId++,
+            Content = menuElement,
+            X = pos.X,
+            Y = pos.Y,
+            Direction = direction,
+            FromItsStart = true,
+            DismissOnOutsideClick = true,
+            FocusBefore = _focusManager.FocusedElement,
+            TabFromBefore = _focusManager.TabFrom,
+        });
         if (anchor is not { } a) return;
 
-        // Laid out by ShowOverlay: below the anchor's bottom-left corner, above it when there is no
+        // Laid out by Show: below the corner of the anchor a line starts at, above it when there is no
         // room below, and in from the window's edges.
         float w = menuElement.Layout.Width, h = menuElement.Layout.Height;
         float vw = PlatformWindow.LayoutWidth, vh = PlatformWindow.LayoutHeight;
-        float x = Math.Clamp(a.X, 0, Math.Max(0, vw - w));
+        float x = Math.Clamp(rtl ? a.Right - w : a.X, 0, Math.Max(0, vw - w));
         float y = a.Bottom;
         if (y + h > vh) y = a.Y - h >= 0 ? a.Y - h : Math.Max(0, vh - h);
         UpdateOverlayPosition(_contextMenuOverlay, x, y);
@@ -341,15 +359,20 @@ public sealed partial class Window
         foreach (var o in _overlays)
             if (o.Id == parent.Id) { parentX = o.X; parentY = o.Y; break; }
         // Slight overlap keeps the pointer inside a menu while crossing over; the first child row
-        // lines up with the parent item. With no room on the right it opens on the parent's left
-        // (FlipRightEdge), as a deep menu near the window's edge does, rather than over the parent.
+        // lines up with the parent item. It opens at the side a line ends on; with no room there, on
+        // the parent's other side (FlipEdge), as a deep menu near the window's edge does, rather than
+        // over the parent.
+        bool rtl = menu.IsRightToLeft;
+        float right = parentX + menu.Layout.Width - 4, left = parentX + 4;
         var flyout = Show(new OverlayEntry
         {
             Id = _nextOverlayId++,
             Content = sub,
-            X = parentX + menu.Layout.Width - 4,
+            X = rtl ? left : right,
             Y = parentY + menu.ItemTop(index) - theme.ContextMenu.Padding.Top,
-            FlipRightEdge = parentX + 4,
+            FlipEdge = rtl ? right : left,
+            FromItsStart = true,
+            Direction = menu.ResolvedInherited.LayoutDirection,
             DismissOnOutsideClick = true,
             IsHitTestable = true,
             FocusBefore = _focusManager.FocusedElement,

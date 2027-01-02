@@ -121,10 +121,15 @@ internal sealed class MirrorHand(HeadlessSession session, int width, bool rtl)
 
         void Walk(AccessibilityNode node, int depth)
         {
-            nodes.Add(($"{new string(' ', depth * 2)}{node.Role} '{node.Name}' {node.Value}{(node.IsSelected == true ? " selected" : "")}"
+            nodes.Add(($"{new string(' ', depth * 2)}{node.Role} '{Sides(node.Name)}' {node.Value}{(node.IsSelected == true ? " selected" : "")}"
                 + $"{(node.IsOffscreen ? " offscreen" : "")}{(node.IsFocused ? " focused" : "")}", Turned(node.BoundingRect)));
             foreach (var child in node.Children) Walk(child, depth + 1);
         }
+
+        // "Scroll tabs left", and the arrow on it: the other one from right to left.
+        string? Sides(string? name) => !rtl || name is null ? name
+            : string.Concat(name.Select(c => c switch { '‹' => '›', '›' => '‹', _ => c }))
+                .Replace(" left", " >").Replace(" right", " left").Replace(" >", " right");
     }
 }
 

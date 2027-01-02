@@ -185,8 +185,8 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
         base.Render(ctx);
         float reserve = TrailingReserve;
         if (reserve <= 0) return;
-        var text = TextBox;
-        var slot = new Rect(text.Right, text.Y, reserve, text.Height);
+        var content = Layout.AbsoluteContentBox;
+        var slot = FromStart(content, new Rect(Math.Max(content.X, content.Right - reserve), content.Y, reserve, content.Height));
         if (_busy)
             SpinnerRingPainter.Draw(ctx, slot.X + slot.Width / 2, slot.Y + slot.Height / 2,
                 reserve * 0.8f, _ringColor, _ringDots, _ringPhase, _ringTail, _ringPulsing);
@@ -693,7 +693,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
             return _lastAt;
         }
         _list?.RoomIsNow(RoomForList(window.Height));
-        var (at, _) = Popover.Position(WindowBorderBox, size, window, PopoverPlacement.Below, PopoverAlignment.Start, _popupGap, PopupFit.Margin);
+        var (at, _) = Popover.Position(WindowBorderBox, size, window, PopoverPlacement.Below, PopoverAlignment.Start, _popupGap, PopupFit.Margin, IsRightToLeft);
         return _lastAt = at;
     }
 

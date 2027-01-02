@@ -78,11 +78,14 @@ public partial class TextInputElement
 
     /// <summary>From Render, once the scroll is settled: where the line is in the window, kept only
     /// once a reader has asked where a character is.</summary>
-    private void NoteReaderLine(Rect contentBox, float lineTop, float lineHeight)
+    /// <param name="lineLeft">Its left end, in the layout.</param>
+    /// <param name="lineTop">Its top, from the content box's.</param>
+    /// <param name="lineHeight">Its height.</param>
+    private void NoteReaderLine(float lineLeft, float lineTop, float lineHeight)
     {
         if (_textSource is not { Wanted: true } source || !AccessibilityClients.Active) return;
         var window = WindowContentBox;
-        source.NoteLine(window.X - _scrollOffset, window.Y + (lineTop - contentBox.Y), lineHeight);
+        source.NoteLine(window.X + (lineLeft - Layout.AbsoluteContentBox.X), window.Y + lineTop, lineHeight);
     }
 
     /// <summary>The scroll that keeps the caret in view: what Render applies, and what a reader's
@@ -178,13 +181,14 @@ public partial class TextInputElement
                 Made++;
             }
             var box = owner.TextBox;
+            var reach = owner.ReachOf(ctx, shown, style);
+            float caret = boundaries.Xs[Math.Clamp(owner.ToShown(owner._cursorPos), 0, shown.Length)];
             float scroll = owner._composition.IsActive
                 ? owner._scrollOffset
-                : ScrollToShow(owner._scrollOffset, boundaries.Xs[Math.Clamp(owner.ToShown(owner._cursorPos), 0, shown.Length)],
-                    shown.Length > 0 ? ctx.MeasureText(shown, style).Width : 0, box.Width, owner.CursorWidth, style.FontSize);
+                : ScrollToShow(owner._scrollOffset, owner.AlongLine(reach, caret), reach.Width, box.Width, owner.CursorWidth, style.FontSize);
             float height = ctx.MeasureText("X", style).Height;
             var window = owner.WindowContentBox;
-            NoteLine(window.X - scroll, window.Y + (box.Height - height) / 2, height);
+            NoteLine(window.X + (owner.LineLeft(box, reach, scroll) - owner.Layout.AbsoluteContentBox.X), window.Y + (box.Height - height) / 2, height);
         }
 
         /// <summary>The boundaries of <paramref name="text"/> and where its line is; false while they

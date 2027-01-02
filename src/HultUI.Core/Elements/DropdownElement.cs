@@ -316,9 +316,9 @@ public class DropdownElement : Element
             // Cut to the room beside the control: the room is another now that the control moved
             // (the page scrolled), so the list is laid out again, in this frame, for it.
             if (popup.LimitUsed != PopupPlace.Room(box, window.Height, _popupGap)) popup.MarkLayoutDirty();
-            return _popupAt = PopupPlace.Beside(box, size, window, _popupGap);
+            return _popupAt = PopupPlace.Beside(box, size, window, _popupGap, IsRightToLeft);
         }
-        return _popupAt = PopupPlace.Under(box, size, window, _popupGap);
+        return _popupAt = PopupPlace.Under(box, size, window, _popupGap, IsRightToLeft);
     }
 
     /// <summary>The room for a list taller than the window (<see cref="ContextMenuElement.RoomFor"/>):
@@ -506,15 +506,15 @@ public class DropdownElement : Element
         float chevronWidth = ChevronPainter.Width(_chevronShape, _fontSize, ctx, chevronStyle);
         float textRight = box.Right - _padding.Right - chevronWidth - _chevronGap;
 
-        var textRect = new Rect(
+        var textRect = FromStart(box, new Rect(
             box.X + _padding.Left,
             box.Y + _padding.Top,
             Math.Max(0, textRight - (box.X + _padding.Left)),
-            box.Height - _padding.Top - _padding.Bottom);
+            box.Height - _padding.Top - _padding.Bottom));
         ctx.DrawText(SelectedItem ?? Placeholder, textRect, style, TextOverflow.Ellipsis, 1);
 
-        var chevronArea = new Rect(
-            box.Right - _padding.Right - chevronWidth, box.Y, chevronWidth, box.Height);
+        var chevronArea = FromStart(box, new Rect(
+            box.Right - _padding.Right - chevronWidth, box.Y, chevronWidth, box.Height));
         ChevronPainter.Draw(ctx, _chevronShape, chevronArea, _chevronColor, _chevronStroke,
             chevronStyle, _fontSize);
     }

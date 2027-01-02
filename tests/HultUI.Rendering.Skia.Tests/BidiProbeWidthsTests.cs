@@ -11,7 +11,9 @@ namespace HultUI.Rendering.Skia.Tests;
 /// marks) one probe at a time, each the width of a prefix of the line on one unbounded line
 /// (<see cref="TextPipeline.MeasureWidth"/>). Such a line never breaks, so the BiDi path builds it
 /// without finding ICU's breaks and measuring the segments between them: the widths and lines are
-/// those of the loop it skips, which runs at any finite width (float.MaxValue here), to the bit.
+/// those of the loop it skips, which runs at any finite width (float.MaxValue here), to the bit. But
+/// the white space the text ends in hangs at a width, with no runs, and has its own past the end of the
+/// unbounded line.
 /// </summary>
 public class BidiProbeWidthsTests
 {
@@ -131,10 +133,12 @@ public class BidiProbeWidthsTests
         for (int i = 0; i < expected.Lines.Count; i++)
         {
             var (e, a) = (expected.Lines[i], actual.Lines[i]);
-            Assert.Equal((e.Start, e.Length, e.DrawnLength), (a.Start, a.Length, a.DrawnLength));
+            Assert.Equal((e.Start, e.Length), (a.Start, a.Length));
             Assert.Equal(BitConverter.SingleToInt32Bits(e.Width), BitConverter.SingleToInt32Bits(a.Width));
             Assert.Equal(BitConverter.SingleToInt32Bits(e.OffsetY), BitConverter.SingleToInt32Bits(a.OffsetY));
-            Assert.Equal(e.Runs.Count, a.Runs.Count);
+            Assert.Equal(e.DrawnLength, a.DrawnLength - a.Runs.Skip(e.Runs.Count).Sum(r => r.Text.Length));
+            Assert.All(a.Runs.Skip(e.Runs.Count), r => Assert.True(string.IsNullOrWhiteSpace(r.Text)
+                && (r.OffsetX + r.Width <= 0f || r.OffsetX >= a.Width), $"{what}: '{r.Text}' at {r.OffsetX} in {a.Width}"));
             for (int r = 0; r < e.Runs.Count; r++)
             {
                 Assert.Equal(e.Runs[r].Text, a.Runs[r].Text);

@@ -153,6 +153,8 @@ public sealed class TabsElement : BoxElement
     private BoxElement? _list;
     /// <summary>Whether the scrolling strip is wider than its view: ‹ › ▾ show while it is.</summary>
     private bool _overflowing;
+    /// <summary>‹ › were last written for a line that starts on the right.</summary>
+    private bool _stepsRtl;
     /// <summary>The open tab is to be brought into view at the scroller's next layout.</summary>
     private bool _revealPending;
     /// <summary>The open tab and its place when it was last brought into view.</summary>
@@ -248,7 +250,11 @@ public sealed class TabsElement : BoxElement
                 Action = () => SetSelected(index),
             });
         }
-        host.OpenMenu(items, new Point(box.X, box.Bottom), new MenuRequest { HighlightFirst = fromKeyboard });
+        host.OpenMenu(items, new Point(IsRightToLeft ? box.Right : box.X, box.Bottom), new MenuRequest
+        {
+            HighlightFirst = fromKeyboard,
+            LayoutDirection = ResolvedInherited.LayoutDirection,
+        });
     }
 
     /// <summary>Lets the user move tabs: by dragging a header along the strip, with
@@ -564,7 +570,8 @@ public sealed class TabsElement : BoxElement
     }
 
     /// <summary>The bar's parts: the strip (in its scroller when it scrolls), ‹ › while it
-    /// overflows sideways, ▾ while it overflows, and the "+".</summary>
+    /// overflows sideways, ▾ while it overflows, and the "+". The first of the two goes back to the
+    /// first tab, so where a line starts on the right it is the one that points and says right.</summary>
     private void ArrangeBar()
     {
         if (_bar is null) return;
@@ -574,8 +581,9 @@ public sealed class TabsElement : BoxElement
         var words = HultUIStrings.Current;
         if (steps)
         {
-            Show(_back ??= StripButton("‹", _ => Step(-1), focusable: false), words.ScrollTabsLeft);
-            Show(_forward ??= StripButton("›", _ => Step(1), focusable: false), words.ScrollTabsRight);
+            bool rtl = _stepsRtl = IsRightToLeft;
+            Show(_back ??= StripButton("‹", _ => Step(-1), focusable: false), rtl ? words.ScrollTabsRight : words.ScrollTabsLeft, rtl ? "›" : "‹");
+            Show(_forward ??= StripButton("›", _ => Step(1), focusable: false), rtl ? words.ScrollTabsLeft : words.ScrollTabsRight, rtl ? "‹" : "›");
         }
         if (list) Show(_list ??= StripButton("▾", fromKeyboard => ShowTabList(fromKeyboard), focusable: true), words.AllTabs);
         if (add) Show(_add ??= StripButton("+", _ => _onNewTab?.Invoke(), focusable: true), words.NewTab);
@@ -601,11 +609,13 @@ public sealed class TabsElement : BoxElement
         if (listHadKeyboard && _selectedIndex < _headers.Count) _headers[_selectedIndex].Focus();
     }
 
-    /// <summary>Gives a button of the bar the theme's colour and its name for readers.</summary>
-    private void Show(BoxElement button, string name)
+    /// <summary>Gives a button of the bar the theme's colour, its name for readers and, when given, its
+    /// glyph.</summary>
+    private void Show(BoxElement button, string name, string? shown = null)
     {
         button.AccessibleName = name;
         var glyph = (TextElement)button.Children[0];
+        if (shown is not null) glyph.Content = shown;
         glyph.Inherited.TextColor = _theme.Secondary;
         glyph.MarkStyleDirty();
     }
@@ -615,22 +625,23 @@ public sealed class TabsElement : BoxElement
     private void Step(int direction)
     {
         if (_scroller is null) return;
-        var view = _scroller.Layout.AbsoluteContentBox;
+        float width = _scroller.Layout.AbsoluteContentBox.Width;
         float offset = _scroller.ScrollOffsetX;
         if (direction > 0)
         {
             foreach (var header in _headers)
             {
-                float right = header.Layout.AbsoluteBorderBox.Right - view.X;
-                if (right > offset + view.Width + 0.5f) { _scroller.ScrollOffsetX = right - view.Width; return; }
+                var box = header.Layout.AbsoluteBorderBox;
+                float end = _scroller.FromContentStart(box) + box.Width;
+                if (end > offset + width + 0.5f) { _scroller.ScrollOffsetX = end - width; return; }
             }
         }
         else
         {
             for (int i = _headers.Count - 1; i >= 0; i--)
             {
-                float left = _headers[i].Layout.AbsoluteBorderBox.X - view.X;
-                if (left < offset - 0.5f) { _scroller.ScrollOffsetX = left; return; }
+                float start = _scroller.FromContentStart(_headers[i].Layout.AbsoluteBorderBox);
+                if (start < offset - 0.5f) { _scroller.ScrollOffsetX = start; return; }
             }
         }
     }
@@ -646,7 +657,7 @@ public sealed class TabsElement : BoxElement
         float start = along ? box.X : box.Y;
         float end = along ? box.Right : box.Bottom;
         float by = q < start + edge ? -step : q > end - edge ? step : 0f;
-        if (by != 0f) _scroller.ScrollBy(along ? by : 0f, along ? 0f : by);
+        if (by != 0f) _scroller.ScrollBy(along ? AlongLine(by) : 0f, along ? 0f : by);
     }
 
     /// <summary>A small button of the bar: a glyph, and an action on a click or, when it takes the
@@ -871,8 +882,8 @@ public sealed class TabsElement : BoxElement
         int owned = items.Count;
         if (_onTabMoved is not null && _tabs.Count > 1)
         {
-            items.Add(Move(Horizontal ? words.MoveTabLeft : words.MoveTabUp, TabHeaderElement.MoveBack, -1));
-            items.Add(Move(Horizontal ? words.MoveTabRight : words.MoveTabDown, TabHeaderElement.MoveOn, 1));
+            items.Add(Move(!Horizontal ? words.MoveTabUp : IsRightToLeft ? words.MoveTabRight : words.MoveTabLeft, TabHeaderElement.MoveBack, -1));
+            items.Add(Move(!Horizontal ? words.MoveTabDown : IsRightToLeft ? words.MoveTabLeft : words.MoveTabRight, TabHeaderElement.MoveOn, 1));
         }
         var drag = new TabDrag(this, header.Index, tab.Key, _dragGroup);
         Element root = this;
@@ -997,7 +1008,7 @@ public sealed class TabsElement : BoxElement
         for (int i = 0; i < _headers.Count; i++)
         {
             var box = _headers[i].WindowBorderBox;
-            if ((along ? p.X : p.Y) < (along ? box.X + box.Width / 2 : box.Y + box.Height / 2)) return i;
+            if (along ? AlongLine(p.X) < AlongLine(box.X + box.Width / 2) : p.Y < box.Y + box.Height / 2) return i;
         }
         return _headers.Count;
     }
@@ -1035,21 +1046,22 @@ public sealed class TabsElement : BoxElement
             bool along = _owner.Horizontal;
             float half = (along ? FlexRead.ResolvedColumnGap : FlexRead.ResolvedRowGap) / 2f;
             float at;
+            // From the strip's start along it, as from left to right.
             if (DropGap < headers.Count)
             {
-                var next = headers[DropGap].Layout.AbsoluteBorderBox;
+                var next = FromStart(box, headers[DropGap].Layout.AbsoluteBorderBox);
                 at = (along ? next.X : next.Y) - half;
             }
             else
             {
-                var last = headers[^1].Layout.AbsoluteBorderBox;
+                var last = FromStart(box, headers[^1].Layout.AbsoluteBorderBox);
                 at = (along ? last.Right : last.Bottom) + half;
             }
             float start = along ? box.X : box.Y;
             float end = along ? box.Right : box.Bottom;
             at = Math.Clamp(at - width / 2f, start, Math.Max(start, end - width));
             var mark = along ? new Rect(at, box.Y, width, box.Height) : new Rect(box.X, at, box.Width, width);
-            ctx.DrawRect(mark, _owner._theme.Primary);
+            ctx.DrawRect(FromStart(box, mark), _owner._theme.Primary);
         }
     }
 
@@ -1104,7 +1116,7 @@ public sealed class TabsElement : BoxElement
                 if (box.Width > 0f)
                 {
                     // Layout is unscrolled: positions in the content, against the offset.
-                    float start = along ? box.X - view.X : box.Y - view.Y;
+                    float start = along ? FromContentStart(box) : box.Y - view.Y;
                     float end = start + (along ? box.Width : box.Height);
                     float current = along ? _scrollOffsetX : _scrollOffsetY;
                     float target = start < current ? start : end > current + size ? end - size : current;
@@ -1115,9 +1127,11 @@ public sealed class TabsElement : BoxElement
             }
 
             bool over = along ? ContentWidth > view.Width + 0.5f : ContentHeight > view.Height + 0.5f;
-            if (over != _owner._overflowing && OverlayHost is { } host)
+            bool turned = over && along && _owner._stepsRtl != IsRightToLeft;
+            if ((over != _owner._overflowing || turned) && OverlayHost is { } host)
             {
                 _owner._overflowing = over;
+                _owner._stepsRtl = IsRightToLeft;
                 // The buttons change the view's size at the next layout, which reveals again.
                 host.RequestPostFrameCallback(_owner.ArrangeBar);
             }
@@ -1321,7 +1335,7 @@ public sealed class TabsElement : BoxElement
 
             int last = _owner._tabs.Count - 1;
             bool along = _owner.Horizontal;
-            int? to = e.Key switch
+            int? to = AlongLine(e.Key) switch
             {
                 KeyCode.Right when along => Index >= last ? 0 : Index + 1,
                 KeyCode.Down when !along => Index >= last ? 0 : Index + 1,

@@ -188,7 +188,7 @@ public class DatePickerElement : Element, IOverlayAnchor
         // Typed into, the date is where a press puts the keyboard; only the chevron opens the
         // calendar. A press that closed the calendar lands on the date as well.
         float x = evt.LocalPosition.X + Layout.AbsoluteContentBox.X - Layout.AbsoluteBorderBox.X;
-        bool onDate = Typing && x < ChevronLeft;
+        bool onDate = Typing && OnDate(x);
         // The press that closed the calendar (it is outside it) did that alone.
         bool closedIt = !onDate && _suppressOpenFromDismiss;
         _suppressOpenFromDismiss = false;
@@ -216,7 +216,7 @@ public class DatePickerElement : Element, IOverlayAnchor
     {
         if (evt.PointerType != PointerType.Touch || _tapX is not { } x) return;
         _tapX = null;
-        if (Typing && x < ChevronLeft) PressDate(x);
+        if (Typing && OnDate(x)) PressDate(x);
         else ToggleFromPress();
     }
 
@@ -292,14 +292,14 @@ public class DatePickerElement : Element, IOverlayAnchor
             return _popupAt;
         }
         // Screen box, not layout box — see the same line in DropdownElement.
-        return _popupAt = PopupPlace.Under(WindowBorderBox, size, window, _theme.PopupGap);
+        return _popupAt = PopupPlace.Under(WindowBorderBox, size, window, _theme.PopupGap, IsRightToLeft);
     }
 
     /// <summary>A press on the typed date while the calendar is open closes the calendar and goes
     /// on to the date, which puts the keyboard on the part under it (<see cref="OnPointerDown"/>);
     /// one on the chevron only closes it.</summary>
     bool IOverlayAnchor.TakesPressWhileOpen(Point windowPosition) =>
-        !(Typing && windowPosition.X - WindowBorderBox.X < ChevronLeft);
+        !(Typing && OnDate(windowPosition.X - WindowBorderBox.X));
 
     /// <summary>Closes the calendar, leaving the value as it is.</summary>
     public void ClosePopup()
@@ -509,8 +509,9 @@ public class DatePickerElement : Element, IOverlayAnchor
         bool plain = (evt.Modifiers & (KeyModifiers.Alt | KeyModifiers.Ctrl)) == 0;
         switch (evt.Key)
         {
-            case KeyCode.Left when plain: MoveSegment(-1); return true;
-            case KeyCode.Right when plain: MoveSegment(1); return true;
+            // By where they are on screen: a date of digits keeps its order in a right-to-left field.
+            case KeyCode.Left when plain: MoveSegment(ReadsFromRight ? 1 : -1); return true;
+            case KeyCode.Right when plain: MoveSegment(ReadsFromRight ? -1 : 1); return true;
             case KeyCode.Up when plain: Step(1); return true;
             case KeyCode.Down when plain: Step(-1); return true;
             default: return false;
@@ -647,10 +648,26 @@ public class DatePickerElement : Element, IOverlayAnchor
     private float _chevronWidth = 8f;
     private readonly Dictionary<string, float> _literalWidths = [];
 
-    /// <summary>Where the chevron's own room starts, from the field's left edge: a press past it
-    /// opens the calendar.</summary>
-    private float ChevronLeft =>
-        Layout.AbsoluteBorderBox.Width - _theme.Padding.Right - _chevronWidth - _theme.ChevronGap;
+    /// <summary>Whether a place across the field, from its left edge, is on the date: past it is the chevron's
+    /// own room, where a press opens the calendar.</summary>
+    private bool OnDate(float x)
+    {
+        float width = Layout.AbsoluteBorderBox.Width;
+        return (IsRightToLeft ? width - x : x) < width - _theme.Padding.Right - _chevronWidth - _theme.ChevronGap;
+    }
+
+    /// <summary>Whether the typed date's parts go from right to left: in a right-to-left field, where the
+    /// culture writes its dates so. An Arabic one says it with marks between the parts; "31.12.2026" has the
+    /// day on the left in a Hebrew text too.</summary>
+    private bool ReadsFromRight => IsRightToLeft && Tokens() is { } tokens && tokens.Exists(t => RtlText.Has(t.Literal));
+
+    /// <summary>Where the typed parts begin, from the field's left edge: they stand where a line starts.</summary>
+    private float TypingLeft(float width) =>
+        IsRightToLeft ? width - _theme.Padding.Left - TypingParts().Sum(p => p.Width) : _theme.Padding.Left;
+
+    /// <summary><see cref="TypingParts"/> as they are on screen, from the left.</summary>
+    private IEnumerable<(string Text, int Segment, float Width)> TypingPartsOnScreen() =>
+        ReadsFromRight ? TypingParts().Reverse() : TypingParts();
 
     /// <summary>One drawn run: a part, in digit cells so the date does not shuffle as it changes,
     /// or the text between parts.</summary>
@@ -692,8 +709,8 @@ public class DatePickerElement : Element, IOverlayAnchor
     {
         int? best = null;
         float bestDistance = float.MaxValue;
-        float left = _theme.Padding.Left;
-        foreach (var part in TypingParts())
+        float left = TypingLeft(Layout.AbsoluteBorderBox.Width);
+        foreach (var part in TypingPartsOnScreen())
         {
             float right = left + part.Width;
             if (part.Segment >= 0)
@@ -807,9 +824,9 @@ public class DatePickerElement : Element, IOverlayAnchor
         if (Typing)
         {
             // Part by part, the one the keyboard is on lit as a time field lights its segment.
-            float x = textLeft;
+            float x = box.X + TypingLeft(box.Width);
             var partStyle = style with { TextAlign = TextAlign.Center };
-            foreach (var part in TypingParts())
+            foreach (var part in TypingPartsOnScreen())
             {
                 var rect = new Rect(x, top, part.Width, height);
                 bool active = _focused && !_open && !ReadOnly && part.Segment == _segment;
@@ -827,12 +844,12 @@ public class DatePickerElement : Element, IOverlayAnchor
         else
         {
             ctx.DrawText(DisplayText,
-                new Rect(textLeft, top, Math.Max(0, textRight - textLeft), height),
+                FromStart(box, new Rect(textLeft, top, Math.Max(0, textRight - textLeft), height)),
                 style, TextOverflow.Ellipsis, 1);
         }
 
         ChevronPainter.Draw(ctx, _theme.ChevronShape,
-            new Rect(box.Right - _theme.Padding.Right - chevronWidth, box.Y, chevronWidth, box.Height),
+            FromStart(box, new Rect(box.Right - _theme.Padding.Right - chevronWidth, box.Y, chevronWidth, box.Height)),
             _theme.ChevronColor, _theme.ChevronStrokeWidth, chevronStyle, _theme.FontSize);
     }
 

@@ -28,7 +28,8 @@ internal interface ITouchTextEditing
         var box = control.WindowBorderBox;
         if (control.TouchCaretBoxes() is not var (start, end)) return box;
         var laidOut = control.Layout.AbsoluteBorderBox;
-        float x = Math.Clamp(Math.Min(start.X, end.X) - laidOut.X + box.X, box.X, box.Right);
+        // The side a line starts on, which the menu goes on from.
+        float x = Math.Clamp((control.IsRightToLeft ? Math.Max(start.Right, end.Right) : Math.Min(start.X, end.X)) - laidOut.X + box.X, box.X, box.Right);
         float top = Math.Clamp(start.Y - laidOut.Y + box.Y, box.Y, box.Bottom);
         float bottom = Math.Clamp(end.Bottom - laidOut.Y + box.Y, box.Y, box.Bottom);
         return new Rect(x, top, 0, bottom - top);

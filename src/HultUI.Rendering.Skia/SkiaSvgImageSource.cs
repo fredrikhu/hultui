@@ -47,6 +47,7 @@ public sealed class SkiaSvgImageSource : IImageSource, IDisposable
         public readonly Size Size = SvgPainter.Size(document) is var size ? new Size(size.Width, size.Height) : default;
         public readonly Dictionary<(Color, bool), SkiaSvgImageSource> Colours = [];
         public required SkiaSvgImageSource First;
+        public bool PointsAlongTheLine;
     }
 
     private readonly record struct Pixels(int Width, int Height, SKRect Part);
@@ -103,6 +104,14 @@ public sealed class SkiaSvgImageSource : IImageSource, IDisposable
     public Size IntrinsicSize => _file?.Size ?? Size.Zero;
     public bool IsLoaded => _file is not null;
     public string? AlternateText { get; set; }
+
+    /// <summary>Set it for a picture that points along the line, such as an arrow back: it is drawn mirrored in a
+    /// right-to-left layout, in a menu too. It holds for the file in every colour.</summary>
+    public bool MirroredWhenRightToLeft
+    {
+        get => _file is { PointsAlongTheLine: true };
+        set { if (_file is { } file) file.PointsAlongTheLine = value; }
+    }
 
     /// <summary>
     /// The same picture where <c>currentColor</c> is <paramref name="color"/>. Ask for it each time you build:

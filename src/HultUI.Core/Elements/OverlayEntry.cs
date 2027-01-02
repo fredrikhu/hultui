@@ -1,4 +1,5 @@
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 
 namespace HultUI.Core.Elements;
 
@@ -14,10 +15,15 @@ internal sealed class OverlayEntry
     public float WantedX { get; set; }
     /// <summary>The vertical half of <see cref="WantedX"/>.</summary>
     public float WantedY { get; set; }
-    /// <summary>Where the overlay's right edge goes when it has no room at <see cref="WantedX"/>:
-    /// a menu's flyout opens on its parent's left then, rather than being pushed back over the
+    /// <summary>Where the overlay's other edge goes when it has no room at <see cref="WantedX"/>:
+    /// a menu's flyout opens on its parent's other side then, rather than being pushed back over the
     /// parent it belongs to. Null shifts the overlay in from the window's edge.</summary>
-    public float? FlipRightEdge { get; init; }
+    public float? FlipEdge { get; init; }
+    /// <summary>The direction it is laid out in when it is not its anchor's, nor the application's.</summary>
+    public LayoutDirection? Direction { get; init; }
+    /// <summary><see cref="WantedX"/> is the side a line starts on in the overlay: its left edge, or its
+    /// right one from right to left. A menu, which goes on from the place it was opened at.</summary>
+    public bool FromItsStart { get; init; }
     public bool DismissOnOutsideClick { get; init; }
     /// <summary>Runs when the host dismisses the overlay on an outside click — the one
     /// close the owner did not initiate, so the one it has to be told about. An explicit

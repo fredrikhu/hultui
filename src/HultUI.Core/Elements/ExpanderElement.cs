@@ -582,7 +582,8 @@ public class ExpanderElement : BoxElement
 
     /// <summary>
     /// Two strokes meeting at a point, turned by how open the expander is: a quarter turn from
-    /// right to down at the leading end, a half turn from down to up at the trailing end.
+    /// right to down at the leading end, a half turn from down to up at the trailing end. From left to
+    /// down where a line starts on the right.
     /// </summary>
     internal sealed class ChevronElement : Element
     {
@@ -596,7 +597,7 @@ public class ExpanderElement : BoxElement
         public ChevronElement() => Flex.FlexShrink = 0;
 
         /// <summary>The direction it points in degrees, 0 being down.</summary>
-        public float Angle => Leading ? -90f + 90f * Turn : 180f * Turn;
+        public float Angle => AlongLine(Leading ? -90f + 90f * Turn : 180f * Turn);
 
         internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx) =>
             new(Size, Size);

@@ -194,7 +194,9 @@ public sealed class TextLine
         {
             var run = Runs[i];
             int len = run.Text.Length;
-            bool inside = x >= run.OffsetX && (x <= run.OffsetX + run.Width || i == Runs.Count - 1);
+            // The last run has what is right of it where the line ends there, not where it is read to the left.
+            bool inside = x >= run.OffsetX && (x <= run.OffsetX + run.Width
+                || i == Runs.Count - 1 && run.OffsetX + run.Width > Width - 0.01f);
             if (inside)
             {
                 var (rel, _) = NearestInRun(run, x, measurePrefix);

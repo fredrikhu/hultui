@@ -66,7 +66,8 @@ public class SplitterHandleElement : Element, IRangeValueElement
     public Color? HoverColor { get; set; }
     public Color? GrabbedColor { get; set; }
 
-    /// <summary>Runs on an arrow key along the axis, with the signed distance to move.</summary>
+    /// <summary>Runs on an arrow key along the axis, with the signed distance to move: positive towards the
+    /// pane after the handle, which is the left one where a line starts on the right.</summary>
     public Action<float>? OnKeyStep { get; set; }
     /// <summary>Runs on Home (false) and End (true).</summary>
     public Action<bool>? OnKeyEnd { get; set; }
@@ -90,7 +91,7 @@ public class SplitterHandleElement : Element, IRangeValueElement
             if (!_focused) return;
             bool horizontal = Axis == SplitterAxis.Horizontal;
             float step = _keyStep * (evt.Modifiers.HasFlag(KeyModifiers.Shift) ? LargeStep : 1f);
-            switch (evt.Key)
+            switch (AlongLine(evt.Key))
             {
                 case KeyCode.Left when horizontal: OnKeyStep?.Invoke(-step); break;
                 case KeyCode.Right when horizontal: OnKeyStep?.Invoke(step); break;

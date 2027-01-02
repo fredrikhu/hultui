@@ -310,6 +310,18 @@ public class TimePickerElement : Element
         MarkPaintDirty();
     }
 
+    /// <summary>To the segment beside this one on screen: the arrow keys' way.</summary>
+    private void MoveOnScreen(int delta)
+    {
+        if (!MeridiemTurned)
+        {
+            MoveSegment(delta);
+            return;
+        }
+        var shown = PartsOnScreen().Where(p => p.Segment is not null).Select(p => p.Segment!.Value).ToList();
+        MoveSegment(IndexOf(shown[Math.Clamp(shown.IndexOf(ActiveSegment) + delta, 0, shown.Count - 1)]) - IndexOf(ActiveSegment));
+    }
+
     /// <summary>Puts the keyboard on a segment (ignored when it is not shown).</summary>
     public void FocusSegment(Segment segment)
     {
@@ -461,8 +473,8 @@ public class TimePickerElement : Element
 
         switch (evt.Key)
         {
-            case KeyCode.Left: MoveSegment(-1); break;
-            case KeyCode.Right: MoveSegment(1); break;
+            case KeyCode.Left: MoveOnScreen(-1); break;
+            case KeyCode.Right: MoveOnScreen(1); break;
             case KeyCode.Up: Step(1); break;
             case KeyCode.Down: Step(-1); break;
             case KeyCode.Home: Edit(t => new TimeOnly(0, 0)); ResetTyping(); break;
@@ -499,16 +511,18 @@ public class TimePickerElement : Element
         // was drawn there. Nearest-segment would paper over a mismatch, which is exactly why
         // it has to be derived from one place rather than assumed to be zero.
         float x = PartsLeadX(Layout.AbsoluteContentBox.Width);
-        foreach (var part in Parts())
+        int before = 0;
+        foreach (var part in PartsOnScreen())
         {
             float right = x + part.Width;
             if (part.Segment is not null)
             {
                 if (localX >= x && localX < right) return part.Segment;
+                int at = before++;
                 float distance = localX < x ? x - localX : localX - right;
                 // One between two others has no end of the field to grow into: of what is between them it
                 // takes what makes it a target's width.
-                if (IndexOf(part.Segment.Value) is > 0 and var i && i < SegmentCount - 1)
+                if (at > 0 && at < SegmentCount - 1)
                     distance -= Math.Max(0, (HitTester.MinTarget - part.Width) / 2);
                 if (distance < bestDistance)
                 {
@@ -572,6 +586,22 @@ public class TimePickerElement : Element
             yield return new Part(" ", null, _separatorWidth);
             yield return new Part(MeridiemText(), Segment.Meridiem, _meridiemWidth + pad);
         }
+    }
+
+    /// <summary>Whether the word for morning and afternoon stands on the other side of the digits than it is
+    /// written: in a right-to-left field, when it is a word read from the right. The digits read from the left in
+    /// Hebrew and Arabic too, and so does "02:30 PM" in them.</summary>
+    private bool MeridiemTurned => IsRightToLeft && Use12Hour && (RtlText.Has(Designator(am: true)) || RtlText.Has(Designator(am: false)));
+
+    /// <summary><see cref="Parts"/> as they are on screen, from the left.</summary>
+    private IEnumerable<Part> PartsOnScreen()
+    {
+        if (!MeridiemTurned) return Parts();
+        // The word and the space beside it, and the digits.
+        var parts = Parts().ToList();
+        var (word, digits) = MeridiemFirst ? (parts[..2], parts[2..]) : (parts[^2..], parts[..^2]);
+        word.Reverse();
+        return MeridiemFirst ? digits.Concat(word) : word.Concat(digits);
     }
 
     private string HourText()
@@ -681,7 +711,7 @@ public class TimePickerElement : Element
         float top = box.Y + _boxTheme.Padding.Top;
         float height = box.Height - _boxTheme.Padding.Top - _boxTheme.Padding.Bottom;
 
-        foreach (var part in Parts())
+        foreach (var part in PartsOnScreen())
         {
             var rect = new Rect(x, top, part.Width, height);
             bool active = _focused && !ReadOnly && part.Segment == on;

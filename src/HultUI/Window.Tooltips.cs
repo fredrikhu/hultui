@@ -149,7 +149,9 @@ public sealed partial class Window
         float y = below + tip.Height <= window.Height ? below
             : above >= 0 ? above
             : Math.Max(0f, window.Height - tip.Height);
-        return new Point(Math.Clamp(at.X, 0f, Math.Max(0f, window.Width - tip.Width)), y);
+        // It lines up with the side a line starts on in the owner.
+        float x = owner.IsRightToLeft ? at.Right - tip.Width : at.X;
+        return new Point(Math.Clamp(x, 0f, Math.Max(0f, window.Width - tip.Width)), y);
     }
 
     private void HideTooltip()

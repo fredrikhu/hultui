@@ -243,7 +243,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
         var content = Layout.AbsoluteContentBox;
         // 24 wide to the pointer, whatever is drawn. Not high: two buttons share the field's height, and
         // typing in it does the same.
-        if (local.X < content.Width - Math.Max(_theme.ButtonWidth, HitTester.MinTarget)) return 0;
+        if (LocalFromStart(local.X) < content.Width - Math.Max(_theme.ButtonWidth, HitTester.MinTarget)) return 0;
         return local.Y < content.Height / 2 ? 1 : -1;
     }
 
@@ -470,22 +470,22 @@ public class NumericUpDownElement : Element, IRangeValueElement
     {
         var box = Layout.AbsoluteBorderBox;
         var content = Layout.AbsoluteContentBox;
-        float buttonsX = content.Right - _theme.ButtonWidth;
+        var strip = ButtonStrip(content);
         var style = ValueStyle;
-        if (ctx.TextPaintBounds(DisplayText, ValueRect(ctx, content, buttonsX, style), style, TextOverflow.Clip, 1, null)
+        if (ctx.TextPaintBounds(DisplayText, ValueRect(ctx, content, style), style, TextOverflow.Clip, 1, null)
             is not Rect ink)
             return null;
 
-        // The hairline (1 wide, centred on buttonsX, the box's height less a pixel each end), the
+        // The hairline (1 wide, centred on the strip's edge at the value, the box's height less a pixel each end), the
         // pressed halves, and both chevrons with half their stroke on every side.
         float w = ChevronWidth, h = w / 2f, reach = _theme.ChevronStrokeWidth / 2f;
         float half = content.Height / 2;
-        float cx = buttonsX + _theme.ButtonWidth / 2f;
+        float cx = strip.X + strip.Width / 2f;
         float upY = content.Y + half / 2f, downY = content.Y + half + half / 2f;
         var chevrons = new Rect(cx - w / 2f - reach, upY - h / 2f - reach, w + 2 * reach, downY - upY + h + 2 * reach);
         return box.Union(ink)
-            .Union(new Rect(buttonsX - 1f, box.Y, 2f, box.Height))
-            .Union(new Rect(buttonsX, content.Y, _theme.ButtonWidth, content.Height))
+            .Union(new Rect(StripEdge(strip) - 1f, box.Y, 2f, box.Height))
+            .Union(strip)
             .Union(chevrons)
             .Inflate(new Thickness(1f));
     }
@@ -499,34 +499,41 @@ public class NumericUpDownElement : Element, IRangeValueElement
             new Thickness(_focused ? _boxTheme.FocusBorderWidth : _boxTheme.BorderWidth));
 
         var content = Layout.AbsoluteContentBox;
-        float buttonsX = content.Right - _theme.ButtonWidth;
+        var strip = ButtonStrip(content);
 
         var style = ValueStyle;
-        ctx.DrawText(DisplayText, ValueRect(ctx, content, buttonsX, style), style, TextOverflow.Clip, 1);
+        ctx.DrawText(DisplayText, ValueRect(ctx, content, style), style, TextOverflow.Clip, 1);
 
         // The strip: a hairline off the text, an up half and a down half.
-        ctx.DrawLine(new Point(buttonsX, box.Y + 1), new Point(buttonsX, box.Bottom - 1), _boxTheme.BorderColor, 1f);
+        float edge = StripEdge(strip);
+        ctx.DrawLine(new Point(edge, box.Y + 1), new Point(edge, box.Bottom - 1), _boxTheme.BorderColor, 1f);
         float half = content.Height / 2;
-        var up = new Rect(buttonsX, content.Y, _theme.ButtonWidth, half);
-        var down = new Rect(buttonsX, content.Y + half, _theme.ButtonWidth, half);
+        var up = strip with { Height = half };
+        var down = up.Translate(0, half);
         if (_held > 0) ctx.DrawRect(up, _pressedBackground);
         if (_held < 0) ctx.DrawRect(down, _pressedBackground);
         DrawChevron(ctx, up, pointsUp: true);
         DrawChevron(ctx, down, pointsUp: false);
     }
 
+    /// <summary>Where the two buttons are: at the field's end, the left one from right to left.</summary>
+    private Rect ButtonStrip(in Rect content) =>
+        FromStart(content, new Rect(content.Right - _theme.ButtonWidth, content.Y, _theme.ButtonWidth, content.Height));
+
+    private float StripEdge(in Rect strip) => IsRightToLeft ? strip.Right : strip.X;
+
     private ResolvedInheritedStyle ValueStyle =>
         ResolvedInherited with { FontSize = _boxTheme.FontSize, TextColor = _boxTheme.TextColor };
 
-    // Value (or the edit in progress), left-aligned in what the buttons leave and centred on
+    // Value (or the edit in progress), from the side a line starts on in what the buttons leave and centred on
     // the box's height — the measure reserved the theme's padding, but a row that stretches
     // the field gives it more, and the text should sit in the middle of whatever it got rather
     // than at the top.
-    private Rect ValueRect(IRenderContext ctx, Rect content, float buttonsX, ResolvedInheritedStyle style)
+    private Rect ValueRect(IRenderContext ctx, Rect content, ResolvedInheritedStyle style)
     {
         float lineHeight = ctx.MeasureText(DisplayText, style).Height;
-        return new Rect(content.X + _boxTheme.Padding.Left, content.Y + (content.Height - lineHeight) / 2,
-            Math.Max(0f, buttonsX - _boxTheme.ChevronGap - content.X - _boxTheme.Padding.Left), lineHeight);
+        return FromStart(content, new Rect(content.X + _boxTheme.Padding.Left, content.Y + (content.Height - lineHeight) / 2,
+            Math.Max(0f, content.Width - _theme.ButtonWidth - _boxTheme.ChevronGap - _boxTheme.Padding.Left), lineHeight));
     }
 
     private float ChevronWidth => MathF.Round(_boxTheme.FontSize * 0.5f);

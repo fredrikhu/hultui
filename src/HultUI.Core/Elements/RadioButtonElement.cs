@@ -188,7 +188,7 @@ public class RadioButtonElement : Element
         // Use a canvas context for circle drawing
         var canvasCtx = ctx.CreateCanvasContext(box);
 
-        float localCx = Label is null ? box.Width / 2 : radius;
+        float localCx = Label is null ? box.Width / 2 : FromStart(box, box.X + radius) - box.X;
         float localCy = box.Height / 2;
 
         if (IsChecked)
@@ -216,7 +216,7 @@ public class RadioButtonElement : Element
         {
             float textX = box.X + RadioSize + LabelGap;
             float textWidth = box.Width - RadioSize - LabelGap;
-            var textBounds = new Rect(textX, box.Y, textWidth, box.Height);
+            var textBounds = FromStart(box, new Rect(textX, box.Y, textWidth, box.Height));
             ctx.DrawText(Label, textBounds, ResolvedInherited, TextOverflow.Ellipsis, null);
         }
     }

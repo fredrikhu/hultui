@@ -121,10 +121,13 @@ public sealed partial class Window
     }
 
     /// <summary>The direction an overlay is laid out in: that of the element it belongs to (a dropdown's
-    /// list, a popover), or the application's for one that belongs to none (a dialog, and a menu, whose
-    /// words are the application's also when it opens on a page of code).</summary>
+    /// list, a popover, a menu bar's menu), or the application's for one that belongs to none (a dialog, and
+    /// a context menu, whose words are the application's also when it opens on a page of code).</summary>
     private LayoutDirection DirectionOf(OverlayEntry entry) =>
-        entry.Anchor is { } anchor ? anchor.ResolvedInherited.LayoutDirection : Application.LayoutDirection;
+        entry.Direction ?? entry.Anchor?.ResolvedInherited.LayoutDirection ?? Application.LayoutDirection;
+
+    /// <summary>Whether <see cref="OverlayEntry.WantedX"/> is the overlay's right edge.</summary>
+    private bool StartsRight(OverlayEntry entry) => entry.FromItsStart && DirectionOf(entry) == LayoutDirection.Rtl;
 
     /// <summary>Lays an overlay out, no larger than the window less a margin (<see cref="PopupFit"/>).
     /// Every layout of every overlay is this one.</summary>
@@ -155,10 +158,16 @@ public sealed partial class Window
         float vh = OverlayAreaHeight;
         float width = content.Layout.Width;
         // No room where it was asked for: a flyout goes to its parent's other side when it fits
-        // there (FlipRightEdge), anything else in from the window's edge.
-        float x = entry.WantedX + width <= vw ? entry.WantedX
-            : entry.FlipRightEdge is { } edge && edge - width >= 0 ? edge - width
-            : Math.Max(0, vw - width);
+        // there (FlipEdge), anything else in from the window's edge.
+        float x;
+        if (StartsRight(entry))
+            x = entry.WantedX - width >= 0 ? entry.WantedX - width
+                : entry.FlipEdge is { } left && left + width <= vw ? left
+                : Math.Min(0, vw - width);
+        else
+            x = entry.WantedX + width <= vw ? entry.WantedX
+                : entry.FlipEdge is { } right && right - width >= 0 ? right - width
+                : Math.Max(0, vw - width);
         float y = entry.WantedY + content.Layout.Height > vh ? Math.Max(0, vh - content.Layout.Height) : entry.WantedY;
         (x, y) = entry.Fit.Inset(x, y, new Size(width, content.Layout.Height));
         (x, y) = InsideSafeArea(x, y, width, content.Layout.Height);
@@ -273,9 +282,9 @@ public sealed partial class Window
         {
             if (_overlays[i].Id == handle.Id)
             {
-                _overlays[i].WantedX = x;
-                _overlays[i].WantedY = y;
                 var size = new Size(_overlays[i].Content.Layout.Width, _overlays[i].Content.Layout.Height);
+                _overlays[i].WantedX = StartsRight(_overlays[i]) ? x + size.Width : x;
+                _overlays[i].WantedY = y;
                 (x, y) = _overlays[i].Fit.Inset(x, y, size);
                 MoveOverlay(_overlays[i], x, y);
                 _root?.MarkPaintDirty();
@@ -396,6 +405,11 @@ public sealed partial class Window
             UpdateScrollContent(children[i]);
     }
 
+    // An overlay is drawn from a whole pixel across, as everything in the page is: its boxes are put on pixels
+    // from there. One placed by its right edge, its width no whole number of pixels, had both its sides blurred.
+    private float OnPixel(float x) =>
+        MathF.Round(x * PlatformWindow.DisplayScale, MidpointRounding.AwayFromZero) / PlatformWindow.DisplayScale;
+
     private void RenderOverlays(IRenderContext ctx, Element? focused, int focusLayer)
     {
         var theme = Application.Theme;
@@ -424,7 +438,7 @@ public sealed partial class Window
             if (overlay.Place is not null)
                 PlaceOverlay(overlay);
 
-            ctx.PushTranslate(overlay.X, overlay.Y);
+            ctx.PushTranslate(OnPixel(overlay.X), overlay.Y);
             ElementRenderer.RenderTree(content, ctx);
             ctx.Pop();
             overlay.Drawn = true;

@@ -8,19 +8,25 @@ internal static class PopupPlace
 {
     /// <summary>
     /// Under <paramref name="anchor"/> (window coordinates), <paramref name="gap"/> below it and
-    /// aligned with its left edge; moved in from the window's right and bottom edges as far as it
+    /// aligned with its left edge, the right one where a line starts on the right
+    /// (<paramref name="rtl"/>); moved in from the window's right and bottom edges as far as it
     /// has to be, and kept off the left and top ones. Where the window put an overlay opened at
     /// that point (its KeepOverlayOnScreen), so a popup opens where it opened before it followed
     /// its control, to the pixel.
     /// </summary>
-    internal static Point Under(Rect anchor, Size size, Size window, float gap)
+    internal static Point Under(Rect anchor, Size size, Size window, float gap, bool rtl)
     {
-        float x = anchor.X;
+        float x = Across(anchor, size, window, rtl);
         float y = anchor.Bottom + gap;
-        if (x + size.Width > window.Width) x = window.Width - size.Width;
         if (y + size.Height > window.Height) y = window.Height - size.Height;
         // A control scrolled past the window's top or left edge leaves its popup on screen.
-        return new Point(Math.Max(0, x), Math.Max(0, y));
+        return new Point(x, Math.Max(0, y));
+    }
+
+    private static float Across(Rect anchor, Size size, Size window, bool rtl)
+    {
+        float most = window.Width - size.Width;
+        return rtl ? Math.Min(Math.Max(0, anchor.Right - size.Width), most) : Math.Max(0, Math.Min(anchor.X, most));
     }
 
     /// <summary>
@@ -40,14 +46,13 @@ internal static class PopupPlace
     /// much), else above it, its bottom <paramref name="gap"/> over the anchor's top; across, as
     /// <see cref="Under"/>. Kept in the window either way.
     /// </summary>
-    internal static Point Beside(Rect anchor, Size size, Size window, float gap)
+    internal static Point Beside(Rect anchor, Size size, Size window, float gap, bool rtl)
     {
         float below = window.Height - (anchor.Bottom + gap);
         float above = anchor.Y - gap;
-        float x = anchor.X;
-        if (x + size.Width > window.Width) x = window.Width - size.Width;
+        float x = Across(anchor, size, window, rtl);
         float y = below >= above ? anchor.Bottom + gap : anchor.Y - gap - size.Height;
         if (y + size.Height > window.Height) y = window.Height - size.Height;
-        return new Point(Math.Max(0, x), Math.Max(0, y));
+        return new Point(x, Math.Max(0, y));
     }
 }

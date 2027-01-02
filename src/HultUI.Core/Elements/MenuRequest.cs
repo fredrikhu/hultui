@@ -1,3 +1,5 @@
+using HultUI.Core.Layout;
+
 namespace HultUI.Core.Elements;
 
 /// <summary>Why a menu opened with <see cref="IOverlayHost.OpenMenu"/> closed.</summary>
@@ -23,9 +25,15 @@ public sealed class MenuRequest
     /// <summary>Runs once when the menu closes, after a chosen item's action.</summary>
     public Action<MenuCloseReason>? Closed { get; init; }
 
-    /// <summary>← with no submenu to close (-1), → with no submenu to open (+1).</summary>
+    /// <summary>← with no submenu to close (-1), → with no submenu to open (+1); the other way round in a
+    /// menu from right to left.</summary>
     public Action<int>? Navigate { get; init; }
 
     /// <summary>Starts with the first item highlighted — a menu opened from the keyboard.</summary>
     public bool HighlightFirst { get; init; }
+
+    /// <summary>The direction of the menu, which is its owner's (<see cref="Element.IsRightToLeft"/>); null for
+    /// the application's. The place it opens at is its top left corner, or its top right one from right to
+    /// left: a menu under a control goes to that control's side then.</summary>
+    public LayoutDirection? LayoutDirection { get; init; }
 }

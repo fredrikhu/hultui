@@ -3001,6 +3001,10 @@ public abstract partial class Element
     /// where it would be from left to right.</summary>
     public float FromStart(in Rect box, float x) => IsRightToLeft ? box.X + box.Right - x : x;
 
+    /// <summary>A place across this element's content box, from its left edge
+    /// (<see cref="Events.PointerEvent.LocalPosition"/>), as one from the side a line starts on, and back.</summary>
+    internal float LocalFromStart(float x) => IsRightToLeft ? Layout.AbsoluteContentBox.Width - x : x;
+
     /// <summary>
     /// The arrow key by where it goes along a line: <see cref="Events.KeyCode.Right"/> for towards its end,
     /// whichever side that is on. Left and Right change places when a line starts on the right here, and
