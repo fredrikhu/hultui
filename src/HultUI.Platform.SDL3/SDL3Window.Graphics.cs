@@ -43,6 +43,7 @@ public sealed unsafe partial class SDL3Window
         bool vulkan = _useVulkan;
         if (_noSurface is null)
         {
+            if (!ResetIsOver()) return false;
             Console.Error.WriteLine($"[HultUI] The graphics device was lost "
                 + $"({(vulkan ? _vulkanHost?.LossReason ?? "Skia gave its context up" : _glLostReason)}); making new graphics.");
             _noSurface = new NoSurface(_text!.MeasureContext);
@@ -64,6 +65,30 @@ public sealed unsafe partial class SDL3Window
         return true;
     }
 
+    /// <summary>When the reset was first seen not to be over, or 0.</summary>
+    private long _resettingSince;
+
+    /// <summary>
+    /// Whether the lost OpenGL context may be destroyed and another made. The reset can still be going
+    /// on when it is first heard of, and until <c>glGetGraphicsResetStatus</c> answers NO_ERROR the
+    /// context may be asked that and nothing else (GL_KHR_robustness, issue 5). A driver that never
+    /// gets there is tried anyway after <see cref="LongestReset"/>. Vulkan has no such question.
+    /// </summary>
+    private bool ResetIsOver()
+    {
+        if (_resetStatus == null) return true;
+        MakeCurrent();
+        if (_resetStatus() == 0) return true;
+        if (_resettingSince == 0)
+        {
+            _resettingSince = Stopwatch.GetTimestamp();
+            HultUI.Core.DevTools.StartupTrace.Mark("the reset is not over");
+        }
+        return Stopwatch.GetElapsedTime(_resettingSince) > LongestReset;
+    }
+
+    private static readonly TimeSpan LongestReset = TimeSpan.FromSeconds(10);
+
     /// <inheritdoc />
     public void SimulateGraphicsLoss()
     {
@@ -74,16 +99,19 @@ public sealed unsafe partial class SDL3Window
     /// <summary>The loss at another call than the renderer's submit. For tests.</summary>
     internal void SimulateVulkanLoss(SdlVulkanHost.LossPoint at) => _vulkanHost?.SimulateLoss(at);
 
-    /// <summary>The OpenGL driver answers from now on that it was reset, which the window has yet to ask.
-    /// For tests.</summary>
-    internal void SimulateGLReset()
+    /// <summary>The OpenGL driver answers from now on that it was reset, which the window has yet to ask,
+    /// and after <paramref name="asks"/> answers that the reset is over. For tests.</summary>
+    internal void SimulateGLReset(int asks = 1)
     {
+        s_resetAsksLeft = asks;
         _resetStatus = &WasReset;
         if (_askedAt == 0) _askedAt = Stopwatch.GetTimestamp();   // one that could not be asked until now
     }
 
     [UnmanagedCallersOnly]
-    private static uint WasReset() => 0x8255;   // GL_UNKNOWN_CONTEXT_RESET
+    private static uint WasReset() => s_resetAsksLeft-- > 0 ? 0x8255u : 0;   // GL_UNKNOWN_CONTEXT_RESET
+
+    private static int s_resetAsksLeft;
 
     private void LoseGL(string reason)
     {
@@ -114,6 +142,7 @@ public sealed unsafe partial class SDL3Window
         _glContext = null;
         _resetStatus = null;
         _askAt = long.MaxValue;
+        _resettingSince = 0;
         _glLost = false;
         _nvidiaGL = false;
         // A new context's swaps do not wait, as a film's do.

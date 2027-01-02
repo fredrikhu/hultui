@@ -104,6 +104,19 @@ internal sealed unsafe class WglPlatformWindow : IPlatformWindow, IWin32WindowHa
     /// <inheritdoc/>
     public void SimulateGraphicsLoss() => Lose("simulated");
 
+    private long _resettingSince;
+
+    /// <summary>Whether the lost context may be destroyed and another made: once the driver answers that
+    /// the reset is over (SDL3Window.ResetIsOver), or after ten seconds of it not being.</summary>
+    private bool ResetIsOver()
+    {
+        if (_resetStatus == null) return true;
+        MakeCurrent();
+        if (_resetStatus() == 0) return true;
+        if (_resettingSince == 0) _resettingSince = System.Diagnostics.Stopwatch.GetTimestamp();
+        return System.Diagnostics.Stopwatch.GetElapsedTime(_resettingSince).TotalSeconds > 10;
+    }
+
     /// <inheritdoc/>
     /// <remarks>The handle keeps its pixel format, which can be set only once, and its device context:
     /// what is made again is the GL context and the surface.</remarks>
@@ -112,6 +125,7 @@ internal sealed unsafe class WglPlatformWindow : IPlatformWindow, IWin32WindowHa
         if (_disposed) return false;
         if (_noSurface is null)
         {
+            if (!ResetIsOver()) return false;
             Console.Error.WriteLine($"[HultUI] The graphics device was lost ({_lostReason}); making new graphics.");
             _noSurface = new NoSurface(_text.MeasureContext);
             DisposeGraphics();
@@ -130,6 +144,7 @@ internal sealed unsafe class WglPlatformWindow : IPlatformWindow, IWin32WindowHa
         }
         _noSurface = null;
         _lostReason = null;
+        _resettingSince = 0;
         return true;
     }
 

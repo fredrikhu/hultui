@@ -152,7 +152,8 @@ internal static class LossProbe
     /// <summary>
     /// <c>--lose-graphics-at-rest --renderer=default</c>: the OpenGL driver is reset under the last frame
     /// before the window comes to rest, one that followed another too closely to ask it. The window has to
-    /// find out by itself, in the real loop with nothing to draw.
+    /// find out by itself, in the real loop with nothing to draw. The reset is not over at first, and until
+    /// it is the window keeps its old graphics.
     /// </summary>
     public static int RunAtRest()
     {
@@ -161,7 +162,7 @@ internal static class LossProbe
         var box = Box.New().Width(300f).Height(200f).Background(Color.FromHex("#FF0000"));
         app.SetRoot(box);
         bool early = false;
-        double ms = double.NaN;
+        double ms = double.NaN, foundMs = double.NaN;
         _ = Task.Run(async () =>
         {
             await Task.Delay(800);
@@ -171,15 +172,16 @@ internal static class LossProbe
             Application.InvokeOnMainThread(() =>
             {
                 old = sdl.Surface;
-                sdl.SimulateGLReset();
+                sdl.SimulateGLReset(asks: 3);
                 box.MarkPaintDirty();
             });
             long start = Stopwatch.GetTimestamp();
             await Task.Delay(50);
             early = sdl.GraphicsLost || !ReferenceEquals(old, sdl.Surface);
-            while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 1500)
+            while (Stopwatch.GetElapsedTime(start).TotalMilliseconds < 2500)
             {
                 await Task.Delay(5);
+                if (double.IsNaN(foundMs) && sdl.GraphicsLost) foundMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 if (ReferenceEquals(old, sdl.Surface) || sdl.GraphicsLost) continue;
                 ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
                 break;
@@ -187,8 +189,9 @@ internal static class LossProbe
             Application.InvokeOnMainThread(app.PrimaryWindow.Close);
         });
         app.Run();
-        bool ok = !early && ms < 600;
-        Console.WriteLine($"probe: found at rest after {ms:0} ms{(early ? ", but by the frame itself" : "")}");
+        // Asked when it is found, and refused at the first two tries, 100 and 250 ms apart.
+        bool ok = !early && foundMs < 600 && ms - foundMs is > 300 and < 1200;
+        Console.WriteLine($"probe: found at rest after {foundMs:0} ms{(early ? ", but by the frame itself" : "")}, new graphics after {ms:0} ms");
         Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
         return ok ? 0 : 1;
     }
