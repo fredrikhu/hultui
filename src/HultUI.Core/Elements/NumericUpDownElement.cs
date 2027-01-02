@@ -260,7 +260,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
             // Android's does: its tap steps (OnTap), and held still it steps as the repeat's delay
             // ends, then repeats (StartRepeat). A scroll that takes the finger cancels the press,
             // and the wait with it (CancelPress). It stepped at the press, under every such scroll.
-            if (evt.PointerType == PointerType.Touch) _tapStep = button;
+            if (evt.ActsAsTouch) _tapStep = button;
             else
             {
                 Commit();
@@ -275,7 +275,7 @@ public class NumericUpDownElement : Element, IRangeValueElement
     /// <summary>A finger's tap on a button, its press not held into the repeat: the step it waited with.</summary>
     private void OnTap(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch || _tapStep == 0) return;
+        if (!evt.ActsAsTouch || _tapStep == 0) return;
         TakeTapStep();
     }
 

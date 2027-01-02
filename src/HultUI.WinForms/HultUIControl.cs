@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using HultUI.Core.Elements;
+using HultUI.Platform.SDL3;
 using HultUI.WinForms.Interop;
 
 namespace HultUI.WinForms;
@@ -354,6 +355,14 @@ public class HultUIControl : Control
     {
         if (_platformWindow is { } platform)
         {
+            // A pen, which WinForms knows only as the mouse. Not passed on: Windows would make the
+            // mouse of it then, and everything would be pressed twice.
+            if (WindowsPen.Handle(Handle, (uint)m.Msg, m.WParam, platform.Input.Pen))
+            {
+                m.Result = IntPtr.Zero;
+                return;
+            }
+
             switch (m.Msg)
             {
                 // Horizontal wheel: tilt wheels and precision touchpads send it, and

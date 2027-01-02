@@ -22,6 +22,19 @@ public abstract record InputEvent
     /// <param name="Y">In layout units from the window's top left.</param>
     /// <param name="Modifiers">The keyboard's modifiers.</param>
     public record TouchInput(long FingerId, TouchPhase Phase, float X, float Y, KeyModifiers Modifiers) : InputEvent;
+    /// <summary>A pen over the window or on it (docs/design/PEN.md). One record for each report of the
+    /// pen: where it is and how it is held go together.</summary>
+    /// <param name="PenId">The platform's pen, the same for as long as the platform knows it.</param>
+    /// <param name="Phase">What the pen did.</param>
+    /// <param name="X">In layout units from the window's top left, as the mouse records.</param>
+    /// <param name="Y">In layout units from the window's top left.</param>
+    /// <param name="State">How the pen is held, after what it did.</param>
+    /// <param name="Modifiers">The keyboard's modifiers.</param>
+    /// <param name="Button">What a <see cref="PenPhase.Down"/> presses and a <see cref="PenPhase.Up"/>
+    /// lets go of, as <see cref="PointerEvent.Button"/> counts them: the left button for the tip, and
+    /// what the platform makes of a barrel button. 0 for the other phases.</param>
+    public record PenInput(long PenId, PenPhase Phase, float X, float Y, PenState State, KeyModifiers Modifiers,
+        int Button = PointerEvent.LeftButton) : InputEvent;
     /// <param name="KeyCode">The key, by its position on a US layout.</param>
     /// <param name="Modifiers">The modifiers held with it.</param>
     /// <param name="IsDown">Pressed rather than released.</param>
@@ -94,5 +107,22 @@ public enum TouchPhase
     /// <summary>It left the window: lifted.</summary>
     Up,
     /// <summary>The system took it: a system gesture, a call. No release follows.</summary>
+    Cancel,
+}
+
+/// <summary>What a pen did (<see cref="InputEvent.PenInput"/>).</summary>
+public enum PenPhase
+{
+    /// <summary>It moved, in the air or along the surface, or it is held another way: harder, at another
+    /// angle, with a button down.</summary>
+    Move,
+    /// <summary>It pressed a button: the tip touched, or a button on the barrel was pressed where the
+    /// platform makes that a click of its own.</summary>
+    Down,
+    /// <summary>It let that button go.</summary>
+    Up,
+    /// <summary>It was lifted out of reach, or left the window.</summary>
+    Leave,
+    /// <summary>The system took it while it pressed. No release follows.</summary>
     Cancel,
 }

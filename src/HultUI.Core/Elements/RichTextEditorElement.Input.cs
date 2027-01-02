@@ -329,7 +329,7 @@ public partial class RichTextEditorElement
         // moved the caret, or ticked a task, under every scroll that started on the editor. Nor is a
         // finger held: a press that captured it could never scroll the page or the editor
         // (docs/design/GESTURES.md §2).
-        if (evt.PointerType == PointerType.Touch)
+        if (evt.ActsAsTouch)
         {
             _dragging = false;
             _pressedLink = -1;
@@ -386,7 +386,7 @@ public partial class RichTextEditorElement
         if (_pressedLink >= 0 && Distance(evt.Position, _pressPoint) > 4f) _pressedLink = -1;
         // A finger's drag does not select, as on a phone: a sideways one moves the caret and an
         // upright one scrolls (the window's gestures), and a long press selects.
-        if (evt.PointerType == PointerType.Touch) return;
+        if (evt.ActsAsTouch) return;
         var at = PointerToDocument(evt.Position);
         var (pos, upstream) = PositionAt(at.X, at.Y);
         _upstream = upstream;

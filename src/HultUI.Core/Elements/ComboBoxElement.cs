@@ -203,7 +203,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
         if (evt.Button != 0 || !OnTrailingSlot(evt)) return;
         // A finger opens the list at its tap, so a scroll that starts on the chevron leaves it shut
         // (SOFT-KEYBOARD.md §15).
-        if (evt.PointerType == PointerType.Touch)
+        if (evt.ActsAsTouch)
         {
             _chevronTap = true;
             return;
@@ -213,7 +213,7 @@ public class ComboBoxElement : TextInputElement, IWindowClaimant
 
     private void OnComboTap(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch || !_chevronTap) return;
+        if (!evt.ActsAsTouch || !_chevronTap) return;
         _chevronTap = false;
         ToggleFromChevron();
     }

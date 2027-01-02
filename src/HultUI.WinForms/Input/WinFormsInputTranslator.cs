@@ -1,4 +1,5 @@
 using HultUI.Core.Events;
+using HultUI.Platform.SDL3;
 
 namespace HultUI.WinForms.Input;
 
@@ -25,6 +26,7 @@ internal sealed class WinFormsInputTranslator
         _control = control;
         _scale = scale;
         _emit = emit;
+        Pen = new WindowsPenTracker(EmitPen);
 
         control.MouseMove += OnMouseMove;
         control.MouseDown += OnMouseDown;
@@ -40,6 +42,19 @@ internal sealed class WinFormsInputTranslator
         _control.MouseUp -= OnMouseUp;
         _control.MouseWheel -= OnMouseWheel;
         _control.MouseLeave -= OnMouseLeave;
+    }
+
+    /// <summary>Told of the pen by the control's window procedure (<see cref="WindowsPen"/>).</summary>
+    internal WindowsPenTracker Pen { get; }
+
+    private void EmitPen(PenPhase phase, float x, float y, PenState state, int button)
+    {
+        // As a click does (HultUIControl.OnMouseDown). Windows itself keeps a stroke with the control it
+        // began on, so there is nothing to capture.
+        if (phase == PenPhase.Down && _control.CanFocus && !_control.Focused) _control.Focus();
+        const long thePen = 1; // Windows numbers a pen anew each time it comes near
+        float s = 1f / _scale();
+        _emit(new InputEvent.PenInput(thePen, phase, x * s, y * s, state, Modifiers(), button));
     }
 
     /// <summary>

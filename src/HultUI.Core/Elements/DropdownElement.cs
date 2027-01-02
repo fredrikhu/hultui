@@ -225,7 +225,7 @@ public class DropdownElement : Element
             _suppressOpenFromDismiss = false;
             return;
         }
-        if (evt.PointerType == PointerType.Touch)
+        if (evt.ActsAsTouch)
         {
             _tapToggles = true;
             return;
@@ -235,7 +235,7 @@ public class DropdownElement : Element
 
     private void OnTap(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch || !_tapToggles) return;
+        if (!evt.ActsAsTouch || !_tapToggles) return;
         _tapToggles = false;
         Toggle();
     }

@@ -32,6 +32,7 @@ public sealed partial class Window
     // _buttonsDown has it as well: an OS drag swallows the release.
     private int _usedButtons;
     private readonly HashSet<long> _usedFingers = [];
+    private bool _usedPen;
     private readonly HashSet<(KeyCode Key, ushort ScanCode)> _usedKeys = [];
 
     /// <summary>
@@ -79,8 +80,8 @@ public sealed partial class Window
     /// </summary>
     /// <remarks>
     /// <para><b>The pointer:</b> a press, a wheel or a move is used where <see cref="HasUiAt"/> says, and a
-    /// move also while a press the UI used is held. A release, a finger's move and its lift go with their
-    /// press, wherever they are.</para>
+    /// move also while a press the UI used is held. A release, a finger's move and its lift, and what a pen
+    /// does while it presses go with their press, wherever they are.</para>
     /// <para><b>A key</b> is used when a handler set <see cref="ElementEvent.Handled"/> or
     /// <see cref="ElementEvent.StopPropagation"/>, when it did something here (moved the focus, scrolled,
     /// opened or closed something), while a modal dialog or a menu is open, and while the user types into
@@ -107,6 +108,7 @@ public sealed partial class Window
                 InputEvent.MouseMoveInput move => SendAt(move, new Point(move.X, move.Y)),
                 InputEvent.MouseWheelInput wheel => SendAt(wheel, new Point(wheel.MouseX, wheel.MouseY)),
                 InputEvent.TouchInput touch => SendFinger(touch),
+                InputEvent.PenInput pen => SendPen(pen),
                 InputEvent.KeyInput key => SendKey(key),
                 InputEvent.TextInputInput or InputEvent.TextEditingInput or InputEvent.InputMethodEditInput => SendText(input),
                 InputEvent.DropPositionInput drag => SendDrop(drag.Feedback is null ? drag with { Feedback = new DropFeedback() } : drag),
@@ -125,6 +127,7 @@ public sealed partial class Window
     {
         _usedButtons = 0;
         _usedFingers.Clear();
+        _usedPen = false;
         _usedKeys.Clear();
     }
 
@@ -169,6 +172,17 @@ public sealed partial class Window
             _ => _usedFingers.Remove(touch.FingerId),
         };
         if (used) _inputHandler(touch);
+        return used;
+    }
+
+    // As the mouse: a press is used where there is UI, and what the pen does until it lets go goes with it.
+    private bool SendPen(InputEvent.PenInput pen)
+    {
+        bool over = pen.Phase is PenPhase.Down or PenPhase.Move && HasUiAt(new Point(pen.X, pen.Y));
+        bool pressed = PenPresses;
+        bool used = pressed ? _usedPen : over;
+        _inputHandler(pen);
+        if (!pressed && PenPresses) _usedPen = used;
         return used;
     }
 

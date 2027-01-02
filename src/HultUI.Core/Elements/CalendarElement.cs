@@ -305,7 +305,7 @@ public class CalendarElement : Element, IAccessibleItemSource
         var (step, date) = (_pressedStep, _pressedDate);
         _pressedStep = null;
         _pressedDate = null;
-        bool touch = evt.PointerType == PointerType.Touch;
+        bool touch = evt.ActsAsTouch;
         var local = evt.LocalPosition;
         if (step is { } months && (touch || HeaderHit(local) == step)) ShiftMonths(months);
         else if (date is { } day && (touch || CellHit(local) == date)) SelectDate(day);

@@ -1220,7 +1220,7 @@ public abstract partial class Element
     /// (docs/design/SOFT-KEYBOARD.md §14).</summary>
     private protected void FocusOnPress(PointerEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch) Focus();
+        if (!evt.ActsAsTouch) Focus();
     }
 
     // ──── Accessibility ────
