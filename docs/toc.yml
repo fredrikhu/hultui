@@ -64,10 +64,16 @@
       href: NATIVE-AOT.md
 - name: Reference
   items:
+    - name: Versions and stability
+      href: STABILITY.md
+    - name: Changelog
+      href: ../CHANGELOG.md
     - name: Threading model
       href: THREADING.md
     - name: Environment variables
       href: ENVIRONMENT.md
+- name: HultUI itself
+  items:
     - name: Design decisions
       href: DECISIONS.md
     - name: Packaging
