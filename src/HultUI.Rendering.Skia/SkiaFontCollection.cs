@@ -39,6 +39,9 @@ public sealed class SkiaFontCollection : IFontCollection
         return collection;
     }
 
+    /// <summary>Changes when a face is registered: a family may then be another face than before.</summary>
+    internal int Version { get; private set; }
+
     /// <summary>Whether this collection knows only the faces registered with it.</summary>
     public bool IsPinned => _pinned;
 
@@ -50,6 +53,7 @@ public sealed class SkiaFontCollection : IFontCollection
     {
         ArgumentNullException.ThrowIfNull(typeface);
         _registered.Add(typeface);
+        Version++;
         _fontCache.Clear();
         _fallbackCache.Clear();
         _front = null;
@@ -330,10 +334,15 @@ public sealed class SkiaFontCollection : IFontCollection
     private bool IsColour(SKTypeface typeface)
     {
         if (_colourFaces.TryGetValue(typeface, out bool colour)) return colour;
-        colour = typeface.GetTableSize(Tag('C', 'O', 'L', 'R')) > 0 || typeface.GetTableSize(Tag('C', 'B', 'D', 'T')) > 0
-            || typeface.GetTableSize(Tag('s', 'b', 'i', 'x')) > 0 || typeface.GetTableSize(Tag('S', 'V', 'G', ' ')) > 0;
+        colour = HasColourTable(typeface);
         _colourFaces[typeface] = colour;
         return colour;
+    }
+
+    internal static bool HasColourTable(SKTypeface typeface)
+    {
+        return typeface.GetTableSize(Tag('C', 'O', 'L', 'R')) > 0 || typeface.GetTableSize(Tag('C', 'B', 'D', 'T')) > 0
+            || typeface.GetTableSize(Tag('s', 'b', 'i', 'x')) > 0 || typeface.GetTableSize(Tag('S', 'V', 'G', ' ')) > 0;
 
         static uint Tag(char a, char b, char c, char d) => (uint)(a << 24 | b << 16 | c << 8 | d);
     }

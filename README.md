@@ -145,7 +145,7 @@ All CSS Flexbox properties are supported: `FlexGrow`, `FlexShrink`, `FlexBasis`,
 | `RadioButton.New("group")` | RadioButtonElement | Radio button with group exclusion |
 | `ScrollView.New()` | ScrollViewElement | Scrollable container with scrollbar overlay |
 | `Canvas.New(draw)` | CanvasElement | Custom drawing via callback |
-| `Image.New(source)` | ImageElement | Image display with fit modes |
+| `Image.New(source)` | ImageElement | Pictures with fit modes: photos, GIFs that move, SVG files |
 | `Flex.Row()` / `Flex.Column()` | BoxElement | Shorthand for flex containers |
 
 ## Themes

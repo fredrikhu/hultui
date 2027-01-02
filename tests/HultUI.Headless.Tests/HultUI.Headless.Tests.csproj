@@ -37,6 +37,7 @@
     <!-- The measure every "allocates nothing" test uses: the least of a few rounds. -->
     <Compile Include="..\Shared\Allocations.cs" Link="Shared\Allocations.cs" />
     <Compile Include="..\Shared\PdfFile.cs" Link="Shared\PdfFile.cs" />
+    <Compile Include="..\Shared\GifFile.cs" Link="Shared\GifFile.cs" />
   </ItemGroup>
 
   <ItemGroup>

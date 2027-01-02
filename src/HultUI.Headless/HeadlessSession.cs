@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using HultUI.Core.Animation;
 using HultUI.Core.Styling;
+using HultUI.Rendering.Skia;
 
 namespace HultUI.Headless;
 
@@ -74,6 +75,8 @@ public sealed partial class HeadlessSession : IDisposable
             platform.Wake();
         };
         AsyncWork.SetScheduler(application.AsyncScheduler);
+        // An animated picture shows the frame its clock says, however long the pool takes to decode it.
+        SkiaAnimatedImageSource.WaitsForFrames = true;
 
         Window = Wrap(application.PrimaryWindow);
     }

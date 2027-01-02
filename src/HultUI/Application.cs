@@ -355,7 +355,13 @@ public sealed class Application : IDisposable
 
     private void OnDesktopSettingsChanged()
     {
-        _animations.ReducedMotion = DesktopReducedMotion;
+        bool reduced = DesktopReducedMotion;
+        if (_animations.ReducedMotion != reduced)
+        {
+            _animations.ReducedMotion = reduced;
+            // A moving picture that stood still starts when it is next drawn.
+            foreach (var window in _windows) window.Root?.MarkPaintDirty();
+        }
         FollowTextScale();
         UnhandledExceptions.Call(DesktopSettingsChanged);
     }

@@ -1398,6 +1398,16 @@ runs at 100% is a false green; the headless driver takes `--scale` for this reas
 
 Displays an image from an `IImageSource`. The source is provided by the platform backend. The `Fit` property controls how the image is scaled within the element's content box.
 
+| The picture | Its source, in `HultUI.Rendering.Skia` |
+|---|---|
+| A file you did not choose: one a user picked, an attachment, an address in a document | `SkiaImages.FromFile`, `FromBytes`: one of the three below, by what the file holds |
+| A photo or a screenshot: PNG, JPEG, WebP, BMP, ICO | `SkiaImageSource` |
+| A GIF or a WebP that moves | `SkiaAnimatedImageSource` |
+| An SVG file | `SkiaSvgImageSource` |
+| Pixels your program makes as it goes | `PixelFrameSink`, or an `IPixelImageSource` of your own |
+
+They can be made on any thread, and throw `InvalidOperationException` for a file they cannot read.
+
 **Builder:**
 
 ```csharp
@@ -1474,6 +1484,51 @@ its native image can be freed in the middle of a draw. A cache that lets picture
 download lands, on the thread pool, should hand them to the UI thread instead: Aperture's
 `PosterCache` keeps what its count cap pushes out until the UI thread next asks it for a
 picture, and disposes them then.
+
+**Pictures that move.** `SkiaAnimatedImageSource` plays a GIF or an animated WebP wherever it is drawn: in an image, on a
+canvas, in a rich text document.
+
+```csharp
+var source = SkiaAnimatedImageSource.FromFile("waves.gif");
+Image.New(source).AccessibleName("Waves at night"),
+Button.New(source.IsPlaying ? "Pause" : "Play").OnClick(_ =>
+{
+    if (source.IsPlaying) source.Pause(); else source.Play();
+    MarkDirty();                                   // the button's text
+})
+```
+
+- **Give it a way to pause.** What moves for more than five seconds needs one (WCAG 2.2.2).
+- **For a user who asked the desktop for less motion** it shows its first frame, and plays once you call `Play()`. The button above
+  says "Play" then. See [ANIMATIONS.md](ANIMATIONS.md#less-motion).
+- **Out of view it stands still** and costs nothing: scrolled away, in a minimized window, or in no tree. It goes on from there.
+- **It plays as often as the file says.** Set `Plays` for another number, null for ever. `Ended` is raised after the last.
+  `Restart()` goes to the start, and `CurrentFrame` to any frame.
+- **It holds two or three frames, not all of them**, and decodes the next one on the thread pool.
+
+`SkiaImageSource` shows the first frame of the same file, for a list of thumbnails for example.
+
+**SVG files.** `SkiaSvgImageSource` draws an SVG file sharp at every size and on every monitor: it is made into pixels at the device
+pixels its box covers, again when that changes. In a PDF it stays shapes. Its text is drawn in your app's fonts.
+
+```csharp
+var logo = SkiaSvgImageSource.FromFile("logo.svg");           // .svgz too; or FromBytes, FromText
+Image.New(logo).Height(32f),                                  // as wide as the drawing is then
+Image.New(logo.WithColor(theme.TextColor)).Size(20f, 20f),    // what the file calls currentColor
+Image.New(logo.Tinted(theme.Primary)).Size(20f, 20f),         // all of it in one colour
+```
+
+- **Keep the source, and ask for the colour each time you build.** `WithColor` and `Tinted` give the same source for the same colour,
+  with what it has drawn. Disposing the one that was read from the file disposes those too.
+- **Without a size it is as large as the file says**: its `width` and `height`, else its `viewBox`.
+- **What is drawn:** shapes, paths, text (on a path too), style sheets in the file, gradients, patterns, clips, masks, markers,
+  filters, blend modes, `use` and `symbol`, and PNG, JPEG and SVG pictures inside the file.
+- **What is not:** scripts, animation, HTML (`foreignObject`), vertical writing, and anything from another file or address.
+  Nothing else is read and nothing is fetched, so a file from someone you don't know tells nobody that it was opened.
+- **A file made to be slow is cut short**: what goes past a limit is left out. Still, the worst that was found held the UI thread for about a
+  second at the first draw. The 15,441 icons, flags and logos it was tried on took at most 43 ms each to read and draw.
+
+For Phosphor's icons and file types see [ICONS.md](ICONS.md).
 
 **Changing pixels.** A source whose pixels change over time — a video frame, a
 camera, a software-rendered view — implements `IPixelImageSource`, and the renderer
