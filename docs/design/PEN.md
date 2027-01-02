@@ -94,7 +94,8 @@ Windows would make a mouse of them.
   wacom driver's order (place, pressure, tilt), because SDL reads them wrongly when others come between. Strokes
   point by point, also with 100 ms a frame, taps, both barrel buttons, the eraser as a device of its own, a mouse after the
   pen, and a wacom pen lifted away. This is how the two faults above were found.
-- **Windows:** WINSTATE
+- **Windows:** a pen that Windows makes up (`PenInputUiTests`), in a virtual machine. So far only its hover has been heard, in a
+  window and in a WinForms form: the first run's strokes were refused by Windows, before HultUI had a part in them.
 - **Wayland, Android and macOS:** SDL's source, and tests with SDL events in the order it has there.
 
 ## 6. What was not built
