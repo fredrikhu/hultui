@@ -191,6 +191,36 @@ public class SkiaPdfTests
         Assert.True(unused is null || unused.IsEmpty);
     }
 
+    /// <summary>A report of 100 pages has its font once, with what any of its pages uses.</summary>
+    [Fact]
+    public void SeveralPages_EachHaveTheirSize_AndShareOneFont()
+    {
+        using var text = Services();
+        using var document = new SkiaPdfDocument(text.MeasureContext, title: "Report");
+        using var data = document.Write(
+        [
+            new SkiaPdfPage(new Size(400, 200), Color.White, Line("Hello")),
+            new SkiaPdfPage(new Size(200, 400), Color.Transparent, Line("Quay")),
+        ]);
+        var pdf = new PdfFile(data.ToArray());
+
+        Assert.Equal(["Hello", "Quay"], pdf.PageTexts);
+        Assert.Single(pdf.FontFiles);
+        Assert.Contains("f\n", pdf.PageCommands[0]);
+        Assert.DoesNotContain(" re\nf\n", pdf.PageCommands[1]);
+    }
+
+    /// <summary>The fonts are cut for one set of pages.</summary>
+    [Fact]
+    public void ADocument_IsWrittenOnce_AndHasAPage()
+    {
+        using var text = Services();
+        using var document = new SkiaPdfDocument(text.MeasureContext);
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.Write([]));
+        using (document.Write([new SkiaPdfPage(new Size(400, 200), Color.White, Line("Once"))])) { }
+        Assert.Throws<InvalidOperationException>(() => document.Write([new SkiaPdfPage(new Size(400, 200), Color.White, Line("Twice"))]));
+    }
+
     [Fact]
     public void ATransparentPage_IsNotFilled()
     {
