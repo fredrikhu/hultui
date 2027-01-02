@@ -56,6 +56,7 @@ A pen hovers, clicks, drags and selects as the mouse does. A few things are a ha
 - **The palm is ignored.** Fingers on the window are cancelled when the tip comes down. One that lands while
   the pen presses is not primary: it clicks and scrolls nothing, and reaches only the element that holds the pointer,
   with `IsPrimary` false. So a surface that looks at `IsPrimary` needs nothing more.
+- **A mouse that moves during a stroke** is not heard. One that presses a button takes the pointer, and the stroke is cancelled.
 - **A stroke can be taken away** by the system, or by a pen gone out of reach. Then there is a `PointerCancel` and no
   `PointerUp`.
 

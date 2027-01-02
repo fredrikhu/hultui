@@ -43,10 +43,14 @@ public sealed class PenInputUiTests
         float scale = app.PrimaryWindow.DisplayScale;
         void Pump() => app.RunFrame(TimeSpan.FromMilliseconds(16));
 
-        Play(hwnd, Pump, () => heard.Select(h => h.What).ToList());
+        foreach (bool mouseInside in (bool[])[false, true])
+        {
+            Play(hwnd, mouseInside, Pump, () => heard.Select(h => h.What).ToList(), heard.Clear);
 
-        Check([.. heard.Select(h => (h.What, h.Pen, h.At.X * scale))]);
-        Assert.All(heard, h => Assert.Equal(PointerType.Pen, h.Type));
+            Check([.. heard.Select(h => (h.What, h.Pen, h.At.X * scale))]);
+            // The mouse, which lies still, says nothing.
+            Assert.True(heard.All(h => h.Type == PointerType.Pen), string.Join("\n", heard));
+        }
     }
 
     [UiForegroundFact]
@@ -72,12 +76,15 @@ public sealed class PenInputUiTests
             form.Show();
 
             static string What(InputEvent.PenInput p) => p.Phase is PenPhase.Down or PenPhase.Up ? $"{p.Phase} {p.Button}".ToLowerInvariant() : $"{p.Phase}".ToLowerInvariant();
-            Play(control.Handle, Forms.Application.DoEvents,
-                () => heard.OfType<InputEvent.PenInput>().Select(What).ToList());
+            foreach (bool mouseInside in (bool[])[false, true])
+            {
+                Play(control.Handle, mouseInside, Forms.Application.DoEvents,
+                    () => heard.OfType<InputEvent.PenInput>().Select(What).ToList(), heard.Clear);
 
-            Check([.. heard.OfType<InputEvent.PenInput>().Select(p => (What(p), (PenState?)p.State, p.X))]);
-            // Windows made no mouse of it.
-            Assert.DoesNotContain(heard, e => e is InputEvent.MouseMoveInput or InputEvent.MouseButtonInput);
+                Check([.. heard.OfType<InputEvent.PenInput>().Select(p => (What(p), (PenState?)p.State, p.X))]);
+                // Windows made no mouse of it, and the mouse, which lies still, says nothing.
+                Assert.True(heard.All(e => e is InputEvent.PenInput), string.Join("\n", heard));
+            }
             Assert.True(control.Focused, "a press with the pen focuses the control");
         }
     }
@@ -102,12 +109,14 @@ public sealed class PenInputUiTests
 
     /// <summary>Hovers; draws a stroke with nothing pumped in between; presses with the barrel's button
     /// held, and with the eraser; and is taken away.</summary>
-    private static void Play(nint hwnd, Action pump, Func<List<string>> what)
+    private static void Play(nint hwnd, bool mouseInside, Action pump, Func<List<string>> what, Action forget)
     {
         SetWindowPos(GetAncestor(hwnd, 2), -1, 200, 200, 0, 0, 0x0001 | 0x0040); // topmost, no size, shown
-        for (int i = 0; i < 30; i++) { pump(); Thread.Sleep(10); }
         POINT origin = default;
         ClientToScreen(hwnd, ref origin);
+        SetCursorPos(origin.X + (mouseInside ? 200 : -100), origin.Y + (mouseInside ? 200 : -100));
+        for (int i = 0; i < 30; i++) { pump(); Thread.Sleep(10); }
+        forget(); // the mouse, on its way there
         int X(int x) => origin.X + x;
         int y = origin.Y + 100;
         int from = 0;
@@ -139,6 +148,8 @@ public sealed class PenInputUiTests
             pen.Up(X(61), y);
             Until("up 2");
 
+            pen.Leave(X(61), y); // Windows does not hear of one turned over within its reach
+            Until("leave");
             pen.Hover(X(70), y, SyntheticPen.Inverted);
             pen.Down(X(70), y, 500, SyntheticPen.Inverted | SyntheticPen.Eraser);
             pen.Up(X(70), y, SyntheticPen.Inverted);
@@ -179,6 +190,7 @@ public sealed class PenInputUiTests
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int X, Y; }
 
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd, ref POINT point);
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint hwnd, uint flags);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);

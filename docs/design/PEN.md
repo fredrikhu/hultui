@@ -35,6 +35,8 @@ What differs from the mouse is in [PEN.md](../PEN.md). Why:
   thing that apps do.
 - **A pen in the air over a finger at work** is not heard: a hand that taps often holds the pen.
 - **A second pen** waits until the first has let go.
+- **A mouse's move while a pen presses** is dropped. It would go to what the pen holds, and a line be drawn to the mouse. A
+  press is not: if the pen's release was ever lost, the mouse would be dead until the pen came back.
 
 `Window.PenScrolls` makes the tip a finger: the same input goes to `Window.Touch.cs` as finger number
 `PenFinger`, and its events are stamped `Pen` all the same. The controls' own touch rules (focus at the tap and not at the press, a
@@ -82,6 +84,11 @@ heard. SDL leaves out two things:
 The place is the tablet's own, finer than a pixel, put on the display it covers. Where that is more than two pixels
 from Windows' answer (a turned display, a window Windows scales), Windows' is used.
 
+**The mouse speaks while it lies still** (`MouseBesideAPen`). SDL takes the mouse's capture for the pen's press and lets go of it as the tip
+lifts, and Windows then says where the mouse is: a move to its place, or a leave. That ended the pen's hover, or took it to
+the mouse. So while the pen is the pointer, the mouse is heard when the cursor is not where it was as the pen came, or when it
+presses.
+
 `HultUIControl` in a WinForms form reads the same messages with the same code. It does not pass them on, or
 Windows would make a mouse of them.
 
@@ -94,8 +101,10 @@ Windows would make a mouse of them.
   wacom driver's order (place, pressure, tilt), because SDL reads them wrongly when others come between. Strokes
   point by point, also with 100 ms a frame, taps, both barrel buttons, the eraser as a device of its own, a mouse after the
   pen, and a wacom pen lifted away. This is how the two faults above were found.
-- **Windows:** a pen that Windows makes up (`PenInputUiTests`), in a virtual machine. So far only its hover has been heard, in a
-  window and in a WinForms form: the first run's strokes were refused by Windows, before HultUI had a part in them.
+- **Windows:** a pen that Windows makes up (`PenInputUiTests`), in a virtual machine, into a window and into a WinForms form, with
+  the mouse lying outside the window and in it: a stroke with the app busy, every point with its pressure and tilt, a right
+  press with the barrel's button, and the eraser. The mouse's part in §4 was found so. Windows refuses a made-up pen's reports
+  when they come with no pause, and does not tell of one turned over within its reach.
 - **Wayland, Android and macOS:** SDL's source, and tests with SDL events in the order it has there.
 
 ## 6. What was not built

@@ -343,6 +343,41 @@ public sealed class PenPointerTests
     }
 
     [Fact]
+    public void AMouseThatMovesDuringAStroke_IsNotHeard()
+    {
+        var (session, log, stroke) = Paper();
+        using var _ = session;
+        var w = session.Window;
+
+        w.PenDown(50, 50);
+        w.MoveMouse(200, 150);
+        w.PenMove(60, 50);
+        w.PenUp();
+
+        Assert.All(log.Pointer, e => Assert.Equal(PointerType.Pen, e.PointerType));
+        Assert.DoesNotContain(null, stroke);
+
+        w.MoveMouse(210, 150);
+        w.Click(210, 150);
+        Assert.Equal(PointerType.Mouse, log.Pointer[^1].PointerType);
+    }
+
+    [Fact]
+    public void AMouseThatPressesDuringAStroke_TakesThePointer()
+    {
+        var (session, a, log) = OneButton();
+        using var _ = session;
+        var (x, y) = Center(a);
+
+        session.Window.PenDown(x, y);
+        log.Events.Clear();
+        session.Window.Click(a);
+
+        Assert.Equal("A cancel", log.Events[0]);
+        Assert.StartsWith("A click", log.Events[^1]);
+    }
+
+    [Fact]
     public void AFingerAtWork_IsNotDisturbedByAPenInTheAir()
     {
         var (session, a, log) = OneButton();

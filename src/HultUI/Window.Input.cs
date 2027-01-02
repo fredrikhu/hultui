@@ -207,7 +207,7 @@ public sealed partial class Window
 
     private void RouteInputEvent(InputEvent evt)
     {
-        if (_root is null) return;
+        if (_root is null || (PenPresses && IsMouseUnderAPen(evt))) return;
 
         UnhandledExceptions.Call(InputActivity);
         NotePointer(evt);

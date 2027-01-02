@@ -160,6 +160,24 @@ public sealed partial class Window
         }
     }
 
+    /// <summary>Whether <paramref name="evt"/> is a mouse's and not for anyone, as a pen presses: a move would go to
+    /// what the pen holds, and a line be drawn to the mouse. A mouse that presses is used in earnest, and takes the
+    /// pointer from the pen.</summary>
+    private bool IsMouseUnderAPen(InputEvent evt)
+    {
+        if (PointerContext.Type == PointerType.Pen) return false; // the pen's own, on the mouse's paths
+        switch (evt)
+        {
+            case InputEvent.MouseMoveInput or InputEvent.MouseButtonInput { IsDown: false }:
+                return true;
+            case InputEvent.MouseButtonInput press:
+                HandlePen(new InputEvent.PenInput(_pen, PenPhase.Cancel, _penAt.X, _penAt.Y, PenState.Hovering, press.Modifiers));
+                return false;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>A drag out to another app took the press, and its release with it.</summary>
     private void ForgetPenPress()
     {

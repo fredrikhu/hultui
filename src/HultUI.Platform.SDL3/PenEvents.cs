@@ -61,12 +61,13 @@ internal sealed unsafe class PenEvents(EventTranslator translator)
 
     /// <summary>What was read from Windows, of every window, in the order it came.</summary>
     private static readonly Queue<(PenEvents Of, PenPhase Phase, float X, float Y, PenState State, int Button)> s_read = [];
-    private bool _readsWindows;
+    /// <summary>Not null once the pen is read from Windows.</summary>
+    private MouseBesideAPen? _mouse;
 
     /// <summary>The pen is what the returned one is told, and no longer SDL's events.</summary>
-    public WindowsPenTracker ReadFromWindows()
+    public WindowsPenTracker ReadFromWindows(MouseBesideAPen? mouse = null)
     {
-        _readsWindows = true;
+        _mouse = mouse ?? new MouseBesideAPen();
         return new WindowsPenTracker((phase, x, y, state, button) => s_read.Enqueue((this, phase, x, y, state, button)));
     }
 
@@ -80,6 +81,7 @@ internal sealed unsafe class PenEvents(EventTranslator translator)
     private void SendRead(PenPhase phase, float x, float y, PenState state, int button)
     {
         const long thePen = 1; // Windows numbers a pen anew each time it comes near
+        _mouse?.PenDid(phase, x, y);
         if (translator.Window != null) translator.SendPen(thePen, phase, x, y, state, button);
     }
 
@@ -90,10 +92,23 @@ internal sealed unsafe class PenEvents(EventTranslator translator)
         // SDL goes on making a mouse of the pen, which is how it keeps the cursor and the window under the
         // pointer (docs/design/PEN.md). The pen itself has been here already.
         if (IsPensMouse(evt)) return true;
-        if (_readsWindows && evt->type is >= (uint)SDL_EventType.SDL_EVENT_PEN_PROXIMITY_IN and <= (uint)SDL_EventType.SDL_EVENT_PEN_AXIS)
+        if (_mouse is { } mouse)
         {
-            SendRead();
-            return true;
+            switch ((SDL_EventType)evt->type)
+            {
+                case >= SDL_EventType.SDL_EVENT_PEN_PROXIMITY_IN and <= SDL_EventType.SDL_EVENT_PEN_AXIS:
+                    SendRead();
+                    return true;
+                case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
+                    return !mouse.Moved(evt->motion.x, evt->motion.y);
+                case SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN:
+                    mouse.Pressed();
+                    return false;
+                case SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE:
+                    return !mouse.Left();
+                default:
+                    return false;
+            }
         }
         bool belongs = evt->type == (uint)SDL_EventType.SDL_EVENT_PEN_AXIS && IsOfTheReport(evt->paxis);
         if (!belongs) Send();
