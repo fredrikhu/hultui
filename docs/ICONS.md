@@ -130,7 +130,16 @@ That pulls `@phosphor-icons/core` from the npm registry, extracts one `d` string
 
 A cheaper guard runs in the test suite: `TheBundleIsExactlyWhatTheManifestAsksFor` compares the manifest against `Phosphor.Names`, so hand-editing the generated file or forgetting to regenerate fails without needing pwsh or a network.
 
-**Anything else.** `FileIcons.Parts` shows the shape: path data authored in a fixed box, drawn filled or stroked in a palette colour. Four things to get right:
+**An SVG file of your own.** Put it in the app as a resource and read it with `SkiaSvgImageSource`
+([ELEMENTS.md](ELEMENTS.md#8-imageelement), "SVG files"): gradients, several colours, strokes and `currentColor` are drawn as the file
+has them, at any size. That is the least work for a logo and for a few icons. Phosphor's and the file icons are path data in code, so
+that they are there without reading a file.
+
+```csharp
+Image.New(_logo.WithColor(theme.TextColor)).Size(20f, 20f)
+```
+
+**Path data in code.** `FileIcons.Parts` shows the shape: path data authored in a fixed box, drawn filled or stroked in a palette colour. Four things to get right:
 
 - **One path, `fill="currentColor"`, no baked-in colour.** The caller supplies the colour.
 - **The fill rule does not travel in the `d` string.** SVG carries it as a presentation attribute — often inside a CSS class — and `SKPath.ParseSvgPathData` reads only `d`, defaulting to nonzero. A shape whose holes are wound like its outline then fills solid. The Visual Studio mark's right notch did exactly that. Pass `SKPathFillType.EvenOdd` explicitly when the source declares it.

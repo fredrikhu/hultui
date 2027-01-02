@@ -240,7 +240,9 @@ public partial class JunctionApp
                 image.Cursor(CursorType.Pointer).Tooltip(img.Alt.Length > 0 ? $"{img.Alt} — {target}" : target);
                 image.OnClick(_ => OpenUrl(target));
             }
-            return image;
+            return source is SkiaAnimatedImageSource moving && moving.IntrinsicSize is { Width: >= 64f, Height: >= 48f }
+                ? MdMovingPicture(image, moving)
+                : image;
         }
 
         // Not (yet) a picture: a line saying so, which is a link to it once it has failed.
@@ -254,6 +256,29 @@ public partial class JunctionApp
             .MaxLines(1).OverflowMode(TextOverflow.Ellipsis).FlexShrink(1));
         line.AutomationId = picture.Failed ? "md-image-failed" : "md-image-loading";
         return line;
+    }
+
+    /// <summary>A picture that moves, with a button in its corner to pause it. To someone who asked the
+    /// desktop for less motion it stands still, and the button plays it.</summary>
+    private BoxElement MdMovingPicture(ImageElement image, SkiaAnimatedImageSource moving) =>
+        Box.New().AlignSelf(HultUI.Core.Layout.AlignSelf.FlexStart).Children(image, PlayButton(moving));
+
+    private BoxElement PlayButton(SkiaAnimatedImageSource moving)
+    {
+        bool playing = moving.IsPlaying;
+        var button = Ui.IconButton(playing ? Icons.Pause : Icons.Play, () =>
+        {
+            if (moving.IsPlaying) moving.Pause();
+            else moving.Play();
+            PictureChanged();
+        }, playing ? "Pause the picture" : "Play the picture", size: 26f);
+        button.AutomationId = "picture-play";
+        // On a ground of its own: the picture can be any colour.
+        var corner = Box.New().Background(Nocturne.Surface with { A = 217 }).CornerRadius(Nocturne.RadiusMd).Children(button);
+        corner.Position.Type = PositionType.Absolute;
+        corner.Position.Right = 6f;
+        corner.Position.Bottom = 6f;
+        return corner;
     }
 
     // ── Measure ──────────────────────────────────────────────────────────────────────
@@ -518,10 +543,10 @@ public partial class JunctionApp
 
     private readonly ConcurrentDictionary<string, HttpClient> _mdPlainClients = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>What the file would not decode as, or is too large to try: moving pictures and
-    /// vector drawings are links rather than downloads.</summary>
+    /// <summary>What the file would not decode as, or is too large to try: videos and PDFs are links
+    /// rather than downloads.</summary>
     private static readonly HashSet<string> MdNotPictures = new(StringComparer.OrdinalIgnoreCase)
-        { ".mp4", ".mov", ".webm", ".ogv", ".avi", ".mkv", ".m4v", ".svg", ".pdf" };
+        { ".mp4", ".mov", ".webm", ".ogv", ".avi", ".mkv", ".m4v", ".pdf" };
 
     private MdPicture MdPictureFor(string? url, MdContext cx)
     {
@@ -539,7 +564,14 @@ public partial class JunctionApp
         return loader.Value;
     }
 
-    private void PictureLanded(MdPicture _) { _mdLayoutGen++; MarkDirty(); }
+    private void PictureLanded(MdPicture picture)
+    {
+        // Its button plays it again then.
+        if (picture.Source is SkiaAnimatedImageSource moving) moving.Ended += PictureChanged;
+        PictureChanged();
+    }
+
+    private void PictureChanged() { _mdLayoutGen++; MarkDirty(); }
 
     /// <summary>Shows a picture just uploaded from here from its own bytes: nothing is fetched back,
     /// and it shows on an instance that serves no upload to a token (before 17.4).</summary>
@@ -571,9 +603,16 @@ public partial class JunctionApp
     {
         try
         {
-            if (bytes is not { Length: > 0 } || SkiaSharp.SKBitmap.Decode(bytes) is not { } decoded) return MdPicture.Broken;
+            if (bytes is not { Length: > 0 }) return MdPicture.Broken;
+            var source = SkiaImages.FromBytes(bytes);
+            // A drawing has no pixels to keep, whatever its size.
+            if (source is SkiaSvgImageSource || Math.Max(source.IntrinsicSize.Width, source.IntrinsicSize.Height) <= MdPictureMaxPixels)
+                return new MdPicture(source, false);
+
+            // One that moves stands still when it is this large.
+            (source as IDisposable)?.Dispose();
+            if (SkiaSharp.SKBitmap.Decode(bytes) is not { } decoded) return MdPicture.Broken;
             int longest = Math.Max(decoded.Width, decoded.Height);
-            if (longest <= MdPictureMaxPixels) return new MdPicture(new SkiaImageSource(decoded), false);
             using (decoded)
             {
                 float scale = (float)MdPictureMaxPixels / longest;

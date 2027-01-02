@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using HultUI.Core.Rendering;
 using SkiaSharp;
 
 namespace HultUI.Rendering.Skia;
@@ -24,7 +25,7 @@ public abstract class SkiaCardContext : IDisposable
     private protected static GRContextOptions Options => new() { AvoidStencilBuffers = true };
 
     private readonly DisposedImagePurge _disposedImages = new(SkiaImageSource.DrawnDisposals);
-    private readonly Dictionary<SkiaImageSource, KeptPicture> _pictures = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<IImageSource, KeptPicture> _pictures = new(ReferenceEqualityComparer.Instance);
     private long _tidied = Stopwatch.GetTimestamp();
 
     private sealed class KeptPicture(SKImage of, SKImage? texture)
@@ -162,9 +163,13 @@ public abstract class SkiaCardContext : IDisposable
     /// then. Drawn small later, it has the card make them, on Direct3D 12 with a helper texture whose state Skia (m158)
     /// loses count of and then hands to the next picture: the debug layer's errors 538 and 527, and on some card wrong
     /// pixels.</remarks>
-    internal SKImage? Textured(SkiaImageSource source)
+    internal SKImage? Textured(SkiaImageSource source) => Textured(source, source.Image);
+
+    /// <summary>What <paramref name="source"/> shows now, as a texture: the one of what it showed before, an
+    /// animation's last frame, goes at once.</summary>
+    internal SKImage? Textured(IImageSource source, SKImage? image)
     {
-        if (source.Image is not { } image) return null;
+        if (image is null) return null;
         if (!_pictures.TryGetValue(source, out var kept) || kept.Of != image)
         {
             kept?.Texture?.Dispose();

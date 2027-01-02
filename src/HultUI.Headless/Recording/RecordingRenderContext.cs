@@ -136,6 +136,7 @@ public class RecordingRenderContext : IRenderContext, IFadingImageContext
         Record("DrawImage",
             $"{Fmt(destRect)} {fit} intrinsic={F(source.IntrinsicSize.Width)}x{F(source.IntrinsicSize.Height)}"
             + (source is IPixelImageSource frames ? $" version={frames.Version}" : "")
+            + Frame(source)
             + (source is IGpuImageSource ? " gpu" : "")
             + (source.IsLoaded ? "" : " (not loaded)"));
         _inner.DrawImage(source, destRect, fit);
@@ -150,6 +151,7 @@ public class RecordingRenderContext : IRenderContext, IFadingImageContext
             return false;
         Record("DrawImage",
             $"{Fmt(destRect)} {fit} intrinsic={F(source.IntrinsicSize.Width)}x{F(source.IntrinsicSize.Height)}"
+            + Frame(source)
             + $" opacity={F(opacity)}"
             + (source.IsLoaded ? "" : " (not loaded)"));
         return true;
@@ -162,6 +164,7 @@ public class RecordingRenderContext : IRenderContext, IFadingImageContext
         Record("DrawImage",
             $"{Fmt(destRect)} source={Fmt(sourceRect)} intrinsic={F(source.IntrinsicSize.Width)}x{F(source.IntrinsicSize.Height)}"
             + (source is IPixelImageSource frames ? $" version={frames.Version}" : "")
+            + Frame(source)
             + (source.IsLoaded ? "" : " (not loaded)"));
         _inner.DrawImage(source, destRect, sourceRect);
     }
@@ -171,6 +174,7 @@ public class RecordingRenderContext : IRenderContext, IFadingImageContext
         Record("DrawImage",
             $"{Fmt(destRect)} source={Fmt(sourceRect)} sampling={sampling} intrinsic={F(source.IntrinsicSize.Width)}x{F(source.IntrinsicSize.Height)}"
             + (source is IPixelImageSource frames ? $" version={frames.Version}" : "")
+            + Frame(source)
             + (source.IsLoaded ? "" : " (not loaded)"));
         _inner.DrawImage(source, destRect, sourceRect, sampling);
     }

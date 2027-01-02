@@ -89,6 +89,7 @@ internal class RecordingCanvasContext : ICanvasDrawingContext
         Record("DrawImage",
             $"{Fmt(destRect)} source={Fmt(sourceRect)} sampling={sampling} intrinsic={F(source.IntrinsicSize.Width)}x{F(source.IntrinsicSize.Height)}"
             + (source is IPixelImageSource frames ? $" version={frames.Version}" : "")
+            + Frame(source)
             + (source.IsLoaded ? "" : " (not loaded)"));
         _inner.DrawImage(source, destRect, sourceRect, sampling);
     }
