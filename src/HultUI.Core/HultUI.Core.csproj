@@ -68,6 +68,9 @@
          Points, Arcs, RendererCopy), so a path's public API stays the drawing calls
          (docs/design/CANVAS-PATHS.md). -->
     <InternalsVisibleTo Include="HultUI.Rendering.Skia" />
+    <!-- The text pipeline asks RtlText what reads from the right, as the date and time fields do. -->
+    <InternalsVisibleTo Include="HultUI.Text" />
+    <InternalsVisibleTo Include="HultUI.Text.Tests" />
     <!-- A Vulkan window's swapchain follows the pictures on screen (PictureRange): mpv says whether
          its video is HDR, the Skia surface hears it from each sink it draws, and its tests check
          the rule. -->

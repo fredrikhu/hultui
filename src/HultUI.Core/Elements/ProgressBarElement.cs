@@ -215,7 +215,7 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
         {
             StartSweep();
             float segment = box.Width * IndeterminateFraction;
-            // Enters from beyond the left edge and leaves beyond the right, so the
+            // Enters from beyond the edge the bar fills from and leaves beyond the other, so the
             // sweep never appears or vanishes mid-track.
             float sweep = LeavingPicture.Drawing is null ? _sweep : _sweepLeft;
             float x = box.X - segment + (box.Width + segment) * sweep;
@@ -223,14 +223,14 @@ public class ProgressBarElement : Element, IRangeValueElement, IWindowClaimant
             // Less motion: it stands in the middle, where no value's fill would, and pulses.
             if (_pulsing) (x, fill) = (box.X + (box.Width - segment) / 2, BusyPulse.At(sweep, fill));
             ctx.PushRoundedClip(track, radius);
-            ctx.DrawRoundedRect(new Rect(x, y, segment, Height), radius, fill, Color.Transparent, default);
+            ctx.DrawRoundedRect(FromStart(box, new Rect(x, y, segment, Height)), radius, fill, Color.Transparent, default);
             ctx.Pop();
             return;
         }
 
         float width = box.Width * (float)Fraction;
         if (width > 0f)
-            ctx.DrawRoundedRect(new Rect(box.X, y, width, Height), radius, FillColor, Color.Transparent, default);
+            ctx.DrawRoundedRect(FromStart(box, new Rect(box.X, y, width, Height)), radius, FillColor, Color.Transparent, default);
     }
 
     // ── IRangeValueElement: read-only, the bridge refuses SetValue ──

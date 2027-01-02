@@ -420,6 +420,10 @@ public sealed class TreeView<T>
     /// semantics its list already has. ↑/↓/Home/End are plain index moves the caller
     /// already does; only the tree-shaped keys need the tree.
     /// </summary>
+    /// <param name="rows">The rows shown, from <see cref="Bind"/>.</param>
+    /// <param name="index">The row the key was pressed on.</param>
+    /// <param name="right">→, or ← where a line starts on the right: what
+    /// <see cref="Elements.Element.AlongLine(Events.KeyCode)"/> makes <c>KeyCode.Right</c>.</param>
     public int Step(IReadOnlyList<TreeNode<T>> rows, int index, bool right)
     {
         if (index < 0 || index >= rows.Count) return index;

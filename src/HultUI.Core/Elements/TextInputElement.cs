@@ -637,23 +637,25 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
 
         // On a D-pad (ArrowKeysMoveFocus) a bare Left at the start and Right at the end leave the field,
         // as an Android TV's fields do: with no Tab, the field's edge is the way out of it, and an empty
-        // Search field on a Shield kept the D-pad from the rail. docs/design/DPAD-FOCUS.md §4.
+        // Search field on a Shield kept the D-pad from the rail. docs/design/DPAD-FOCUS.md §4. In a line read
+        // from the right its start is at the right.
         if (FocusManager is { ArrowKeysMoveFocus: true } && !shift && !ctrl && !HasSelection
-            && ((evt.Key == KeyCode.Left && _cursorPos == 0) || (evt.Key == KeyCode.Right && _cursorPos == _text.Length)))
+            && evt.Key is KeyCode.Left or KeyCode.Right
+            && _cursorPos == (evt.Key == KeyCode.Left != ReadsFromRight ? 0 : _text.Length))
             return;
 
         switch (evt.Key)
         {
             case KeyCode.Left:
                 if (ctrl)
-                    MoveCursorWordLeft(shift);
+                    MoveCursorByWord(on: ReadsFromRight, shift);
                 else
                     MoveCursor(-1, shift);
                 break;
 
             case KeyCode.Right:
                 if (ctrl)
-                    MoveCursorWordRight(shift);
+                    MoveCursorByWord(on: !ReadsFromRight, shift);
                 else
                     MoveCursor(1, shift);
                 break;
@@ -979,12 +981,12 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// <summary>The caret's box before character <paramref name="index"/>, as the field draws it.</summary>
     internal Rect CaretBoxAt(int index)
     {
-        var contentBox = Layout.AbsoluteContentBox;
+        var contentBox = TextBox;
         var style = ResolvedInherited;
         var shown = ShownText;
         float x = shown.Length > 0 ? _renderCtx!.TextCaretX(shown, style, Math.Clamp(ToShown(index), 0, shown.Length)) : 0;
         float height = _renderCtx!.MeasureText("X", style).Height;
-        return new Rect(contentBox.X + x - _scrollOffset, contentBox.Y + (contentBox.Height - height) / 2, CursorWidth, height);
+        return new Rect(CaretLeft(LineLeft(contentBox, _renderCtx, shown, style), x), contentBox.Y + (contentBox.Height - height) / 2, CursorWidth, height);
     }
 
     void ITouchTextEditing.TouchSelectWordAt(Point position)
@@ -993,7 +995,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         // Past the text's end, the caret goes there and no word is selected, as Android's EditText
         // does, so the bar offers Paste at the end. The last word was selected, and nothing could be
         // pasted after it (a Galaxy S25).
-        if (pos == _text.Length && _renderCtx is not null && position.X > CaretBoxAt(pos).Right)
+        if (pos == _text.Length && _renderCtx is not null
+            && (ReadsFromRight ? position.X < CaretBoxAt(pos).X : position.X > CaretBoxAt(pos).Right))
             (_selectionStart, _cursorPos) = (pos, pos);
         else
         {
@@ -1055,7 +1058,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     private int PositionFromPoint(Point layoutPoint)
     {
         var contentBox = TextBox;
-        float clickX = layoutPoint.X - contentBox.X + _scrollOffset;
+        float clickX = layoutPoint.X - LineLeft(contentBox, _renderCtx, ShownText, ResolvedInherited);
         int shownPos = HitTestTextPosition(clickX);
         if (Map is not { } map) return SnapToBoundary(shownPos);
 
@@ -1082,7 +1085,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         if (!extendSelection && HasSelection)
         {
             // Collapse selection in the direction of movement
-            _cursorPos = delta < 0 ? SelectionStart : SelectionEnd;
+            _cursorPos = delta < 0 != ReadsFromRight ? SelectionStart : SelectionEnd;
             _selectionStart = _cursorPos;
             return;
         }
@@ -1122,15 +1125,47 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         CaretMoved();
     }
 
-    private void MoveCursorWordLeft(bool extendSelection)
+    private void MoveCursorByWord(bool on, bool extendSelection) =>
+        MoveCursorTo(on ? FindWordBoundaryRight(_cursorPos) : FindWordBoundaryLeft(_cursorPos), extendSelection);
+
+    /// <summary>Whether the value as shown is read from the right: its start is on the right, and the words
+    /// before one are to the right of it.</summary>
+    private bool ReadsFromRight => ResolvedInherited.TextDirection != TextDirection.Ltr && RtlText.ReadsFromRight(ShownText, ResolvedInherited.TextDirection);
+
+    // ──── Where the line is ────
+
+    /// <summary>Where the line's left end is drawn, its scroll taken off: at the text box's left edge, or as
+    /// far before its right edge as the line is wide, where a line starts on the right. The scroll is how far
+    /// the line has gone past the side it starts on.</summary>
+    private float LineLeft(in Rect textBox, IRenderContext? ctx, string shown, ResolvedInheritedStyle style) =>
+        LineLeft(textBox, ReachOf(ctx, shown, style), _scrollOffset);
+
+    private float LineLeft(in Rect textBox, LineReach line, float scroll) =>
+        IsRightToLeft ? textBox.Right - line.Right + scroll : textBox.X - line.Left - scroll;
+
+    /// <summary>A line's letters are from 0 to <paramref name="Letters"/>, and the line from <paramref name="Left"/>
+    /// to <paramref name="Right"/>: white space it ends in can be past its letters, at the left of them where it is
+    /// read from the right, and the caret goes there too.</summary>
+    private readonly record struct LineReach(float Letters, float Left, float Right)
     {
-        MoveCursorTo(FindWordBoundaryLeft(_cursorPos), extendSelection);
+        public float Width => Right - Left;
     }
 
-    private void MoveCursorWordRight(bool extendSelection)
+    private LineReach ReachOf(IRenderContext? ctx, string shown, ResolvedInheritedStyle style)
     {
-        MoveCursorTo(FindWordBoundaryRight(_cursorPos), extendSelection);
+        if (shown.Length == 0) return default;
+        float width = ctx?.MeasureText(shown, style).Width ?? MeasureSubstring(shown, shown.Length, style);
+        if (ctx is null || !char.IsWhiteSpace(shown[^1])) return new LineReach(width, 0f, width);
+        float end = ctx.TextCaretX(shown, style, shown.Length);
+        return new LineReach(width, Math.Min(0f, end), Math.Max(width, end));
     }
+
+    /// <summary>How far a boundary is from the side the line starts on.</summary>
+    private float AlongLine(LineReach line, float x) => IsRightToLeft ? line.Right - x : x - line.Left;
+
+    /// <summary>The caret's left edge at a boundary <paramref name="x"/> along a line drawn from
+    /// <paramref name="lineLeft"/>: it stands after the boundary, on the side a line goes on to.</summary>
+    private float CaretLeft(float lineLeft, float x) => lineLeft + x - (IsRightToLeft ? CursorWidth : 0f);
 
     // A masked value is one word, as a browser's password field is: a caret that stopped at
     // its word boundaries would show where its spaces and punctuation are.
@@ -1191,17 +1226,29 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
     /// so a bare flex child still occupies a visible box.</summary>
     private const float DefaultContentWidth = 120f;
 
-    /// <summary>A strip at the content box's right that the text, its hit test and the measure
+    /// <summary>A strip at the content box's end that the text, its hit test and the measure
     /// leave free, for a subclass to draw in (a combo box's drop button).</summary>
     internal virtual float TrailingReserve => 0f;
 
     /// <summary>Whether a press is on what stands in <see cref="TrailingReserve"/>: from there to the field's
     /// edge, and at least a target's width of the field (<see cref="HitTester.MinTarget"/>).</summary>
-    private protected bool OnTrailingSlot(PointerEvent evt) => TrailingReserve > 0
-        && PointerToLayout(evt.Position).X >= Math.Min(TextBox.Right, Layout.AbsoluteBorderBox.Right - HitTester.MinTarget);
+    private protected bool OnTrailingSlot(PointerEvent evt)
+    {
+        if (TrailingReserve <= 0) return false;
+        var (box, text) = (Layout.AbsoluteBorderBox, TextBox);
+        float x = PointerToLayout(evt.Position).X;
+        return IsRightToLeft ? x <= Math.Max(text.X, box.X + HitTester.MinTarget) : x >= Math.Min(text.Right, box.Right - HitTester.MinTarget);
+    }
 
     /// <summary>The content box less <see cref="TrailingReserve"/>: where the text goes.</summary>
-    private protected Rect TextBox => Layout.AbsoluteContentBox with { Width = Math.Max(0, Layout.AbsoluteContentBox.Width - TrailingReserve) };
+    private protected Rect TextBox
+    {
+        get
+        {
+            var content = Layout.AbsoluteContentBox;
+            return FromStart(content, content with { Width = Math.Max(0, content.Width - TrailingReserve) });
+        }
+    }
 
     internal override Size MeasureContent(float availableWidth, float availableHeight, IMeasureContext ctx)
     {
@@ -1330,16 +1377,15 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         float cursorX = displayText.Length > 0
             ? ctx.TextCaretX(displayText, style, caretIndex)
             : 0;
-        float totalTextWidth = displayText.Length > 0
-            ? ctx.MeasureText(displayText, style).Width
-            : 0;
+        var line = ReachOf(ctx, displayText, style);
 
         // Auto-scroll to keep cursor visible. Clamp to [0, maxScroll] so that
         // when the text shrinks (e.g. after an IME commit replaces a wide
         // preedit with shorter committed text) the offset snaps back and the
         // caret doesn't end up pinned to the left edge.
         float scrollPadding = style.FontSize;
-        _scrollOffset = ScrollToShow(_scrollOffset, cursorX, totalTextWidth, contentBox.Width, CursorWidth, scrollPadding);
+        _scrollOffset = ScrollToShow(_scrollOffset, AlongLine(line, cursorX), line.Width, contentBox.Width, CursorWidth, scrollPadding);
+        float lineLeft = LineLeft(contentBox, line, _scrollOffset);
 
         ctx.PushClip(contentBox);
 
@@ -1350,7 +1396,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
             // direction change covers two pieces of the line, not the gap between.
             foreach (var r in ctx.TextSelectionRanges(shown, style, ToShown(SelectionStart), ToShown(SelectionEnd)))
                 ctx.DrawRect(new Rect(
-                    contentBox.X + r.X0 - _scrollOffset, contentBox.Y,
+                    lineLeft + r.X0, contentBox.Y,
                     r.X1 - r.X0, contentBox.Height), SelectionColor);
         }
 
@@ -1361,7 +1407,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         // descenders, which is the kinder failure.
         float textHeight = ctx.MeasureText("X", style).Height;
         float textTop = contentBox.Y + (contentBox.Height - textHeight) / 2;
-        NoteReaderLine(contentBox, textTop, textHeight);
+        NoteReaderLine(lineLeft, textTop - contentBox.Y, textHeight);
 
         // Draw text or placeholder
         if (displayText.Length == 0 && !string.IsNullOrEmpty(Placeholder) && !(LooksFocused && TakesEdits))
@@ -1372,7 +1418,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         }
         else if (displayText.Length > 0)
         {
-            var textRect = new Rect(contentBox.X - _scrollOffset, textTop, totalTextWidth + scrollPadding, textHeight);
+            // The room past the line's end is on the side it ends on, so the text stays where it is aligned.
+            var textRect = new Rect(IsRightToLeft ? lineLeft - scrollPadding : lineLeft, textTop, line.Letters + scrollPadding, textHeight);
             // Paint-only syntax spans (e.g. mask token highlighting) — only when the display
             // text is the real value (not masked bullets or an IME preedit). Atomic runs keep their
             // style under a preedit, moved past it, so an escape never looks like typed text.
@@ -1380,7 +1427,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
                 ? composing ? ShiftPast(map.RunSpans, caretShown, _composition.Text.Length) : map.Spans
                 : Masked || composing ? null : _spans;
             ctx.DrawText(displayText, textRect, style, TextOverflow.Clip, 1, spans);
-            if (ShowsSpelling) DrawSpellingMarks(ctx, contentBox, textTop, style);
+            if (ShowsSpelling) DrawSpellingMarks(ctx, contentBox, lineLeft, textTop, style);
         }
 
         // Preedit underline
@@ -1391,7 +1438,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
             foreach (var r in ctx.TextSelectionRanges(displayText, style,
                 caretShown, caretShown + _composition.Text.Length))
                 ctx.DrawRect(new Rect(
-                    contentBox.X + r.X0 - _scrollOffset, underlineY,
+                    lineLeft + r.X0, underlineY,
                     r.X1 - r.X0, 1f), CursorColor);
 
             if (_composition.SegmentLength > 0)
@@ -1400,7 +1447,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
                 foreach (var r in ctx.TextSelectionRanges(displayText, style,
                     segStartIdx, segStartIdx + _composition.SegmentLength))
                     ctx.DrawRect(new Rect(
-                        contentBox.X + r.X0 - _scrollOffset, underlineY,
+                        lineLeft + r.X0, underlineY,
                         r.X1 - r.X0, 2f), CursorColor);
             }
         }
@@ -1409,8 +1456,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         // it is what shows the field has the focus.
         if (_focused && IsEffectivelyEnabled)
         {
-            float cx = contentBox.X + cursorX - _scrollOffset;
-            var caretRect = new Rect(cx, textTop, CursorWidth, textHeight);
+            var caretRect = new Rect(CaretLeft(lineLeft, cursorX), textTop, CursorWidth, textHeight);
             ctx.DrawRect(caretRect, CursorColor);
             TextInputHost?.SetInputArea(caretRect, 0);
         }
@@ -1418,7 +1464,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         ctx.Pop(); // clip
     }
 
-    private void DrawSpellingMarks(IRenderContext ctx, Rect contentBox, float textTop, ResolvedInheritedStyle style)
+    private void DrawSpellingMarks(IRenderContext ctx, Rect contentBox, float lineLeft, float textTop, ResolvedInheritedStyle style)
     {
         var spelling = _spelling!;
         if (!spelling.Begin()) return;
@@ -1427,8 +1473,8 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         float baseline = textTop + ctx.MeasureFont(style).FirstBaseline(style.LineHeight);
         foreach (var (start, length) in marks)
             foreach (var r in ctx.TextSelectionRanges(_text, style, start, start + length))
-                if (r.X1 > _scrollOffset && r.X0 < _scrollOffset + contentBox.Width)
-                    spelling.Draw(ctx, contentBox.X + r.X0 - _scrollOffset, contentBox.X + r.X1 - _scrollOffset, baseline, style.FontSize);
+                if (lineLeft + r.X1 > contentBox.X && lineLeft + r.X0 < contentBox.Right)
+                    spelling.Draw(ctx, lineLeft + r.X0, lineLeft + r.X1, baseline, style.FontSize);
     }
 
     // The runs' spans with those at or after the caret moved past a preedit of length shift.

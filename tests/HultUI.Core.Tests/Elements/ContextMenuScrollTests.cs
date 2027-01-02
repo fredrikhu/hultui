@@ -151,8 +151,8 @@ public class ContextMenuScrollTests
 
         Assert.Equal(600f - 72f, PopupPlace.Room(high, 600, 2), 0.01f);
         Assert.Equal(498f, PopupPlace.Room(low, 600, 2), 0.01f);
-        Assert.Equal(new Point(40, 72), PopupPlace.Beside(high, new Size(200, 528), window, 2));
-        Assert.Equal(new Point(40, 0), PopupPlace.Beside(low, new Size(200, 498), window, 2));
+        Assert.Equal(new Point(40, 72), PopupPlace.Beside(high, new Size(200, 528), window, 2, rtl: false));
+        Assert.Equal(new Point(40, 0), PopupPlace.Beside(low, new Size(200, 498), window, 2, rtl: false));
         // A control scrolled below the window's bottom: never more room than the window.
         Assert.Equal(600f, PopupPlace.Room(new Rect(40, 900, 200, 30), 600, 2));
     }

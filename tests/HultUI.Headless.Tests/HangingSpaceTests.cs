@@ -136,7 +136,8 @@ public class HangingSpaceTests
     }
 
     /// <summary>In right-to-left text the space a row ends in is at its left: it hangs there too, and never
-    /// moves the words off the other edge, away from where the caret takes them to be.</summary>
+    /// moves the words off the other edge, away from where the caret takes them to be. The caret after it is
+    /// past the words.</summary>
     [Theory]
     [InlineData(TextDirection.Ltr)]
     [InlineData(TextDirection.Rtl)]
@@ -166,10 +167,16 @@ public class HangingSpaceTests
                     var drawn = Assert.Single(ctx.LayoutTextLines(row, style, width, null));
                     Assert.True(drawn.Width <= width + 0.01f, $"\"{row}\" is {drawn.Width} wide in {width}");
                     float left = float.MaxValue, right = float.MinValue;
-                    for (int k = 0; k <= row.Length; k++)
+                    string words = row.TrimEnd();
+                    for (int k = 0; k <= words.Length; k++)
                     {
-                        float x = ctx.TextCaretX(row, style, k);
+                        float x = ctx.TextCaretX(words, style, k);
                         (left, right) = (Math.Min(left, x), Math.Max(right, x));
+                    }
+                    if (char.IsWhiteSpace(row[^1]))
+                    {
+                        float end = ctx.TextCaretX(row, style, row.Length);
+                        Assert.Equal(direction == TextDirection.Rtl ? -space : right + space, end, 0.1f);
                     }
                     // In one direction the caret goes from edge to edge of what is drawn.
                     Assert.True(left > -0.01f && right < drawn.Width + 0.01f, $"\"{row}\": the caret from {left} to {right}");

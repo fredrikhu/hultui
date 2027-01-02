@@ -32,9 +32,10 @@ internal sealed class ColorAreaElement : Element
     private Point _pointerAt;
     private bool _dragging;
 
-    // White to the hue, kept while the hue stays.
+    // White to the hue, from the side a line starts on, kept while the hue stays.
     private Gradient? _shades;
     private Color _shadesHue;
+    private bool _shadesRtl;
 
     private CornerRadius _corners = new(6f);
     private Color _edge = new(226, 232, 240);
@@ -156,7 +157,7 @@ internal sealed class ColorAreaElement : Element
         if (box.Width <= 0 || box.Height <= 0) return;
         Choose(_shade with
         {
-            Saturation = Math.Clamp(at.X / box.Width, 0, 1),
+            Saturation = Math.Clamp(LocalFromStart(at.X) / box.Width, 0, 1),
             Brightness = 1 - Math.Clamp(at.Y / box.Height, 0, 1),
         });
     }
@@ -167,7 +168,8 @@ internal sealed class ColorAreaElement : Element
     {
         if ((e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
         int step = (e.Modifiers & KeyModifiers.Shift) != 0 ? LargeStep : 1;
-        var (axis, to) = e.Key switch
+        var key = AlongLine(e.Key);
+        var (axis, to) = key switch
         {
             KeyCode.Left => (_saturation, _saturation.Percent - step),
             KeyCode.Right => (_saturation, _saturation.Percent + step),
@@ -197,7 +199,7 @@ internal sealed class ColorAreaElement : Element
     private void OnDPad(KeyDownEvent e, int step)
     {
         var on = _brightness.IsFocused ? _brightness : _saturation;
-        if (e.Key is KeyCode.Left or KeyCode.Right) on.MoveTo(on.Percent + (e.Key == KeyCode.Left ? -step : step));
+        if (e.Key is KeyCode.Left or KeyCode.Right) on.MoveTo(on.Percent + (AlongLine(e.Key) == KeyCode.Left ? -step : step));
         else if (e.Key == KeyCode.Down && on == _saturation) _brightness.Focus();
         else if (e.Key == KeyCode.Up && on == _brightness) _saturation.Focus();
         else e.Handled = false;
@@ -220,8 +222,11 @@ internal sealed class ColorAreaElement : Element
     {
         var box = Layout.AbsoluteBorderBox;
         var hue = new Hsv(_shade.Hue, 1, 1).ToColor();
-        if (_shades is null || _shadesHue != hue)
-            (_shades, _shadesHue) = (Gradient.Horizontal(Color.White, hue), hue);
+        if (_shades is null || _shadesHue != hue || _shadesRtl != IsRightToLeft)
+        {
+            (_shadesHue, _shadesRtl) = (hue, IsRightToLeft);
+            _shades = _shadesRtl ? Gradient.Horizontal(hue, Color.White) : Gradient.Horizontal(Color.White, hue);
+        }
         ctx.DrawGradientRect(box, _corners, _shades);
         ctx.DrawGradientRect(box, _corners, Darkness);
         ctx.DrawRoundedRect(box, _corners, Color.Transparent, _edge, new Thickness(1f));
@@ -229,7 +234,7 @@ internal sealed class ColorAreaElement : Element
         if (_saturation.IsFocused || _brightness.IsFocused)
             ctx.DrawRoundedRect(box.Inflate(new Thickness(4f)), _corners.Inflate(4f), Color.Transparent, _focusRing, new Thickness(2f));
         ColorPaint.Thumb(ctx, new Point(
-            box.X + (float)_shade.Saturation * box.Width, box.Y + (float)(1 - _shade.Brightness) * box.Height), _shade.ToColor());
+            FromStart(box, box.X + (float)_shade.Saturation * box.Width), box.Y + (float)(1 - _shade.Brightness) * box.Height), _shade.ToColor());
     }
 
     /// <summary>One direction of the square, as a slider in per cent.</summary>

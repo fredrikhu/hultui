@@ -1,6 +1,6 @@
 # Right-to-left layout — design
 
-**Status (2027-01-02): being built.** Stages 1 and 2 of §6 are done. The user first chose to keep the design for later (2026-12-31), and
+**Status (2027-01-02): being built.** Stages 1 to 4 of §6 are done, and the one-line text field of stage 5. The user first chose to keep the design for later (2026-12-31), and
 two days on to build it now, with both choices of §3 as recommended: `Left` mirrors, and text without a Hebrew or Arabic letter keeps
 its order. How to use it is in [RIGHT-TO-LEFT.md](../RIGHT-TO-LEFT.md).
 

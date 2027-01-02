@@ -101,7 +101,7 @@ public sealed partial class Window
     internal List<Rect> TouchHandleBoxes()
     {
         var boxes = new List<Rect>();
-        foreach (var (handle, caret) in ShownHandles()) boxes.Add(HandleBox(handle, caret));
+        foreach (var shown in ShownHandles()) boxes.Add(HandleBox(shown));
         return boxes;
     }
 
@@ -148,15 +148,20 @@ public sealed partial class Window
         return (Offset(start, by), Offset(end, by));
     }
 
-    /// <summary>A handle's box: under its caret, the start's to the caret's left with its square
-    /// corner on the caret, the end's to the right, the insertion handle centred below.</summary>
-    private static Rect HandleBox(TouchHandle handle, Rect caret)
+    /// <summary>A handle on screen: which, its caret, and for an end of a selection whether it hangs to the
+    /// left of it, away from what is selected.</summary>
+    private readonly record struct ShownHandle(TouchHandle Handle, Rect Caret, bool OnLeft);
+
+    /// <summary>A handle's box: under its caret, with its square corner on the caret, on the side the
+    /// selection is not (the start's on the left, in a line read from the left), the insertion handle
+    /// centred below.</summary>
+    private static Rect HandleBox(ShownHandle shown)
     {
         const float d = TouchHandleRadius * 2;
-        return handle switch
+        var caret = shown.Caret;
+        return shown.Handle switch
         {
-            TouchHandle.Start => new Rect(caret.X - d, caret.Bottom, d, d),
-            TouchHandle.End => new Rect(caret.X + caret.Width, caret.Bottom, d, d),
+            TouchHandle.Start or TouchHandle.End => new Rect(shown.OnLeft ? caret.X - d : caret.X + caret.Width, caret.Bottom, d, d),
             _ => new Rect(caret.X + caret.Width / 2 - TouchHandleRadius, caret.Bottom + TouchHandleRadius * 0.5f, d, d),
         };
     }
@@ -175,16 +180,19 @@ public sealed partial class Window
         return true;
     }
 
-    private IEnumerable<(TouchHandle Handle, Rect Caret)> ShownHandles()
+    private IEnumerable<ShownHandle> ShownHandles()
     {
         if (TouchCaretsInWindow() is not var (start, end)) yield break;
         if (_touchTextSelects)
         {
-            if (CaretShown(start)) yield return (TouchHandle.Start, start);
-            if (CaretShown(end)) yield return (TouchHandle.End, end);
+            // Text read from the right has its start on the right: seen where both are on one line, and else
+            // by the side the control's lines start on.
+            bool startsRight = start.Y == end.Y ? start.X > end.X : _touchText is { IsRightToLeft: true };
+            if (CaretShown(start)) yield return new(TouchHandle.Start, start, OnLeft: !startsRight);
+            if (CaretShown(end)) yield return new(TouchHandle.End, end, OnLeft: startsRight);
         }
         else if (CaretShown(end))
-            yield return (TouchHandle.Insertion, end);
+            yield return new(TouchHandle.Insertion, end, OnLeft: false);
     }
 
     // ──── Showing and hiding ────
@@ -315,7 +323,7 @@ public sealed partial class Window
     {
         if (_touchText is not { } owner || TouchCaretsInWindow() is not var (_, end)) return;
         HideTouchText();
-        TryShowContextMenu(owner, new Point(end.X, end.Bottom));
+        TryShowContextMenu(owner, new Point(Application.LayoutDirection == LayoutDirection.Rtl ? end.Right : end.X, end.Bottom));
     }
 
     private void CloseEditBar()
@@ -360,9 +368,10 @@ public sealed partial class Window
     private bool TryTakeTouchHandle(long finger, Point at)
     {
         if (_touchText is null) return false;
-        foreach (var (handle, caret) in ShownHandles())
+        foreach (var shown in ShownHandles())
         {
-            var box = HandleBox(handle, caret);
+            var (handle, caret, _) = shown;
+            var box = HandleBox(shown);
             float cx = box.X + box.Width / 2, cy = box.Y + box.Height / 2;
             float dx = at.X - cx, dy = at.Y - cy;
             if (dx * dx + dy * dy > TouchHandleReach * TouchHandleReach) continue;
@@ -522,13 +531,13 @@ public sealed partial class Window
         if (_touchText is null) return;
         var color = Application.Theme.Primary;
         const float r = TouchHandleRadius;
-        foreach (var (handle, caret) in ShownHandles())
+        foreach (var shown in ShownHandles())
         {
-            var box = HandleBox(handle, caret);
+            var (handle, caret, _) = shown;
+            var box = HandleBox(shown);
             var corners = handle switch
             {
-                TouchHandle.Start => new CornerRadius(r, 0, r, r),
-                TouchHandle.End => new CornerRadius(0, r, r, r),
+                TouchHandle.Start or TouchHandle.End => shown.OnLeft ? new CornerRadius(r, 0, r, r) : new CornerRadius(0, r, r, r),
                 _ => new CornerRadius(r),
             };
             if (handle == TouchHandle.Insertion)   // a stem from the caret to the knob

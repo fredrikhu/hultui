@@ -188,9 +188,9 @@ public class CheckboxElement : Element
     public override void Render(IRenderContext ctx)
     {
         var box = Layout.AbsoluteContentBox;
-        float x = Label is null ? box.X + (box.Width - CheckboxSize) / 2 : box.X;
         float y = box.Y + (box.Height - CheckboxSize) / 2;
-        var checkRect = new Rect(x, y, CheckboxSize, CheckboxSize);
+        var checkRect = FromStart(box, new Rect(Label is null ? box.X + (box.Width - CheckboxSize) / 2 : box.X, y, CheckboxSize, CheckboxSize));
+        float x = checkRect.X;
         var radius = new CornerRadius(CornerRadius);
 
         if (IsChecked)
@@ -198,7 +198,7 @@ public class CheckboxElement : Element
             // Filled box
             ctx.DrawRoundedRect(checkRect, radius, CheckedColor, Color.Transparent, default);
 
-            // Draw checkmark as two lines
+            // Draw checkmark as two lines: the same from right to left, as a tick is in every language.
             float pad = CheckboxSize * 0.25f;
             float midX = x + CheckboxSize * 0.38f;
             float midY = y + CheckboxSize * 0.65f;
@@ -225,7 +225,7 @@ public class CheckboxElement : Element
         {
             float textX = box.X + CheckboxSize + LabelGap;
             float textWidth = box.Width - CheckboxSize - LabelGap;
-            var textBounds = new Rect(textX, box.Y, textWidth, box.Height);
+            var textBounds = FromStart(box, new Rect(textX, box.Y, textWidth, box.Height));
             // The mnemonic underlined while Alt is held (FocusManager.MnemonicCues).
             var spans = _useMnemonic && Parsed.Index >= 0 && Mnemonics.ShowsCue(FocusManager)
                 ? Mnemonics.Underline(Parsed.Index) : null;

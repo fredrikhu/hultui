@@ -495,13 +495,14 @@ Aperture.Core.Testing.FakeMediaLibrary DemoLibrary()
     return fake;
 }
 
-// The Fluent sample. `--dark false` opens it in light mode, and `--accent <0-5>` picks one of
-// the Windows accent presets, so both palettes can be captured without touching the source.
 // A settings page in Hebrew: words of both directions, sizes and paths, and the controls a page has. With --rtl.
+// A right click on the page opens its menu, with a submenu.
 Element MountHebrew()
 {
     var grey = new Color(110, 110, 120);
-    return Flex.Column(gap: 14).Padding(24).Background(new Color(250, 250, 252)).Children(
+    var date = DatePicker.New(new DateOnly(2027, 1, 2));
+    date.AllowTyping = true;
+    var page = Flex.Column(gap: 14).Padding(24).Background(new Color(250, 250, 252)).Children(
         Flex.Row(gap: 8).AlignItems(AlignItems.Center).Children(Phosphor.Draw("arrow-left", 20, grey), Text.New("הגדרות").FontSize(24)),
         Text.New("Junction פותח את התיקייה האחרונה בכל הפעלה."),
         Row("folders", "מסמכים", "/home/user/documents", "2.4 MB"),
@@ -510,10 +511,18 @@ Element MountHebrew()
         RadioButton.New("sort", true, "לפי שם"),
         ToggleSwitch.New(true, "התראות"),
         Flex.Row(gap: 12).AlignItems(AlignItems.Center).Children(Text.New("עוצמה"), Slider.New(30).Width(180), Text.New("30%")),
-        Dropdown.New(["עברית", "العربية", "English"], 0).Width(200),
+        Flex.Row(gap: 12).AlignItems(AlignItems.Center).Children(
+            Dropdown.New(["עברית", "العربية", "English"], 0).Width(150), NumericUpDown.New(12.5, step: 0.5), date),
+        TabsElement.New().Tab("כללי", () => Text.New("לשונית ראשונה")).Tab("Git", () => Text.New("Git")).Tab("מתקדם", () => Text.New("מתקדם")).Height(70),
         Search(),
         TextArea.New("שורה ראשונה\nA line in English\nشكرا").Height(80),
-        Flex.Row(gap: 8).Children(Button.New("שמור"), Button.New("ביטול")));
+        Flex.Row(gap: 8).Children(Button.New("שמור").Tooltip("שומר את כל השינויים"), Button.New("ביטול")));
+    page.ContextMenu([
+        new() { Label = "פתח", ShortcutHint = "Ctrl+O" },
+        new() { Label = "מיין לפי", Children = [new() { Label = "שם", IsChecked = true }, new() { Label = "גודל" }] },
+        ContextMenuItem.Separator(),
+        new() { Label = "Copy path", ShortcutHint = "Ctrl+Shift+C" }]);
+    return page;
 
     static Element Search()
     {
@@ -530,6 +539,8 @@ Element MountHebrew()
                 Text.New(size).FontSize(13).TextColor(grey));
 }
 
+// The Fluent sample. `--dark false` opens it in light mode, and `--accent <0-5>` picks one of
+// the Windows accent presets, so both palettes can be captured without touching the source.
 Element MountFluent()
 {
     var a = new HultUI.Samples.Fluent.FluentApp(session.Application, session.Window.Window);

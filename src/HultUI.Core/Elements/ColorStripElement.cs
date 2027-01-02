@@ -16,6 +16,7 @@ internal sealed class ColorStripElement : SliderElement
     private Color _solid = Color.Black;
     private Gradient? _track;
     private float _trackWidth;
+    private bool _trackRtl;
     private Color _edge = new(226, 232, 240);
     private Color _focusRing = new(59, 130, 246, 180);
 
@@ -71,13 +72,14 @@ internal sealed class ColorStripElement : SliderElement
     /// colours do too: the one under the thumb is the one it gives.</summary>
     private Gradient Track(float width)
     {
-        if (_track is { } kept && _trackWidth == width) return kept;
-        _trackWidth = width;
+        if (_track is { } kept && _trackWidth == width && _trackRtl == IsRightToLeft) return kept;
+        (_trackWidth, _trackRtl) = (width, IsRightToLeft);
         float start = width > 0 ? Math.Min(ThumbRadius / width, 0.5f) : 0f, span = 1 - 2 * start;
-        if (_opacity) return _track = Gradient.Linear(0f, new GradientStop(start, _solid with { A = 0 }), new GradientStop(start + span, _solid));
+        var (none, whole) = (_solid with { A = 0 }, _solid);
+        if (_opacity) return _track = Gradient.Linear(0f, new GradientStop(start, _trackRtl ? whole : none), new GradientStop(start + span, _trackRtl ? none : whole));
         var stops = new GradientStop[7];
         for (int i = 0; i < stops.Length; i++)
-            stops[i] = new GradientStop(start + span * i / 6, new Hsv(i * 60, 1, 1).ToColor());
+            stops[i] = new GradientStop(start + span * i / 6, new Hsv((_trackRtl ? 6 - i : i) * 60, 1, 1).ToColor());
         return _track = Gradient.Linear(0f, stops);
     }
 }

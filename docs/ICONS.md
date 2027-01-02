@@ -52,7 +52,7 @@ static class Icons { public const string Branch = "git-branch"; }
 
 **Icons that point along the line turn by themselves** in a [right-to-left layout](RIGHT-TO-LEFT.md): `arrow-left`, `caret-right`, `sign-out`,
 `sidebar` and the like. A clock or a check mark does not. Artwork of your own says so on its source
-(`SkiaImageSource.MirroredWhenRightToLeft`) or on the element (`.MirroredWhenRightToLeft()`).
+(`MirroredWhenRightToLeft` of `SkiaImageSource` and `SkiaSvgImageSource`) or on the element (`.MirroredWhenRightToLeft()`).
 
 ### File icons
 

@@ -19,6 +19,9 @@ public class AnyRtlDirectionTests
     // Digits, points and marks are in those scripts' blocks, and no letters.
     [InlineData("\u0661\u0662", false)]
     [InlineData("a\u060C b", false)]
+    // An Arabic culture's date, whose marks say that it is read from the right.
+    [InlineData("2\u200F/1\u200F/2027", true)]
+    [InlineData("\u061C-5", true)]
     [InlineData("\u05E9\u05DC\u05D5\u05DD", true)]
     [InlineData("HultUI \u05D4\u05D5\u05EA\u05E7\u05DF", true)]
     [InlineData("3 \u0645\u0644\u0641\u0627\u062A", true)]
@@ -28,7 +31,7 @@ public class AnyRtlDirectionTests
     [InlineData("x \U0001F600", false)]
     public void OneLetterMakesIt(string text, bool rightToLeft)
     {
-        Assert.Equal(rightToLeft, BidiAnalyzer.HasRtlLetter(text));
+        Assert.Equal(rightToLeft, RtlText.Has(text));
         if (text.Length == 0) return;
         Assert.Equal(rightToLeft, BidiAnalyzer.Levels(text, TextDirection.AnyRtl).RtlParagraph);
     }

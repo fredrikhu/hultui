@@ -191,9 +191,10 @@ public sealed class MenuBar : Component
         _highlight = index;
         var box = titleElement.Layout.AbsoluteBorderBox;
         MarkDirty();
-        host.OpenMenu(_menus[index].Items(), new Point(box.X, box.Y + box.Height), new MenuRequest
+        host.OpenMenu(_menus[index].Items(), new Point(titleElement.IsRightToLeft ? box.Right : box.X, box.Y + box.Height), new MenuRequest
         {
             HighlightFirst = fromKeyboard,
+            LayoutDirection = titleElement.ResolvedInherited.LayoutDirection,
             Navigate = step => Open(Wrap(index + step), fromKeyboard: true),
             Closed = reason => OnClosed(generation, reason),
         });
@@ -276,7 +277,7 @@ public sealed class MenuBar : Component
     {
         if (!_keyboard || _open >= 0) return;
         bool bare = (e.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) == 0;
-        switch (e.Key)
+        switch (e.CurrentTarget.AlongLine(e.Key))
         {
             case KeyCode.Left when bare: _highlight = Wrap(_highlight - 1); MarkDirty(); break;
             case KeyCode.Right when bare: _highlight = Wrap(_highlight + 1); MarkDirty(); break;

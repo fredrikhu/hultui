@@ -340,7 +340,7 @@ public class CacheBoundTests
 
         // The line of the whole text, kept on the entry once a width fits it all, counts too.
         long before = pipeline.MemoCacheUse.Bytes;
-        pipeline.Layout(hebrew, rtl, float.PositiveInfinity, null);
+        pipeline.Layout(hebrew, rtl, 1_000_000f, null);
         Assert.InRange(pipeline.MemoCacheUse.Bytes - before, 16 * hebrew.Length, 22 * hebrew.Length + 2_000);
     }
 

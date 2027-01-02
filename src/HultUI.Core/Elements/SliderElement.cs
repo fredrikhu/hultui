@@ -214,7 +214,7 @@ public class SliderElement : Element, IRangeValueElement
         // Android's SeekBar does: the focus moves on. docs/design/DPAD-FOCUS.md §4.
         if (e.Key is KeyCode.Up or KeyCode.Down && FocusManager is { ArrowKeysMoveFocus: true }) return;
         _follow?.Flush();
-        switch (e.Key)
+        switch (AlongLine(e.Key))
         {
             case KeyCode.Left or KeyCode.Down: ApplyUserValue(_value - _step); break;
             case KeyCode.Right or KeyCode.Up: ApplyUserValue(_value + _step); break;
@@ -277,7 +277,7 @@ public class SliderElement : Element, IRangeValueElement
     private double ValueFromLocalX(float localX)
     {
         float trackWidth = Layout.AbsoluteContentBox.Width - 2 * ThumbRadius;
-        double t = trackWidth > 0 ? Math.Clamp((localX - ThumbRadius) / trackWidth, 0, 1) : 0;
+        double t = trackWidth > 0 ? Math.Clamp((LocalFromStart(localX) - ThumbRadius) / trackWidth, 0, 1) : 0;
         return _min + t * (_max - _min);
     }
 
@@ -313,12 +313,13 @@ public class SliderElement : Element, IRangeValueElement
         return bounds.Union(new Rect(thumbX - reach, cy - reach, reach * 2, reach * 2));
     }
 
-    /// <summary>The thumb's centre: along the track by the value, which is clamped to the range.</summary>
+    /// <summary>The thumb's centre: along the track by the value, which is clamped to the range, from the
+    /// end a line starts at.</summary>
     private protected float ThumbX(in Rect box)
     {
         double range = _max - _min;
         float t = range > 0 ? (float)((_value - _min) / range) : 0f;
-        return box.X + ThumbRadius + (box.Width - 2 * ThumbRadius) * t;
+        return FromStart(box, box.X + ThumbRadius + (box.Width - 2 * ThumbRadius) * t);
     }
 
     /// <summary>The track and the thumb are drawn from the value and keep nothing. Not a
@@ -382,20 +383,20 @@ public class SliderElement : Element, IRangeValueElement
             float width = trackWidth * (to - from);
             if (width <= 0) return;
 
-            ctx.DrawRoundedRect(new Rect(x, top, width, TrackHeight), radius, _trackColor, Color.Transparent, default);
+            ctx.DrawRoundedRect(FromStart(box, new Rect(x, top, width, TrackHeight)), radius, _trackColor, Color.Transparent, default);
 
             float hoverPart = Math.Clamp((hoverT - from) / (to - from), 0f, 1f);
             if (hoverPart > 0)
-                ctx.DrawRoundedRect(new Rect(x, top, width * hoverPart, TrackHeight), radius,
+                ctx.DrawRoundedRect(FromStart(box, new Rect(x, top, width * hoverPart, TrackHeight)), radius,
                     _hoverFillColor, Color.Transparent, default);
 
             float playedPart = Math.Clamp((t - from) / (to - from), 0f, 1f);
             if (playedPart > 0)
-                ctx.DrawRoundedRect(new Rect(x, top, width * playedPart, TrackHeight), radius,
+                ctx.DrawRoundedRect(FromStart(box, new Rect(x, top, width * playedPart, TrackHeight)), radius,
                     _fillColor, Color.Transparent, default);
         }
 
-        float thumbX = trackLeft + trackWidth * t;
+        float thumbX = ThumbX(box);
         var thumbRect = new Rect(thumbX - ThumbRadius, cy - ThumbRadius, ThumbRadius * 2, ThumbRadius * 2);
         ctx.DrawRoundedRect(thumbRect, new CornerRadius(ThumbRadius), _thumbColor, _thumbBorderColor, new Thickness(_thumbBorderWidth));
 

@@ -257,6 +257,43 @@ public class HangingSpaceTests
         Assert.Same(narrow, pipeline.Layout(spaced, style, 70f, null));
     }
 
+    [Theory]
+    [InlineData("אב  ", TextDirection.Auto, -20f, 20f)]
+    [InlineData("אב  ", TextDirection.Ltr, 40f, 20f)]
+    [InlineData("ab  ", TextDirection.Rtl, -20f, 0f)]
+    [InlineData("ab אב  ", TextDirection.Auto, 70f, 0f)]
+    public void ALineLaidOutAtNoWidth_HasTheSpaceItEndsIn_PastItsEnd(string text, TextDirection direction, float end, float start)
+    {
+        // A text field's line: its caret stands after a space typed at the end, and no word has moved.
+        var pipeline = NewPipeline();
+        var style = Style with { TextDirection = direction };
+        float words = 10f * text.TrimEnd().Length;
+        for (int again = 0; again < 2; again++)
+        {
+            var layout = pipeline.Layout(text, style, float.PositiveInfinity, 1);
+            var line = Assert.Single(layout.Lines);
+            Assert.Equal((words, words), (layout.Size.Width, line.Width));
+            Assert.Equal((start, end), (line.CaretXAt(0), line.CaretXAt(text.Length)));
+            Assert.Equal(text.Length, line.OffsetAtX(end));
+            // Off the ends of the line: the boundary there.
+            Assert.Equal(text.Length, line.OffsetAtX(end < 0 ? -100f : 200f));
+            // With a width it is another line, its space hanging: neither is taken for the other.
+            var wrapped = Assert.Single(pipeline.Layout(text, style, 1_000f, null).Lines);
+            Assert.Equal((words, text.TrimEnd().Length), (wrapped.Width, wrapped.DrawnLength));
+        }
+    }
+
+    [Theory]
+    [InlineData("אב cd", 200f, 0)]
+    [InlineData("אב cd", -100f, 3)]
+    [InlineData("ab גד", 200f, 3)]
+    [InlineData("ab גד", -100f, 0)]
+    public void OffTheEndsOfALine_IsTheBoundaryThere(string text, float x, int offset)
+    {
+        var line = Assert.Single(NewPipeline().Layout(text, Style with { TextDirection = TextDirection.Auto }, float.PositiveInfinity, 1).Lines);
+        Assert.Equal(offset, line.OffsetAtX(x));
+    }
+
     [Fact]
     public void ARightToLeftLine_HasNoGapAtItsLeft_ForTheSpaceItEndsIn()
     {

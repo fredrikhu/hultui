@@ -20,7 +20,8 @@ namespace HultUI.Core.Elements;
 /// short, not its shortcuts and arrows. One that fits is laid out and drawn as before.</remarks>
 internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleItemSource, IPanScrollable, IScrollbarDraggable, IFitsWindow
 {
-    private const string SubmenuArrow = "▸";
+    /// <summary>The arrow of an item with more items, which open at the side a line ends on.</summary>
+    private string SubmenuArrow => IsRightToLeft ? "◂" : "▸";
 
     private readonly IReadOnlyList<ContextMenuItem> _items;
     private readonly ContextMenuTheme _theme;
@@ -854,8 +855,8 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
                 {
                     float lineY = top + y + _theme.SeparatorMargin;
                     ctx.DrawLine(
-                        new Point(box.X + _theme.ItemPadding.Left, lineY),
-                        new Point(box.X + contentWidth - _theme.ItemPadding.Right, lineY),
+                        new Point(FromStart(box, box.X + _theme.ItemPadding.Left), lineY),
+                        new Point(FromStart(box, box.X + contentWidth - _theme.ItemPadding.Right), lineY),
                         _theme.SeparatorColor, 1f);
                 }
                 y += sepHeight;
@@ -881,7 +882,7 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             {
                 float insetL = MathF.Max(_theme.Padding.Left, 1f);
                 float insetR = MathF.Max(_theme.Padding.Right, 1f);
-                var row = new Rect(box.X + insetL, top + y, contentWidth - insetL - insetR, itemHeight);
+                var row = FromStart(box, new Rect(box.X + insetL, top + y, contentWidth - insetL - insetR, itemHeight));
                 ctx.DrawRect(row, _theme.HoverBackground);
                 // Not on the parent of an open submenu: the keyboard is in there.
                 if (_ringed && i == _hoveredIndex && i != PinnedIndex)
@@ -896,20 +897,25 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             var glyph = item.Glyph ?? (item.IsChecked == true ? _theme.CheckGlyph : null);
             if (glyph is not null || item.Icon is not null)
             {
-                var glyphRect = new Rect(
+                var glyphRect = FromStart(box, new Rect(
                     box.X + _theme.ItemPadding.Left,
                     top + y + _theme.ItemPadding.Top,
                     iconCol - _theme.IconGap,
-                    textHeight);
+                    textHeight));
                 // Artwork wins over the text glyph; it is asked for the same colour the
                 // label resolved to, so disabled and danger items stay consistent.
                 if (item.Icon?.Invoke(labelStyle.TextColor) is { } icon)
+                {
+                    bool mirrored = IsRightToLeft && icon.MirroredWhenRightToLeft;
+                    if (mirrored) ctx.PushMirror(glyphRect);
                     ctx.DrawImage(icon, glyphRect, ImageFit.Contain);
+                    if (mirrored) ctx.Pop();
+                }
                 else if (glyph is not null)
                     ctx.DrawText(glyph, glyphRect, labelStyle, TextOverflow.Clip, 1);
             }
 
-            // Shortcut hint or submenu arrow (right-aligned)
+            // Shortcut hint or submenu arrow, at the row's end
             var trailing = item.HasChildren ? SubmenuArrow : item.ShortcutHint;
             var trailingStyle = item.IsDisabled ? disabledStyle
                 : item.HasChildren ? labelStyle
@@ -926,16 +932,16 @@ internal sealed class ContextMenuElement : Element, Accessibility.IAccessibleIte
             if (cut && trailing is not null)
                 labelRect = labelRect with { Width = Math.Max(0f, labelRect.Width - hintSize.Width - Math.Min(_theme.ShortcutGap, 8f)) };
 
-            ctx.DrawText(item.DisplayLabel, labelRect, labelStyle, cut ? TextOverflow.Ellipsis : TextOverflow.Clip, 1,
+            ctx.DrawText(item.DisplayLabel, FromStart(box, labelRect), labelStyle, cut ? TextOverflow.Ellipsis : TextOverflow.Clip, 1,
                 ShowMnemonics ? item.MnemonicSpans : null);
 
             if (trailing is not null)
             {
-                var hintRect = new Rect(
+                var hintRect = FromStart(box, new Rect(
                     box.X + contentWidth - _theme.ItemPadding.Right - hintSize.Width,
                     top + y + _theme.ItemPadding.Top + (textHeight - hintSize.Height) / 2,
                     hintSize.Width,
-                    hintSize.Height);
+                    hintSize.Height));
                 ctx.DrawText(trailing, hintRect, trailingStyle, TextOverflow.Clip, 1);
             }
 

@@ -82,7 +82,9 @@ public interface IOverlayHost
     /// Opens a menu of <paramref name="items"/> at <paramref name="position"/> (window
     /// coordinates), the way a context menu opens — for a control that owns menus of its own,
     /// such as a menu bar. Opening one closes any menu already open. A host without menus
-    /// closes it at once, as <see cref="MenuCloseReason.Dismissed"/>.
+    /// closes it at once, as <see cref="MenuCloseReason.Dismissed"/>. The position is the menu's top left
+    /// corner, or its top right one where the menu is laid out from right to left
+    /// (<see cref="MenuRequest.LayoutDirection"/>).
     /// </summary>
     void OpenMenu(IReadOnlyList<ContextMenuItem> items, Primitives.Point position, MenuRequest? request = null) =>
         request?.Closed?.Invoke(MenuCloseReason.Dismissed);

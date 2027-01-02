@@ -3,9 +3,9 @@
 An app shown in Hebrew, Arabic or another language read from the right needs the mirror image of its interface: the sidebar on the
 right, the scrollbar on the left, "back" pointing right. HultUI lays the whole app out so when it is told to.
 
-> **Being built.** Layout, text, pictures, scrolling, long lists and tables turn today. Not yet: the controls that draw their own
-> parts (check boxes, sliders, dropdowns, tabs, date pickers), menus, and the text fields and editors. Until those are done, a
-> right-to-left window has parts that look wrong. Left-to-right apps are not affected.
+> **Being built.** Layout, text, pictures, scrolling, lists, tables, the controls, menus and one-line text fields turn today. Not
+> yet: `TextArea` and the rich text editor, where the caret and the selection are not where the letters are. Left-to-right apps are
+> not affected.
 
 ## Turn it on
 
@@ -50,8 +50,17 @@ keypad.LayoutDirection(LayoutDirection.Ltr);
 ```
 
 Everything inside it is then laid out from the left. Its own margin, its `Position` and its place in the row still go by the page round
-it, so it stands where the page expects it. What opens from an element (a dropdown's list, a popover) has the element's direction. A
-dialog has the application's.
+it, so it stands where the page expects it. What opens from an element (a dropdown's list, a popover, a menu bar's menu) has the
+element's direction. A dialog and a context menu have the application's: their words are in its language, also on a page of code.
+
+## Menus and popups
+
+A context menu opens towards the left of the pointer, and its submenus on its left. `PopoverPlacement.Left` is the side a line starts
+on, and a control's tooltip lines up with that side of it.
+
+The point handed to `Window.OpenContextMenu` and `IOverlayHost.OpenMenu` is the corner the menu starts at: its top right one from right
+to left. So a menu button opens its menu at its own start, `FromStart(box, box.X)`, and gives the menu its direction with
+`MenuRequest.LayoutDirection`.
 
 ## Pictures and icons
 
@@ -93,7 +102,7 @@ marker.Position.Left = Dimension.Px(FromStart(page, e.X) - page.X);
 ```
 
 **Arrow keys.** Left and Right go the way they point on screen, so in a right-to-left list Left goes *on*. `AlongLine(key)` in an element
-gives the key as it would be from left to right.
+gives the key as it would be from left to right. HultUI's own controls do so: Left raises a slider, goes to the next tab and opens a submenu.
 
 **Scrolling.** `ScrollOffsetX` is how far the content is scrolled from its start: 0 or more in both directions. A wheel's or a
 finger's `DeltaX` is as on screen. `ScrollEvent.RemainingAlongLine` is what is left of it, counted along the line.

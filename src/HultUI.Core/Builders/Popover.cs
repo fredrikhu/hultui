@@ -9,7 +9,8 @@ using HultUI.Core.Styling;
 
 namespace HultUI.Core.Builders;
 
-/// <summary>Which side of its anchor a <see cref="Popover"/> opens on.</summary>
+/// <summary>Which side of its anchor a <see cref="Popover"/> opens on. Left is the side a line starts on, as
+/// everywhere in layout: in a right-to-left app the two are the other way round.</summary>
 public enum PopoverPlacement : byte
 {
     Below,
@@ -19,7 +20,8 @@ public enum PopoverPlacement : byte
 }
 
 /// <summary>How a <see cref="Popover"/> lines up with its anchor along that side: by the
-/// anchor's start edge (left, or top), its centre, or its end edge.</summary>
+/// anchor's start edge (left, or top; the right one where a line starts on the right), its centre, or its
+/// end edge.</summary>
 public enum PopoverAlignment : byte
 {
     Start,
@@ -215,7 +217,7 @@ public sealed class Popover
         }
         var card = Card as CardElement;
         var (at, side) = Position(anchor.WindowBorderBox, size, window, Placement, Alignment,
-            card?.Gap ?? 6f, card?.WindowMargin ?? 8f);
+            card?.Gap ?? 6f, card?.WindowMargin ?? 8f, anchor.IsRightToLeft);
         ActualPlacement = side;
         _lastPosition = at;
         return at;
@@ -226,11 +228,13 @@ public sealed class Popover
     /// <paramref name="window"/>, and on which side. It takes the preferred side, or the opposite
     /// one when the card does not fit and the opposite has more room; slides along the anchor to
     /// stay <paramref name="margin"/> inside the window; and, fitting on neither side, overlaps
-    /// the anchor rather than leave the window. Whole pixels, so its text is not blurred.
+    /// the anchor rather than leave the window. Whole pixels, so its text is not blurred. All of it is
+    /// turned round where a line starts on the right (<paramref name="rtl"/>), the side it says too.
     /// </summary>
     internal static (Point At, PopoverPlacement Side) Position(Rect anchor, Size size, Size window,
-        PopoverPlacement preferred, PopoverAlignment alignment, float gap, float margin)
+        PopoverPlacement preferred, PopoverAlignment alignment, float gap, float margin, bool rtl = false)
     {
+        if (rtl) anchor = anchor.MirroredIn(new Rect(0, 0, window.Width, window.Height));
         float Room(PopoverPlacement side) => side switch
         {
             PopoverPlacement.Below => window.Height - margin - (anchor.Bottom + gap),
@@ -276,6 +280,7 @@ public sealed class Popover
 
         x = Clamp(x, margin, window.Width - margin - size.Width);
         y = Clamp(y, margin, window.Height - margin - size.Height);
+        if (rtl) x = window.Width - x - size.Width;
         return (new Point(MathF.Round(x), MathF.Round(y)), side);
 
         // Wider than the window less its margins: from the near margin, overflowing the far one.

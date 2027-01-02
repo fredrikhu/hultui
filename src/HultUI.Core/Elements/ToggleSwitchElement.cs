@@ -207,9 +207,9 @@ public class ToggleSwitchElement : Element
     public override void Render(IRenderContext ctx)
     {
         var box = Layout.AbsoluteContentBox;
-        float x = Label is null ? box.X + (box.Width - TrackWidth) / 2 : box.X;
         float y = box.Y + (box.Height - TrackHeight) / 2;
-        var track = new Rect(x, y, TrackWidth, TrackHeight);
+        var track = FromStart(box, new Rect(Label is null ? box.X + (box.Width - TrackWidth) / 2 : box.X, y, TrackWidth, TrackHeight));
+        float x = track.X;
         var pill = new CornerRadius(TrackHeight / 2);
 
         // The track cross-fades between its two fills as the knob travels, so the
@@ -220,7 +220,8 @@ public class ToggleSwitchElement : Element
 
         float inset = (TrackHeight - KnobSize) / 2;
         float travel = TrackWidth - 2 * inset - KnobSize;
-        var knob = new Rect(x + inset + travel * _knob, y + inset, KnobSize, KnobSize);
+        // On is at the end of the track: the left one from right to left.
+        var knob = FromStart(track, new Rect(x + inset + travel * _knob, y + inset, KnobSize, KnobSize));
         ctx.DrawRoundedRect(knob, new CornerRadius(KnobSize / 2),
             Lerp.Color(OffKnobColor, OnKnobColor, _knob), Color.Transparent, default);
 
@@ -234,7 +235,7 @@ public class ToggleSwitchElement : Element
         if (Label is not null)
         {
             float textX = box.X + TrackWidth + LabelGap;
-            var textBounds = new Rect(textX, box.Y, box.Width - TrackWidth - LabelGap, box.Height);
+            var textBounds = FromStart(box, new Rect(textX, box.Y, box.Width - TrackWidth - LabelGap, box.Height));
             ctx.DrawText(Label, textBounds, ResolvedInherited, TextOverflow.Ellipsis, null);
         }
     }

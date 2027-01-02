@@ -32,8 +32,8 @@ Nothing.
   in it, and a reader follows the one with the keyboard focus. Shift+Down onto the next line selects there, and nothing is said, nor
   of Ctrl+A when the focused line was selected already (docs/plans/24-reader-vm.md, 7.15). A text over the whole group would say it.
 - **Right-to-left layout** — a mirrored window for apps in Hebrew or Arabic. Being built since 2027-01-02, in the stages of
-  docs/design/RIGHT-TO-LEFT.md, §6. Done: 1 and 2 (the layout, text, pictures, scrolling, lists and tables). Left: the controls that
-  draw themselves, menus, text fields and editors, and what stays left to right.
+  docs/design/RIGHT-TO-LEFT.md, §6. Done: 1 to 4 and the one-line text field. Left: `TextArea`, the rich text editor, and what
+  stays left to right.
 - **Graphite**, Skia's newer GPU backend — measured and declined on SkiaSharp 4.156 (2026-11-18,
   docs/design/GRAPHITE-SPIKE.md). Look again when SkiaSharp binds what the report lists as missing.
 - **Checks that wait for a machine** — KDE on Wayland with HDR since SDL 3.5 (plan 18), and Orca by ear on a real

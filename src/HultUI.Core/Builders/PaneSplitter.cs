@@ -30,6 +30,8 @@ public sealed class PaneSplitter
     private float _size;
     private float _grabAt;
     private float _grabSize;
+    // The handle grabbed is in a row that starts on the right, where a pane grows to the left.
+    private bool _grabRtl;
     // The size asked for when it was grabbed, for putting it back: Size may be cut short (SetMax).
     private float _askedSize;
     private bool _dragMoved;
@@ -51,8 +53,9 @@ public sealed class PaneSplitter
     /// <param name="max">Largest the pane may be.</param>
     /// <param name="initial">Starting size, clamped.</param>
     /// <param name="axis">Side by side (the pane's width) or stacked (its height).</param>
-    /// <param name="trailing">The sized pane comes after the handle (right of it, or below):
-    /// a drag or an arrow key toward it shrinks it, and End takes it to its smallest.</param>
+    /// <param name="trailing">The sized pane comes after the handle (right of it, or below; left of it
+    /// where a line starts on the right): a drag or an arrow key toward it shrinks it, and End takes it
+    /// to its smallest.</param>
     public PaneSplitter(Action onChanged, Action? onCommitted, float min, float max, float initial,
         SplitterAxis axis = SplitterAxis.Horizontal, bool trailing = false)
     {
@@ -141,6 +144,7 @@ public sealed class PaneSplitter
             }
             _grabAt = Along(e.Position);
             _grabSize = Size;
+            _grabRtl = Axis == SplitterAxis.Horizontal && e.CurrentTarget.IsRightToLeft;
             _askedSize = _size;
             handle.IsGrabbed = true;
             _onChanged();
@@ -219,11 +223,11 @@ public sealed class PaneSplitter
         });
     }
 
-    /// <summary>Maps a pointer position along the axis onto the pane size. True when the
+    /// <summary>Maps a pointer position along the axis, in the window, onto the pane size. True when the
     /// size actually moved.</summary>
     public bool DragTo(float pointer)
     {
-        bool moved = Resize(_grabSize + Sign * (pointer - _grabAt));
+        bool moved = Resize(_grabSize + (_grabRtl ? -Sign : Sign) * (pointer - _grabAt));
         _dragMoved |= moved;
         return moved;
     }
