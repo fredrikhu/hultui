@@ -157,9 +157,9 @@ internal sealed unsafe partial class PageDrawing : IDisposable
         var commands = new Com(made);
         ((delegate* unmanaged[Stdcall]<nint, nint, void>)context[74])(context, commands);   // SetTarget
         ((delegate* unmanaged[Stdcall]<nint, void>)context[48])(context);   // BeginDraw
-        // At its own size, on white, which takes no ink. Nothing behind it would be a sheet of black at opacity 0 in the
-        // print job, and a printer's driver can turn a page with anything see-through on it into pixels.
-        var look = new PdfRenderParams { Red = 1f, Green = 1f, Blue = 1f, Alpha = 1f, IgnoreHighContrast = 1 };
+        // At its own size. Windows' renderer puts a sheet of black at opacity 0 under each page, whatever background it is given.
+        // What is drawn stays text and shapes for all that.
+        var look = new PdfRenderParams { IgnoreHighContrast = 1 };
         int drawn = ((delegate* unmanaged[Stdcall]<nint, nint, nint, PdfRenderParams*, int>)_pdf[4])(_pdf, page, context, &look);
         int ended = ((delegate* unmanaged[Stdcall]<nint, nint, nint, int>)context[49])(context, 0, 0);   // EndDraw
         ((delegate* unmanaged[Stdcall]<nint, nint, void>)context[74])(context, 0);

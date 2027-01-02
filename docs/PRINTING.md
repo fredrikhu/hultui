@@ -17,7 +17,8 @@ if (window.CanPrint)
 ```
 
 The task answers true once the system has the pages, and false when the user cancelled. It fails with what went wrong, such as a
-range of pages none of which is there, or when the window closes first. What happens at the printer after that (no paper, a jam) is the system's to tell.
+range of pages none of which is there, or when the window closes first. Windows asks for the name of a PDF before the app can
+tell, so such a range leaves an empty file there. What happens at the printer after that (no paper, a jam) is the system's to tell.
 
 Call it on the UI thread. The window stays alive while the dialog is open. A second call while it is open answers false.
 
