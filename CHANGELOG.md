@@ -64,6 +64,30 @@ copied: Ctrl+C did nothing until the mouse had been pressed in the group.
 
 **What to do.** Nothing.
 
+### A patch never breaks an app
+
+**New.** From 0.2.0 on, HultUI promises what a new version may do to your app. A patch (0.2.1 after 0.2.0) never breaks it. A minor
+version (0.3.0) may: each break is listed here as "Breaking", with what to do, and an old name stays for one minor version where it
+can. Every change is compared with the last release before it goes in, so a break is never an accident.
+
+**What to do.** Ask for `Version="0.2.*"` in your project file to get fixes as they come.
+
+**Why.** See `docs/STABILITY.md`.
+
+### Project templates
+
+**New.** `dotnet new install HultUI.Templates`, then `dotnet new hultui -n MyApp` makes an app that follows the desktop's light, dark
+and high contrast, and `dotnet new hultui-test -n MyApp.Tests` beside it makes headless tests for it. `--aot` makes an app that
+publishes as one native executable.
+
+**What to do.** Nothing.
+
+### The documentation has a site
+
+**New.** <https://fredrikhu.github.io/hultui/>: the guides, this changelog and an API reference, with search, for the latest release.
+
+**What to do.** Nothing.
+
 ### An app is asked before Windows signs out or shuts down
 
 **New.** `Application.SessionEnding` is raised when Windows is about to sign out, shut down or restart, or when an installer needs the app
@@ -1702,7 +1726,7 @@ the owner does not build for it. But:
 
 This file began on 2026-12-07. What came before is in the first packages, so an app that began with a package has nothing to
 do. An app that was built from an older source tree can find here what may ask something of it. The whole story of each is in
-the [release notes](docs/release-notes/README.md) of its month.
+the [release notes](https://github.com/fredrikhu/hultui/blob/main/docs/release-notes/README.md) of its month.
 
 **Changed.**
 

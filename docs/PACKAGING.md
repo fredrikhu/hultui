@@ -12,10 +12,10 @@ references become exact-version package dependencies automatically.
 dotnet pack HultUI.slnx -c Release -o artifacts/packages
 ```
 
-packs the 28 framework packages in the solution, plus symbol packages (snupkg). The framework
-is 29: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
+packs the 29 framework packages in the solution, plus symbol packages (snupkg). The framework
+is 30: `HultUI.Platform.Android` is not in the solution, because it needs the .NET Android
 workload, and the solution packs `HultUI.Platform.Accessibility.Android` without its Android
-layer for the same reason. A release packs all 29 from `nuget.yml`, with the workload and
+layer for the same reason. A release packs all 30 from `nuget.yml`, with the workload and
 `-p:HultUIAndroid=true`. The two natives packages are not framework packages: each has its own
 workflow and version.
 
@@ -50,6 +50,7 @@ natives packages carry their own. Every package carries `src/icon.png`, the Hult
 | `HultUI.Charts` | Bar, line, scatter, histogram, flame graph and sparkline charts, as elements built in `Build()` over the app's own rows (`docs/CHARTS.md`). Depends on `HultUI.Core` alone. NativeAOT-clean. First published with 0.1.0-preview.2. |
 | `HultUI.Diagrams` | Nodes in nested frames with routed edges, on a surface that pans, zooms, collapses and drills down (`docs/DIAGRAMS.md`). Brings `Msagl` 1.2.1 (MIT, netstandard2.0, no dependencies of its own) for placement inside a frame and for edge routing. NativeAOT-clean. First published with 0.1.0-preview.2. |
 | `HultUI.Icons`, `HultUI.Icons.Files`, `HultUI.Syntax`, `HultUI.Themes` | Satellite libraries. `HultUI.Icons` (the Phosphor set) brings no `HultUI.Syntax`; `HultUI.Icons.Files` (file-type glyphs) does, with TextMateSharp and GregsEx, its regex engine (`docs/ICONS.md`). |
+| `HultUI.Templates` | The `dotnet new` templates: an app, and headless tests for one ([The project templates](#the-project-templates)). No assembly. First published with 0.2.0. |
 | `HultUI.SourceGenerators` | The generator/analyzers standalone, for Core-only projects. Development dependency; no lib output, no symbols package. |
 
 ## Verifying a pack
@@ -126,25 +127,74 @@ binding follows the key's position rather than its printed letter.
 
 **5. The pack, consumed.** See *Verifying a pack* above.
 
+## The API check
+
+What a release may break is promised in [Versions and stability](STABILITY.md), and `scripts/check_api.py <folder> <version>`
+holds HultUI to it. `nuget.yml` runs it on every pack: each package is compared with the same one of the last release on
+nuget.org, by Microsoft's ApiCompat (pinned in `.config/dotnet-tools.json`). New API passes without a word. A type or member
+that is gone, a changed signature, a new member in an interface or a renamed parameter fails, and the message has the line
+to add if the break is meant.
+
+**When it stops your pull request:**
+
+1. **Keep the old member if you can.** A method with one more parameter is a new overload beside the old one, also when the
+   parameter has a default: an app built on the last release calls the old one. A renamed member keeps its old name beside the
+   new one. Mark the old one `[Obsolete("Use X")]` only if the next release is a minor version: a new warning stops a build
+   that treats warnings as errors.
+2. **If it cannot be kept**, add the line to `src/api-breaks.txt` under the last release, and a "Breaking" entry to
+   `CHANGELOG.md` that says what to do instead. The next release is then a minor version: the check refuses a patch that
+   has a break, listed or not.
+
+Lines under earlier releases stay where they are. They are the record, and nothing reads them again.
+
+To run it at the desk, pack what you changed and everything in between, as in `nuget.yml`, and give the folder `HultUI` too:
+it looks there for what the packages refer to.
+
+```bash
+dotnet tool restore
+python scripts/check_api.py artifacts/packages 0.0.0-ci.1
+```
+
+A pack without the Android workload has no Android layer in `HultUI.Platform.Accessibility.Android`, which the check reports
+as one missing type. `HultUI.Terminal.XTermNet` is not compared: its API is upstream's.
+
+## The project templates
+
+`src/HultUI.Templates` packs `dotnet new hultui` (an app) and `dotnet new hultui-test` (headless tests for one). Each folder in
+its `content/` is a template. The project files there say `HULTUI_VERSION`, and packing puts in the version it packs, so a
+template makes a project on the release it came with.
+
+`scripts/try_templates.py <folder> <version>` makes an app and its tests from the packed templates, in a folder with nothing of
+the repository, builds them with warnings as errors against the packages in `<folder>`, and runs the tests. `nuget.yml` runs it
+on every pack. It is *Verifying a pack* (above) without the hand work, for `HultUI` and `HultUI.Headless`.
+
+The test packages' versions in `hultui-test` are written in its project file, and Dependabot does not look there. Raise them
+now and then.
+
 ## The documentation site
 
-`docfx.json` builds the guides in this folder plus an API reference harvested
-from the XML doc comments — fourteen of the seventeen packable projects, listed
-explicitly — into `artifacts/docs`. The generated API pages land in `docs/api/`, which is ignored;
-nothing generated is committed.
+**<https://fredrikhu.github.io/hultui/>**, on GitHub Pages. It is the guides in this folder, the changelog and an API reference
+made from the XML doc comments. `docfx.json` says what goes in, and `docs/template` holds what differs from DocFX's own look.
 
 ```bash
 dotnet tool restore && dotnet docfx docfx.json --serve
 ```
 
-DocFX is pinned in `.config/dotnet-tools.json`, so the version is the same
-everywhere. CI runs the same command with `--warningsAsErrors` and uploads the
-site as an artifact — a bad cref or a stale link breaks the build instead of the
-site. Three packages are absent from the API reference. `HultUI.SourceGenerators`
-is a build-time analyzer with no runtime surface for a consumer to call;
-`HultUI.WinForms` targets `net11.0-windows`, which will not build on the Linux
-runner this job uses; `HultUI.Themes` is an omission rather than a decision, and
-worth adding.
+The generated API pages land in `docs/api/` and the site in `artifacts/docs`. Both are ignored by git. DocFX is pinned in
+`.config/dotnet-tools.json`. CI builds the site on every pull request with `--warningsAsErrors`, so a bad cref or a stale link
+breaks the build instead of the site.
+
+**When it is published:** with every release that is no preview. `nuget.yml` starts `docs-site.yml` when the packages are on
+nuget.org, and that builds the site from the release's tag. So the site describes what people install. To publish a
+correction between releases, run it by hand. The site is then `main` as it is, and says so at the foot of each page:
+
+```bash
+gh workflow run docs-site.yml
+```
+
+**Not in the API reference:** `HultUI.SourceGenerators` (nothing to call), `HultUI.Templates`, `HultUI.Terminal.XTermNet`
+(upstream's API), and the two Android packages, which need the Android workload to build. The [Android](ANDROID.md) guide
+covers those.
 
 ## Publishing
 
@@ -153,7 +203,7 @@ sources by local path in the symbol files, and only CI's packs are checked and a
 
 | Tag | Workflow | Publishes |
 |---|---|---|
-| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 29 framework packages at `X.Y.Z[-pre]` |
+| `hultui-vX.Y.Z[-pre]` | `nuget.yml` | the 30 framework packages at `X.Y.Z[-pre]` |
 | `mpv-natives-vX.Y.Z[-pre]` | `mpv-natives.yml`, its `nuget` job | `HultUI.Media.Mpv.Natives` |
 | `cef-natives-vX.Y.Z[-pre]` | `cef-natives.yml`, its `nuget` job | `HultUI.WebView.Cef.Natives.linux-x64` and `.linux-arm64` |
 
@@ -198,8 +248,14 @@ On GitHub (Settings of `fredrikhu/hultui`):
    deployment tags `hultui-v*`, `mpv-natives-v*` and `cef-natives-v*` only.
 5. **The repository variable `NUGET_USER`**: the nuget.org account name. A variable, not a
    secret: it is public on every package page anyway.
+6. **Pages**, with "GitHub Actions" as its source (set 2027-01-02). GitHub makes the `github-pages` environment itself, and
+   lets only `main` deploy to it.
 
 ### A release
+
+**The number** follows the [promise](STABILITY.md). If `src/api-breaks.txt` has a line under the last release, or something
+else in `CHANGELOG.md` is marked "Breaking", it is the next minor version (0.3.0). If not, it is a patch (0.2.1), new API or
+not. The first release with the promise is 0.2.0.
 
 The tagged commit needs a green full test run on `main`. `docs/CI.md`, Releases, says how that is
 checked and how to override it.
@@ -208,18 +264,10 @@ checked and how to override it.
    commit that is not on `main`.
 2. Push one tag (never more than three at once: GitHub raises no event for a push of more):
    `git tag hultui-v0.1.0-preview.1 <sha> && git push origin hultui-v0.1.0-preview.1`.
-3. Approve the `nuget` environment's deployment when the pack job is done.
+3. Approve the `nuget` environment's deployment when the pack job is done. The documentation site follows by itself.
 
 A version on nuget.org is permanent: it can be unlisted, not deleted, and its number never
 reused. So previews count up (`0.1.0-preview.1`, `.2`, …) rather than repeat
 `0.1.0-preview`, and a broken one is unlisted and replaced by the next. The first release of
 the natives is a tag of each natives workflow too, since the framework release does not
 publish them.
-
-## Still open
-
-- **Hosting the docs site.** CI builds it and keeps it as an artifact; deploying it (GitHub
-  Pages is the obvious target, and the workflow needs `pages: write`) is a separate, deliberate
-  step.
-- **Stability statement.** Everything is `0.x` previews; nothing is API-stable yet, and the
-  version says so.
