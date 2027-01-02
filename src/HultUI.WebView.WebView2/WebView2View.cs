@@ -735,7 +735,7 @@ internal sealed unsafe partial class WebView2View : IWebEngineView, IReleasesGpu
             if (view._capture is { } capture) capture.Mode = mode;
         }
 
-        public void PrepareGL(Func<string, nint> getProcAddress) => view._capture?.PrepareGL(getProcAddress);
+        public void PrepareGL(Func<string, nint> getProcAddress) => view._capture?.UseContext(getProcAddress);
 
         public bool TryGetFrameSize(out int width, out int height)
         {

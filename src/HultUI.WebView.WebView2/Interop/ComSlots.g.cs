@@ -1139,6 +1139,76 @@ namespace HultUI.WebView.WebView2.Interop;
         public const int GetMultithreadProtected = 6;
     }
 
+    /// <summary>From d3d11_4.h.</summary>
+    internal static class ID3D11Device4
+    {
+        public static readonly Guid IID = new("8992ab71-02e6-4b8d-ba48-b056dcda42c4");
+        public const int CreateBuffer = 3;
+        public const int CreateTexture1D = 4;
+        public const int CreateTexture2D = 5;
+        public const int CreateTexture3D = 6;
+        public const int CreateShaderResourceView = 7;
+        public const int CreateUnorderedAccessView = 8;
+        public const int CreateRenderTargetView = 9;
+        public const int CreateDepthStencilView = 10;
+        public const int CreateInputLayout = 11;
+        public const int CreateVertexShader = 12;
+        public const int CreateGeometryShader = 13;
+        public const int CreateGeometryShaderWithStreamOutput = 14;
+        public const int CreatePixelShader = 15;
+        public const int CreateHullShader = 16;
+        public const int CreateDomainShader = 17;
+        public const int CreateComputeShader = 18;
+        public const int CreateClassLinkage = 19;
+        public const int CreateBlendState = 20;
+        public const int CreateDepthStencilState = 21;
+        public const int CreateRasterizerState = 22;
+        public const int CreateSamplerState = 23;
+        public const int CreateQuery = 24;
+        public const int CreatePredicate = 25;
+        public const int CreateCounter = 26;
+        public const int CreateDeferredContext = 27;
+        public const int OpenSharedResource = 28;
+        public const int CheckFormatSupport = 29;
+        public const int CheckMultisampleQualityLevels = 30;
+        public const int CheckCounterInfo = 31;
+        public const int CheckCounter = 32;
+        public const int CheckFeatureSupport = 33;
+        public const int GetPrivateData = 34;
+        public const int SetPrivateData = 35;
+        public const int SetPrivateDataInterface = 36;
+        public const int GetFeatureLevel = 37;
+        public const int GetCreationFlags = 38;
+        public const int GetDeviceRemovedReason = 39;
+        public const int GetImmediateContext = 40;
+        public const int SetExceptionMode = 41;
+        public const int GetExceptionMode = 42;
+        public const int GetImmediateContext1 = 43;
+        public const int CreateDeferredContext1 = 44;
+        public const int CreateBlendState1 = 45;
+        public const int CreateRasterizerState1 = 46;
+        public const int CreateDeviceContextState = 47;
+        public const int OpenSharedResource1 = 48;
+        public const int OpenSharedResourceByName = 49;
+        public const int GetImmediateContext2 = 50;
+        public const int CreateDeferredContext2 = 51;
+        public const int GetResourceTiling = 52;
+        public const int CheckMultisampleQualityLevels1 = 53;
+        public const int CreateTexture2D1 = 54;
+        public const int CreateTexture3D1 = 55;
+        public const int CreateRasterizerState2 = 56;
+        public const int CreateShaderResourceView1 = 57;
+        public const int CreateUnorderedAccessView1 = 58;
+        public const int CreateRenderTargetView1 = 59;
+        public const int CreateQuery1 = 60;
+        public const int GetImmediateContext3 = 61;
+        public const int CreateDeferredContext3 = 62;
+        public const int WriteToSubresource = 63;
+        public const int ReadFromSubresource = 64;
+        public const int RegisterDeviceRemovedEvent = 65;
+        public const int UnregisterDeviceRemoved = 66;
+    }
+
     /// <summary>From dxgi.h.</summary>
     internal static class IDXGIDevice
     {
