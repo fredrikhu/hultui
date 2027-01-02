@@ -126,6 +126,7 @@ public sealed partial class Window
             // its :active styling still on — drop it rather than leave the row lit.
             _pointerState.CancelPress();
             _buttonsDown = 0;
+            ForgetPenPress();
             PlatformWindow.SetCursor(CursorType.Default);
             return;
         }

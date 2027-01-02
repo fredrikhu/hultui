@@ -111,7 +111,7 @@ internal sealed class ColorAreaElement : Element
     {
         if (e.Button != PointerEvent.LeftButton || !e.IsPrimary) return;
         // A finger's press may become a drag (PanStart) or a tap (the release).
-        if (e.PointerType == PointerType.Touch) return;
+        if (e.ActsAsTouch) return;
         e.CapturePointer();
         _dragging = true;
         if (!_brightness.IsFocused) _saturation.Focus();
@@ -121,7 +121,7 @@ internal sealed class ColorAreaElement : Element
     private void OnPointerUp(PointerUpEvent e)
     {
         if (!e.IsPrimary) return;
-        if (e.PointerType == PointerType.Touch && !_dragging)
+        if (e.ActsAsTouch && !_dragging)
         {
             _saturation.Focus();
             MoveTo(e.LocalPosition);

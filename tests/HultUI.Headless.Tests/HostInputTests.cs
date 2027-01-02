@@ -61,6 +61,8 @@ public class HostInputTests
     private static Input Move(Point at) => new Input.MouseMoveInput(at.X, at.Y, 1, 1, KeyModifiers.None);
     private static Input Wheel(Point at) => new Input.MouseWheelInput(at.X, at.Y, 0, -1, KeyModifiers.None);
     private static Input Finger(int id, TouchPhase phase, Point at) => new Input.TouchInput(id, phase, at.X, at.Y, KeyModifiers.None);
+    private static Input Pen(PenPhase phase, Point at) => new Input.PenInput(1, phase, at.X, at.Y,
+        phase is PenPhase.Down ? new PenState { IsInContact = true, Pressure = 0.5f } : PenState.Hovering, KeyModifiers.None);
     private static Input Down(KeyCode key, KeyModifiers modifiers = KeyModifiers.None, bool repeat = false, string? text = null) =>
         new Input.KeyInput(key, modifiers, IsDown: true, IsRepeat: repeat, Text: text);
     private static Input Up(KeyCode key) => new Input.KeyInput(key, KeyModifiers.None, IsDown: false, IsRepeat: false);
@@ -383,6 +385,31 @@ public class HostInputTests
         Assert.False(window.SendInput(Press(Game)));
         Assert.False(window.SendInput(Release(on)));
         Assert.Equal(0, clicks);
+    }
+
+    [Fact]
+    public void APen_IsUsedAsTheMouseIs()
+    {
+        int clicks = 0;
+        var button = Button.New("Resume").OnClick(_ => clicks++);
+        using var session = Open(button);
+        var (window, on) = (Of(session), Middle(button));
+
+        foreach (var phase in new[] { PenPhase.Move, PenPhase.Down, PenPhase.Up })
+            Assert.True(window.SendInput(Pen(phase, on)), $"{phase}");
+        Assert.Equal(1, clicks);
+        foreach (var phase in new[] { PenPhase.Leave, PenPhase.Move, PenPhase.Down, PenPhase.Up })
+            Assert.False(window.SendInput(Pen(phase, Game)), $"{phase}");
+
+        // What it does until it lifts goes with its press.
+        Assert.True(window.SendInput(Pen(PenPhase.Down, on)));
+        Assert.True(window.SendInput(Pen(PenPhase.Move, Game)));
+        Assert.True(window.SendInput(Pen(PenPhase.Up, Game)));
+        Assert.False(window.SendInput(Pen(PenPhase.Move, Game)));
+        Assert.False(window.SendInput(Pen(PenPhase.Down, Game)));
+        Assert.False(window.SendInput(Pen(PenPhase.Move, on)));
+        Assert.False(window.SendInput(Pen(PenPhase.Up, on)));
+        Assert.Equal(1, clicks);
     }
 
     [Fact]

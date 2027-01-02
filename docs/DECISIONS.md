@@ -2049,6 +2049,16 @@ and reported that `VideoElement` had lost an interface which was internal all al
 
 **The documentation site follows releases, not `main`**: it describes what people install.
 
+### A pen is the pointer, and its state is one record beside it (2027-01-02)
+
+A pen goes through the mouse's paths, and `PointerEvent.Pen` says how it is held. So no control was written for pens, and an app that does
+not draw has nothing to do. The reasons, and what is different on each system, are in [design/PEN.md](design/PEN.md). Declined:
+
+- **Pressure and tilt as fields of every pointer event**, as on the web. The mouse would have to make up a pressure.
+- **The eraser as a button of its own**, as on the web. Buttons and lists would not hear a tap with that end of the pen.
+- **SDL's pen events on Windows.** They leave out the points between two frames, and a right press with the barrel's button.
+- **Events of their own for pens** (`PenDown`, `PenMove`). Every control would have had to listen for both.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

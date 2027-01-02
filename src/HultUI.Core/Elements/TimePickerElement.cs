@@ -399,7 +399,7 @@ public class TimePickerElement : Element
         // A finger's press may be a scroll starting, which must leave the field alone, as Android's
         // does: the segment it found is picked, or AM/PM swung, at its tap (OnTap). A scroll that
         // takes the finger cancels the press. A swipe from the AM/PM segment swung it.
-        if (evt.PointerType == PointerType.Touch)
+        if (evt.ActsAsTouch)
         {
             _tapSegment = segment;
             evt.StopPropagation = true;
@@ -412,7 +412,7 @@ public class TimePickerElement : Element
 
     private void OnTap(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch || _tapSegment is not { } segment) return;
+        if (!evt.ActsAsTouch || _tapSegment is not { } segment) return;
         _tapSegment = null;
         if (IndexOf(segment) < 0) return;   // the format lost the segment meanwhile
         PressSegment(segment, swings: true);

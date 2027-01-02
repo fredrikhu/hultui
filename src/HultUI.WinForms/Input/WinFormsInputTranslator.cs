@@ -1,4 +1,5 @@
 using HultUI.Core.Events;
+using HultUI.Platform.SDL3;
 
 namespace HultUI.WinForms.Input;
 
@@ -25,6 +26,7 @@ internal sealed class WinFormsInputTranslator
         _control = control;
         _scale = scale;
         _emit = emit;
+        Pen = new WindowsPenTracker(EmitPen);
 
         control.MouseMove += OnMouseMove;
         control.MouseDown += OnMouseDown;
@@ -40,6 +42,22 @@ internal sealed class WinFormsInputTranslator
         _control.MouseUp -= OnMouseUp;
         _control.MouseWheel -= OnMouseWheel;
         _control.MouseLeave -= OnMouseLeave;
+    }
+
+    /// <summary>Told of the pen by the control's window procedure (<see cref="WindowsPen"/>).</summary>
+    internal WindowsPenTracker Pen { get; }
+
+    private readonly MouseBesideAPen _mouse = new();
+
+    private void EmitPen(PenPhase phase, float x, float y, PenState state, int button)
+    {
+        // As a click does (HultUIControl.OnMouseDown). Windows itself keeps a stroke with the control it
+        // began on, so there is nothing to capture.
+        if (phase == PenPhase.Down && _control.CanFocus && !_control.Focused) _control.Focus();
+        const long thePen = 1; // Windows numbers a pen anew each time it comes near
+        _mouse.PenDid(phase, x, y);
+        float s = 1f / _scale();
+        _emit(new InputEvent.PenInput(thePen, phase, x * s, y * s, state, Modifiers(), button));
     }
 
     /// <summary>
@@ -149,6 +167,7 @@ internal sealed class WinFormsInputTranslator
 
     private void OnMouseMove(object? sender, MouseEventArgs e)
     {
+        if (!_mouse.Moved(e.X, e.Y)) return;
         float s = 1f / _scale();
         float dx = _hasLastPosition ? (e.X - _lastPosition.X) * s : 0f;
         float dy = _hasLastPosition ? (e.Y - _lastPosition.Y) * s : 0f;
@@ -163,6 +182,7 @@ internal sealed class WinFormsInputTranslator
         // pointer leaves it — sliders, scrollbars and selection all depend on it. A
         // top-level window gets this from the OS for free; a control does not.
         _control.Capture = true;
+        _mouse.Pressed();
         float s = 1f / _scale();
         _emit(new InputEvent.MouseButtonInput(e.X * s, e.Y * s, MapButton(e.Button), IsDown: true, Modifiers()));
     }
@@ -192,6 +212,7 @@ internal sealed class WinFormsInputTranslator
     private void OnMouseLeave(object? sender, EventArgs e)
     {
         if (_control.Capture) return;   // mid-drag: the pointer is still ours
+        if (!_mouse.Left()) return;     // a pen is over the control
         _hasLastPosition = false;
         _emit(new InputEvent.MouseMoveInput(-1f, -1f, 0f, 0f, Modifiers()));
     }

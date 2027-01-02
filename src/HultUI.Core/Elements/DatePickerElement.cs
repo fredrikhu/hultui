@@ -198,7 +198,7 @@ public class DatePickerElement : Element, IOverlayAnchor
         // A finger's press may be a scroll starting, which must leave the field alone, as Android's
         // does: the calendar opens, or the date's part is picked, at its tap (OnTap). A scroll that
         // takes the finger cancels the press. A swipe from the field opened the calendar.
-        if (evt.PointerType == PointerType.Touch)
+        if (evt.ActsAsTouch)
         {
             _tapX = x;
             return;
@@ -214,7 +214,7 @@ public class DatePickerElement : Element, IOverlayAnchor
     /// <summary>A finger's tap: what its press found to do (<see cref="OnPointerDown"/>).</summary>
     private void OnTap(ClickEvent evt)
     {
-        if (evt.PointerType != PointerType.Touch || _tapX is not { } x) return;
+        if (!evt.ActsAsTouch || _tapX is not { } x) return;
         _tapX = null;
         if (Typing && x < ChevronLeft) PressDate(x);
         else ToggleFromPress();

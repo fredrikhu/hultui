@@ -4,7 +4,7 @@
 2026-11-25 and took every recommendation in §6:
 - other fingers go to the capture holder only
 - desktop touchscreens become touch pointers too
-- pens stay as mice for now
+- pens stay as mice for now (until 2027-01-02: they are pointers of their own, [PEN.md](PEN.md))
 
 Plan 20, phase 3, first part (`docs/plans/20-mobile-support.md` §2.3). It makes touch a pointer of its own, so the next note can build gestures (tap, long
 press, pan with inertia, pinch) on it. Gestures are not designed here, but §5 checks this

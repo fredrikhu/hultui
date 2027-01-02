@@ -29,7 +29,7 @@ public sealed unsafe class EventTranslator
 
     /// <summary>A finger, as a <see cref="InputEvent.TouchInput"/>. SDL gives its position as 0 to 1
     /// across the window; the window's size in layout units makes it a point. A finger SDL made
-    /// from the mouse or a pen is not one: those arrive as the mouse.</summary>
+    /// from the mouse or a pen is not one: those arrive as what they are.</summary>
     private void Finger(SDL_Event* evt, TouchPhase phase)
     {
         ref var f = ref evt->tfinger;
@@ -41,8 +41,18 @@ public sealed unsafe class EventTranslator
             (long)(ulong)f.fingerID, phase, f.x * w * s, f.y * h * s, TranslateKeyMod(SDL_GetModState())));
     }
 
+    /// <summary>The pens over this window: several SDL events make one input.</summary>
+    internal PenEvents Pens => _pens ??= new PenEvents(this);
+    private PenEvents? _pens;
+
+    /// <summary>A pen's input, its place in SDL's window coordinates.</summary>
+    internal void SendPen(long pen, PenPhase phase, float x, float y, PenState state, int button) =>
+        OnInputEvent?.Invoke(new InputEvent.PenInput(pen, phase, x * InputScale, y * InputScale, state,
+            TranslateKeyMod(SDL_GetModState()), button));
+
     internal void ProcessEvent(SDL_Event* evt)
     {
+        if (Pens.Take(evt)) return;
         float s = InputScale;
         switch (evt->type)
         {

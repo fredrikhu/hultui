@@ -847,7 +847,7 @@ public partial class TextInputElement : BoxElement, ITouchTextEditing, IInputMet
         // every scroll that started on the focused field. A finger's drag does not select either, as
         // on a phone: a sideways one moves the caret and an upright one scrolls (the window's
         // gestures), and a long press selects.
-        if (evt.PointerType == PointerType.Touch)
+        if (evt.ActsAsTouch)
         {
             _isDragging = false;
             _touchPress = TouchPress.Of(evt);

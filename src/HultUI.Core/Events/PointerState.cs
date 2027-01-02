@@ -36,6 +36,9 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
     internal static bool WithinTouchSlop(Point press, Point release) => Distance(press, release) <= TouchSlop;
     private const double DoubleTapMaxMs = 300;
     private const float DoubleTapMaxDistance = 32f;
+    /// <summary>A pen's double tap: the mouse's time, and a reach between a mouse's and a finger's. The
+    /// tip comes down in the air's own time, and never twice on one spot.</summary>
+    private const float DoublePenTapMaxDistance = 16f;
 
     public Element? HoveredElement => _hoveredElement;
 
@@ -181,7 +184,8 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
             // mouse's 400 ms and 5 units, which no finger lands twice inside.
             bool touch = PointerContext.IsTouch;
             bool continuesRun = (now - _lastClickTime).TotalMilliseconds < (touch ? DoubleTapMaxMs : DoubleClickMaxMs)
-                && Distance(position, _lastClickPosition) < (touch ? DoubleTapMaxDistance : DoubleClickMaxDistance);
+                && Distance(position, _lastClickPosition) < (touch ? DoubleTapMaxDistance
+                    : PointerContext.Type == PointerType.Pen ? DoublePenTapMaxDistance : DoubleClickMaxDistance);
             _clickCount = continuesRun ? _clickCount + 1 : 1;
             _lastClickTime = now;
             _lastClickPosition = position;
@@ -224,7 +228,7 @@ public sealed class PointerState(TimeProvider? timeProvider = null)
         bool sameTarget = ReferenceEquals(target, _pressedElement);
         bool pressedRecycled = !sameTarget
             && _pressedElement is { Parent: null }
-            && Distance(position, _pressedPosition) < DoubleClickMaxDistance;
+            && Distance(position, _pressedPosition) < (PointerContext.Type == PointerType.Pen ? TouchSlop : DoubleClickMaxDistance);
         // Only the primary button synthesizes a click. Every other toolkit draws the line
         // here — the DOM gives the middle and right buttons `auxclick`, not `click` — and so
         // does most of this one already: Calendar, ContextMenu, DatePicker, Dropdown and
@@ -314,5 +318,5 @@ internal readonly record struct TouchPress(Point At, int ClickCount, KeyModifier
     /// <summary>Whether <paramref name="release"/> ends this press as a tap: a finger's, within the
     /// touch slop, as a click needs (<see cref="PointerState.WithinTouchSlop"/>).</summary>
     public bool IsTapBy(PointerUpEvent release) =>
-        release.PointerType == PointerType.Touch && PointerState.WithinTouchSlop(At, release.Position);
+        release.ActsAsTouch && PointerState.WithinTouchSlop(At, release.Position);
 }

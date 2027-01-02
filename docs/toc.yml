@@ -22,6 +22,8 @@
       href: ACCESSIBILITY.md
     - name: Drag and drop
       href: DRAG-AND-DROP.md
+    - name: Pen input
+      href: PEN.md
     - name: Saving a PDF
       href: PDF.md
     - name: Video playback
@@ -90,6 +92,8 @@
       href: design/CHARTS.md
     - name: Diagrams (design)
       href: design/DIAGRAMS.md
+    - name: Pen input (design)
+      href: design/PEN.md
     - name: Runtime permissions
       href: design/PERMISSIONS.md
     - name: Desktop integration (design)

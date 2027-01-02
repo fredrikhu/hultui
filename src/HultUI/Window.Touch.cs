@@ -38,6 +38,7 @@ public sealed partial class Window
     /// wobble crossed on the way (a button's label and the padding around it).</summary>
     private bool _releaseOnPressed;
 
+    /// <summary>A finger's input, or a pen's that acts as one (<see cref="PenFinger"/>, Window.Pen.cs).</summary>
     private void HandleTouch(InputEvent.TouchInput touch)
     {
         var at = new Point(touch.X, touch.Y);
@@ -46,11 +47,13 @@ public sealed partial class Window
             case TouchPhase.Down:
             {
                 if (_fingers.ContainsKey(touch.FingerId)) return;   // a second down for one finger
-                bool primary = _fingers.Count == 0;
+                bool isPen = touch.FingerId == PenFinger;
+                // Not while a pen presses: that is the pointer, and the finger most likely the palm.
+                bool primary = _fingers.Count == 0 && (isPen || !PenPresses);
                 // IDs count up while any finger touches, so none is reused during a gesture,
                 // and start again once every finger has lifted.
-                if (primary) _nextPointerId = FirstTouchPointerId;
-                int id = _nextPointerId++;
+                if (_fingers.Count == 0) _nextPointerId = FirstTouchPointerId;
+                int id = isPen ? PenPointerId(_pen) : _nextPointerId++;
                 _fingers[touch.FingerId] = new Finger { Id = id, At = at, DownAt = at };
                 if (!primary)
                 {
@@ -60,7 +63,7 @@ public sealed partial class Window
                 _primaryFinger = touch.FingerId;
                 // A selection's handle, which the finger drags (Window.TouchText.cs).
                 if (TryTakeTouchHandle(touch.FingerId, at)) return;
-                using var scope = PointerContext.Enter(id, PointerType.Touch, primary: true);
+                using var scope = EnterFinger(id);
                 bool stoppedFling = StopFlingUnder(at);
                 // The finger is over what it lands on: its hover starts there (PointerEnter, a
                 // :hover look), with no move, as the web's touch has it. Not one that places what an
@@ -76,7 +79,8 @@ public sealed partial class Window
             {
                 if (!_fingers.TryGetValue(touch.FingerId, out var finger)) return;
                 var delta = new Point(at.X - finger.At.X, at.Y - finger.At.Y);
-                if (delta.X == 0 && delta.Y == 0) return;
+                // A pen held still that presses harder has something to say.
+                if (delta.X == 0 && delta.Y == 0 && touch.FingerId != PenFinger) return;
                 _fingers[touch.FingerId] = finger with { At = at };
                 if (touch.FingerId == _handleFinger)
                 {
@@ -88,7 +92,7 @@ public sealed partial class Window
                     SendToCapture(finger.Id, at, delta, TouchPhase.Move, touch.Modifiers);
                     return;
                 }
-                using var scope = PointerContext.Enter(finger.Id, PointerType.Touch, primary: true);
+                using var scope = EnterFinger(finger.Id);
                 if (GestureMove(touch.FingerId, at, delta)) return;
                 HandleInputEvent(new InputEvent.MouseMoveInput(at.X, at.Y, delta.X, delta.Y, touch.Modifiers));
                 return;
@@ -121,7 +125,7 @@ public sealed partial class Window
                     AfterTouchGesture(longPressed);
                     return;
                 }
-                using var scope = PointerContext.Enter(finger.Id, PointerType.Touch, primary: true, cancelling: cancel);
+                using var scope = EnterFinger(finger.Id, cancelling: cancel);
                 bool tap = Distance(end, finger.DownAt) <= PointerState.TouchSlop;
                 _releaseOnPressed = tap;
                 try
@@ -139,6 +143,12 @@ public sealed partial class Window
             }
         }
     }
+
+    /// <summary>Enters the primary finger, or the pen that acts as one, for the events made until the
+    /// scope is disposed.</summary>
+    private PointerContext.Scope EnterFinger(int id, bool cancelling = false) => id >= FirstPenPointerId
+        ? PointerContext.EnterPen(id, _penState, actsAsTouch: true, cancelling)
+        : PointerContext.Enter(id, PointerType.Touch, primary: true, cancelling);
 
     private static float Distance(Point a, Point b)
     {

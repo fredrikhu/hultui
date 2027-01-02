@@ -132,7 +132,7 @@ public class SliderElement : Element, IRangeValueElement
         // A finger is a horizontal pan here, not a capture (docs/design/GESTURES.md §2): a
         // vertical swipe that starts on the slider scrolls the page around it, a sideways one
         // drags the thumb (the Pan handlers below), and a tap sets the value (the release).
-        if (e.PointerType == PointerType.Touch)
+        if (e.ActsAsTouch)
         {
             // The focus waits too: the window moves it at the tap, and the drag takes it (PanStart).
             _touchPressX = e.LocalPosition.X;
@@ -171,7 +171,7 @@ public class SliderElement : Element, IRangeValueElement
     {
         if (!e.IsPrimary) return;
         // A finger's tap: the value under it. One that slid past the slop did something else.
-        if (e.PointerType == PointerType.Touch && !_dragging)
+        if (e.ActsAsTouch && !_dragging)
         {
             float x = e.LocalPosition.X;
             if (Math.Abs(x - _touchPressX) <= PointerState.TouchSlop) ApplyUserValue(ValueFromLocalX(x));

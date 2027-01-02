@@ -178,6 +178,7 @@ internal sealed class FrameTimes : IDisposable
         InputEvent.MouseWheelInput => "wheel",
         InputEvent.PointerLeftWindowInput => "pointer-left",
         InputEvent.TouchInput => "touch",
+        InputEvent.PenInput => "pen",
         InputEvent.DropBeginInput or InputEvent.DropPositionInput or InputEvent.DropFileInput
             or InputEvent.DropTextInput or InputEvent.DropCompleteInput or InputEvent.DropCancelInput => "drop",
         _ => "other",

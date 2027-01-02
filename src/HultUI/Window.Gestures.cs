@@ -224,7 +224,7 @@ public sealed partial class Window
     /// element that took it, no click, hover over. The finger stays the gesture's.</summary>
     private void CancelPressForGesture(TouchGesture g)
     {
-        using var scope = PointerContext.Enter(g.PointerId, PointerType.Touch, primary: true, cancelling: true);
+        using var scope = EnterFinger(g.PointerId, cancelling: true);
         HandleInputEvent(new InputEvent.MouseButtonInput(g.LastAt.X, g.LastAt.Y, PointerEvent.LeftButton, false, g.Modifiers));
         HandleInputEvent(new InputEvent.PointerLeftWindowInput());
     }
@@ -252,7 +252,7 @@ public sealed partial class Window
     private void DispatchPan(TouchGesture g, PointerEvent evt)
     {
         if (g.Claimant is not { } claimant) return;
-        using var scope = PointerContext.Enter(g.PointerId, PointerType.Touch, primary: true);
+        using var scope = EnterFinger(g.PointerId);
         EventDispatcher.DispatchDirect(evt, claimant);
     }
 
@@ -407,7 +407,7 @@ public sealed partial class Window
         {
             if (!e.HasEventHandler<LongPressEvent>()) continue;
             HideTouchText();
-            using var scope = PointerContext.Enter(g.PointerId, PointerType.Touch, primary: true);
+            using var scope = EnterFinger(g.PointerId);
             EventDispatcher.Dispatch(new LongPressEvent { Position = Local(g, g.LastAt), Button = PointerEvent.LeftButton, Modifiers = g.Modifiers }, target);
             _root.MarkPaintDirty();   // the input safety net's rule: a handler ran
             return;

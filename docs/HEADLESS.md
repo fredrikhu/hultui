@@ -172,6 +172,18 @@ press (and then the element it pressed, even if the wobble crossed onto a child 
 double tap is two taps within 300 ms and 32 DIP, hover ends at the release, and no tooltip
 opens. Time the double tap with `PumpFrame(TimeSpan)` between the taps, as for a double click.
 
+A pen has one too ([PEN.md](PEN.md)). The driver says whether the tip touches, and a `PenState` what the pen measures besides:
+
+```csharp
+window.PenMove(x, y);                     // in the air: a hover
+window.PenDown(x, y, new PenState { Pressure = 0.2f });
+window.PenMove(x + 10, y, new PenState { Pressure = 0.8f, TiltX = 30 });
+window.PenUp();                           // still over the window: PenLeave takes it away
+window.PenTap(element);                   // over it, down, up and away
+window.PenTap(element, MouseButton.Right);   // the button on its barrel
+window.PenCancel();                       // the system took it in the middle of a stroke
+```
+
 Events enter through the same single funnel as real SDL input, so hit-testing, capture, hover enter/leave, focus-on-click, drag thresholds, and click synthesis all exercise production code paths. `window.Clipboard` and `window.TextInputHost` are in-memory recorders — Ctrl+C lands in `Clipboard.Text`, and `TextInputHost.IsTextInputActive` asserts the IME was armed on focus. `TextInputHost.StartCount` and `StopCount` count the starts and stops, for a test that the input method is not restarted, and `CompositionClearCount` the compositions cancelled. A window's `RequestActivationToken` answers `headless-activation-1`, `-2`, … and `ActivationTokenRequests` lists what each was for.
 
 What a host asks of the window, such as a game that shows it over its own picture, is asked on the window itself.

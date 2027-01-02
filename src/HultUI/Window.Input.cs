@@ -7,7 +7,8 @@ using HultUI.Core.Styling;
 namespace HultUI;
 
 // Input from the platform to the element it is for: keys, text, the mouse, the wheel and drops, each routed by
-// RouteInputEvent, with the element that holds the pointer. Fingers come through Window.Touch.cs.
+// RouteInputEvent, with the element that holds the pointer. Fingers come through Window.Touch.cs, and a pen
+// through Window.Pen.cs.
 public sealed partial class Window
 {
     // Where the pointer last was in the window, its modifiers and the buttons held down: where a
@@ -206,7 +207,7 @@ public sealed partial class Window
 
     private void RouteInputEvent(InputEvent evt)
     {
-        if (_root is null) return;
+        if (_root is null || (PenPresses && IsMouseUnderAPen(evt))) return;
 
         UnhandledExceptions.Call(InputActivity);
         NotePointer(evt);
@@ -305,7 +306,9 @@ public sealed partial class Window
                 {
                     float dx = pos.X - _dragStartPos.X;
                     float dy = pos.Y - _dragStartPos.Y;
-                    if (dx * dx + dy * dy >= DragThreshold * DragThreshold)
+                    // A pen wobbles more than a mouse as it taps: its tap on a row that can be dragged is a click.
+                    float threshold = PointerContext.Type == PointerType.Pen ? PointerState.TouchSlop : DragThreshold;
+                    if (dx * dx + dy * dy >= threshold * threshold)
                     {
                         StartInternalDrag(pos, move.Modifiers);
                         break;
@@ -453,7 +456,7 @@ public sealed partial class Window
                 var (overlayTarget, overlayOffset) = HitTestOverlays(pos, pointer: true);
                 var target = overlayTarget ?? HitTester.PointerTarget(_root, pos);
                 // A cancelled press goes to the element that took it, wherever the finger is now,
-                // and so does the release of a finger that stayed within the touch slop
+                // and so does the release of a finger or a pen that stayed within the touch slop
                 // (_releaseOnPressed): its tap is the pressed element's.
                 if (!button.IsDown && (PointerContext.Cancelling || _releaseOnPressed)
                     && _pointerState.PressedElement is { } pressed && IsShownInWindow(pressed))
@@ -654,6 +657,10 @@ public sealed partial class Window
 
             case InputEvent.TouchInput touch:
                 HandleTouch(touch);
+                break;
+
+            case InputEvent.PenInput pen:
+                HandlePen(pen);
                 break;
 
             case InputEvent.PointerLeftWindowInput:

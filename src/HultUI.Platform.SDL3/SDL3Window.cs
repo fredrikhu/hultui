@@ -507,6 +507,9 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
     /// either frame (<see cref="WindowsSizeMoveWatch"/>). Vulkan windows on Windows only.</summary>
     private IDisposable? _sizeMoveWatch;
 
+    /// <summary>Reads a pen from the window's messages, on Windows.</summary>
+    private IDisposable? _penWatch;
+
     /// <summary>
     /// True when this window uses the native Windows custom frame (borderless on
     /// Windows) rather than SDL's borderless + hit-test path. In that mode Windows
@@ -828,7 +831,15 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         // source's request for a frame is answered from inside the loop (LiveFrameRequests).
         // After the custom frame, so it sees the messages first.
         if (OperatingSystem.IsWindows())
+        {
             _sizeMoveWatch = WindowsSizeMoveWatch.Install(GetWin32Hwnd(), OnSizeMoveStarted, OnSizeMoveEnded, OnLiveFrameMessage);
+            _penWatch = WindowsPen.Install(GetWin32Hwnd(), EventTranslator.Pens.ReadFromWindows());
+        }
+        else if (WindowSystem == "x11")
+        {
+            X11Pen.Install(WindowPointer(SDL_PROP_WINDOW_X11_DISPLAY_POINTER));
+            EventTranslator.Pens.TiltUnit = X11Pen.TiltRange;
+        }
 
         // The DIP-to-pixel correction already happened, before the renderer was built. This
         // re-sync stays for a size the system changed after that point; the custom frame leaves
@@ -1542,6 +1553,11 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
                         safeWin.RefreshSafeArea();
                     break;
 
+                // A tablet pulled out, with no window named (X11): whichever window the pen was over.
+                case (uint)SDL_EventType.SDL_EVENT_PEN_PROXIMITY_OUT when evt.pproximity.windowID == 0:
+                    foreach (var each in _registry.Values.ToArray()) each.EventTranslator.ProcessEvent(&evt);
+                    break;
+
                 default:
                     var windowId = ExtractWindowId(&evt);
                     if (_registry.TryGetValue(windowId, out var inputWin))
@@ -1552,6 +1568,7 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
 
         if (OperatingSystem.IsWindows()) PollDisplayColor();
         if (s_sizesWait) ApplyWaitingSizes();
+        PenEvents.SendRead();
         WaylandActivation.Current?.DispatchPending();
         WaylandFileDrag.Current?.DispatchPending();
         PurgeRestedSurfaces();
@@ -3363,6 +3380,13 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
             (uint)SDL_EventType.SDL_EVENT_FINGER_UP or
             (uint)SDL_EventType.SDL_EVENT_FINGER_MOTION or
             (uint)SDL_EventType.SDL_EVENT_FINGER_CANCELED => evt->tfinger.windowID,
+            (uint)SDL_EventType.SDL_EVENT_PEN_PROXIMITY_OUT => evt->pproximity.windowID,
+            (uint)SDL_EventType.SDL_EVENT_PEN_DOWN or
+            (uint)SDL_EventType.SDL_EVENT_PEN_UP => evt->ptouch.windowID,
+            (uint)SDL_EventType.SDL_EVENT_PEN_BUTTON_DOWN or
+            (uint)SDL_EventType.SDL_EVENT_PEN_BUTTON_UP => evt->pbutton.windowID,
+            (uint)SDL_EventType.SDL_EVENT_PEN_MOTION => evt->pmotion.windowID,
+            (uint)SDL_EventType.SDL_EVENT_PEN_AXIS => evt->paxis.windowID,
             (uint)SDL_EventType.SDL_EVENT_WINDOW_MOUSE_LEAVE => evt->window.windowID,
             (uint)SDL_EventType.SDL_EVENT_KEY_DOWN or
             (uint)SDL_EventType.SDL_EVENT_KEY_UP => evt->key.windowID,
@@ -3471,9 +3495,9 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
 
         // Fingers are touch pointers, on every platform, a desktop touchscreen too
         // (docs/design/POINTER-IDENTITY.md §5): SDL makes no mouse from a finger, and the window
-        // maps a primary finger onto the mouse's paths itself, with the touch rules. A pen stays
-        // SDL's mouse until pens get a note of their own, so it makes no finger either, nor the
-        // mouse one: each would press twice.
+        // maps a primary finger onto the mouse's paths itself, with the touch rules. A pen makes no
+        // finger either, nor does the mouse: each would press twice. SDL goes on making a mouse of a
+        // pen, which keeps the cursor right, and PenEvents drops it (docs/design/PEN.md).
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
         SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
@@ -3621,8 +3645,10 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
         // A window closed with its film playing gives the display back.
         ((IFilmWindow)this).KeepDisplayAwake(false);
 
-        // Restore SDL's window procedure before the window is destroyed. The size/move watch was
-        // hooked after the custom frame, so it goes before it.
+        // Restore SDL's window procedure before the window is destroyed. The pen's and the size/move
+        // watch were hooked after the custom frame, so they go before it.
+        _penWatch?.Dispose();
+        _penWatch = null;
         _sizeMoveWatch?.Dispose();
         _sizeMoveWatch = null;
         if (OperatingSystem.IsWindows() && s_liveFrameWindow != 0 && Volatile.Read(ref s_liveFrameWindow) == GetWin32Hwnd())

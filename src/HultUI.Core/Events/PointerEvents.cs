@@ -53,19 +53,34 @@ public abstract class PointerEvent : ElementEvent
     /// <summary>
     /// Which pointer this is. The mouse is always <see cref="MousePointerId"/>. Each finger gets
     /// an ID for as long as it touches, and the ID is not reused while any finger is down
-    /// (docs/design/POINTER-IDENTITY.md).
+    /// (docs/design/POINTER-IDENTITY.md). A pen keeps its ID for as long as the window is open.
     /// </summary>
     public int PointerId { get; init; } = PointerContext.Id;
 
-    /// <summary>What the pointer is: a mouse, a finger, or a pen (pens arrive as the mouse for now).</summary>
+    /// <summary>What the pointer is: a mouse, a finger, or a pen.</summary>
     public PointerType PointerType { get; init; } = PointerContext.Type;
 
     /// <summary>
-    /// The mouse, or the first finger down. Only the primary pointer hit-tests, hovers, clicks and
+    /// The mouse, a pen, or the first finger down. Only the primary pointer hit-tests, hovers, clicks and
     /// takes focus; other fingers reach the element holding the primary pointer's capture, and
-    /// nothing else.
+    /// nothing else. A finger that lands while a pen presses is one of those: most often it is the
+    /// palm of the hand that holds the pen.
     /// </summary>
     public bool IsPrimary { get; init; } = PointerContext.IsPrimary;
+
+    /// <summary>Set for a pen that acts as a finger (<c>Window.PenScrolls</c>).</summary>
+    internal bool PenActsAsTouch { get; init; } = PointerContext.PenActsAsTouch;
+
+    /// <summary>
+    /// How the pen that made this event is held: its pressure, its tilt, its eraser and its buttons.
+    /// Null for a mouse or a finger. The width of a stroke, for any pointer:
+    /// <c>width * (e.Pen?.Pressure ?? 0.5f)</c>.
+    /// </summary>
+    public PenState? Pen { get; init; } = PointerContext.Pen;
+
+    /// <summary>Whether a control answers this press as a finger's: at its tap rather than at once, with
+    /// a drag left to what scrolls around it. A finger, or a pen that acts as one.</summary>
+    internal bool ActsAsTouch => PointerType == PointerType.Touch || PenActsAsTouch;
 }
 
 /// <summary>What a <see cref="PointerEvent"/> comes from.</summary>
