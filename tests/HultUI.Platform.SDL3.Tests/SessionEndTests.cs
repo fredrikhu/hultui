@@ -237,6 +237,10 @@ public sealed class SessionEndTests
             Assert.Equal(1, SendMessageW(hidden, WM_QUERYENDSESSION, 0, 0));
             app.Next("asked");
             Assert.Empty(app.Told);
+
+            // Asked a second time, a window has a new question before it, though nobody said the last was over.
+            Assert.Equal(1, SendMessageW(window, WM_QUERYENDSESSION, 0, 0));
+            app.Next("asked");
         }
         finally
         {

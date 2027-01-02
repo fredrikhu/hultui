@@ -77,11 +77,11 @@ internal sealed unsafe partial class WindowsSessionEnd
     {
         // Hidden in the tray it is not on Windows' screen, and may not refuse without being there.
         if (_disposed || !IsWindowVisible(hwnd)) return false;
-        var ask = SameQuestion();
+        var ask = SameQuestion(hwnd);
         if (ask is null)
         {
             if (!AtRest()) return false;
-            ask = Begin(flags, canBlock: true);
+            ask = Begin(hwnd, flags, canBlock: true);
             try { _follower.SessionEndAsked(ask); }   // answered when it returns, or waiting for work
             finally { Wake(); }
         }

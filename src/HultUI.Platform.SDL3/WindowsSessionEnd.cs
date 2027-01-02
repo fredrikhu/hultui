@@ -48,6 +48,7 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
     private volatile nint _window;
     private readonly string? _title;
     private volatile SessionEndAsk? _ask;      // the last one, until the session goes on
+    private readonly HashSet<nint> _asked = [];   // the windows it was put to; a lock on it guards these three
     private long _askedAt;
     private string? _shown;                    // this thread only
 
@@ -126,11 +127,11 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
     {
         bool forced = (flags & ENDSESSION_CRITICAL) != 0;
         // A window of the app's was asked first, and the app refused nothing.
-        var ask = forced ? null : SameQuestion();
+        var ask = forced ? null : SameQuestion(_window);
         if (ask is null)
         {
             if (!forced) ShowNothing();   // the last question's
-            ask = Begin(flags, canBlock: !forced);
+            ask = Begin(_window, flags, canBlock: !forced);
             _follower.SessionEndAsked(ask);
         }
         // Forced, no answer counts, and Windows ends an app that takes over a second to give one. What
@@ -154,7 +155,7 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
 
     private void Ends(uint flags)
     {
-        var ask = Begin(flags, canBlock: false);
+        var ask = Begin(_window, flags, canBlock: false);
         _follower.SessionEnds(ask);
         long started = Environment.TickCount64;
         bool wasEnding = false;
@@ -186,20 +187,29 @@ internal sealed unsafe partial class WindowsSessionEnd : IDisposable
         _follower.SessionStays();
     }
 
-    private SessionEndAsk Begin(uint flags, bool canBlock)
+    private SessionEndAsk Begin(nint window, uint flags, bool canBlock)
     {
         // Two flags may be set at once: an installer's request is about this app alone.
         var reason = (flags & ENDSESSION_CLOSEAPP) != 0 ? SessionEndReason.CloseApp
             : (flags & ENDSESSION_LOGOFF) != 0 ? SessionEndReason.SignOut
             : SessionEndReason.ShutDown;
         var ask = new SessionEndAsk(reason, canBlock, () => _changed.Set());
-        Volatile.Write(ref _askedAt, Environment.TickCount64);
-        return _ask = ask;
+        lock (_asked)
+        {
+            _asked.Clear();
+            _asked.Add(window);
+            _askedAt = Environment.TickCount64;
+            return _ask = ask;
+        }
     }
 
-    /// <summary>The question another of the app's windows was just asked, which is this one too.</summary>
-    private SessionEndAsk? SameQuestion() =>
-        _ask is { CanBlock: true } ask && Environment.TickCount64 - Volatile.Read(ref _askedAt) < SameQuestionMs ? ask : null;
+    /// <summary>The question another of the app's windows was just asked, which is this one too. Windows puts
+    /// it to each window once: a second time it is a new one, whatever became of the last.</summary>
+    private SessionEndAsk? SameQuestion(nint window)
+    {
+        lock (_asked)
+            return _ask is { CanBlock: true } ask && Environment.TickCount64 - _askedAt < SameQuestionMs && _asked.Add(window) ? ask : null;
+    }
 
     /// <summary>Puts the ask's text on Windows' shutdown screen. Only the window's own thread may.</summary>
     private bool Show(SessionEndAsk ask)
