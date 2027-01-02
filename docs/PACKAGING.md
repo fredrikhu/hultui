@@ -4,7 +4,7 @@ Every `src/` project packs; nothing else does (the root `Directory.Build.props`
 turns packing off repo-wide, `src/Directory.Build.props` turns it back on with the
 shared metadata). A new package can be held back until it is ready with
 `<IsPackable>false</IsPackable>` in its project file; none is now. One version for the whole family, set once as `VersionPrefix` /
-`VersionSuffix` in the root props — currently `0.1.0-preview` — for a local pack; a release
+`VersionSuffix` in the root props — currently `0.2.0-preview` — for a local pack; a release
 takes its version from its tag ([Publishing](#publishing)). Project-to-project
 references become exact-version package dependencies automatically.
 
@@ -263,11 +263,11 @@ checked and how to override it.
 1. Check that the commit to release is on `main` and green. The pack job refuses a tag on a
    commit that is not on `main`.
 2. Push one tag (never more than three at once: GitHub raises no event for a push of more):
-   `git tag hultui-v0.1.0-preview.1 <sha> && git push origin hultui-v0.1.0-preview.1`.
+   `git tag hultui-v0.2.1 <sha> && git push origin hultui-v0.2.1`.
 3. Approve the `nuget` environment's deployment when the pack job is done. The documentation site follows by itself.
 
 A version on nuget.org is permanent: it can be unlisted, not deleted, and its number never
-reused. So previews count up (`0.1.0-preview.1`, `.2`, …) rather than repeat
-`0.1.0-preview`, and a broken one is unlisted and replaced by the next. The first release of
+reused. So a broken version is unlisted and replaced by the next number, and previews count up
+(`0.3.0-preview.1`, `.2`, …). The first release of
 the natives is a tag of each natives workflow too, since the framework release does not
 publish them.

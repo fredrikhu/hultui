@@ -21,6 +21,8 @@ as before. If you translate HultUI, there are three new strings: `DropdownChosen
 
 **Why.** See `docs/ELEMENTS.md` §33 to §36.
 
+## 0.2.0 (2027-01-02)
+
 ### Text fields can check spelling
 
 **New.** `.SpellCheck()` on a `TextInput`, a `TextArea` or a `RichTextEditor` underlines misspelled words and offers corrections in the field's menu. The
