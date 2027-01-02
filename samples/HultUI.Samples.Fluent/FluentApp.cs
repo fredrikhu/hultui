@@ -105,6 +105,18 @@ public sealed partial class FluentApp : Component
 
     protected override void OnAfterBuild() => NotesFind.Service();
 
+    /// <summary>The gallery's code area.</summary>
+    public string Script = """
+        {
+            "update": {
+                "channel": "stable",
+                "hours": [1, 5],
+                "servers": ["https://updates.example.org/stable/windows/x64", "https://mirror.example.org/stable/windows/x64"]
+            },
+            "notify": true
+        }
+        """;
+
     private readonly Dictionary<string, IImageSource?> _pictures = new(StringComparer.Ordinal);
 
     /// <summary>The notes' pictures: <c>sample:</c> ones drawn here, anything else a file on

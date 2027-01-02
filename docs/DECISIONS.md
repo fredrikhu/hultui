@@ -2025,6 +2025,25 @@ Declined:
 - **The place kept as a point in the window.** Nothing to do at the click, but a scroll or a rebuild before the Tab would move
   what is under it.
 
+### A text area that indents is left by Escape, then Tab, or by Ctrl+M (2027-01-02)
+
+`TabIndents` keeps Tab in the field ([ELEMENTS.md](ELEMENTS.md#editing-code)), and WCAG 2.1.2 asks that the keyboard can leave it and that the
+user is told how. There are two ways because each fails somewhere:
+
+- **Escape, then Tab**, is CodeMirror's, and needs no state to remember. In a dialog Escape has closed the dialog.
+- **Ctrl+M** is VS Code's and Monaco's. It is a state, which is why the terminal has no such key (above). Here it ends when the focus leaves, the
+  context menu shows it with a check mark, and a reader announces it. Ctrl+M means nothing to a text area, where a terminal's program has it as Enter.
+
+Declined:
+
+- **Shift+Tab leaving the field once there is no indent to take**, as in the rich text editor's lists. In code it is pressed until the line is at the
+  left, and once more than needed is easily done. It does nothing then.
+- **Tab indenting in every `TextArea`.** Most are for prose in a form, where Tab is the way to the next field.
+- **A code editor of its own beside `TextArea`.** What was missing were four habits of the keyboard and two of the layout, each useful without the
+  others: a Markdown source wants the indents and the wrapping. An editor with folding, several carets and a minimap would be one, and nobody
+  has asked for it.
+- **Line numbers as a child element beside the area.** It would have to follow the area's scroll and its wrapping from outside, a frame late.
+
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
 BiDi (docs/plans/14-bidi.md) is finished as a **text** feature: mixed-direction

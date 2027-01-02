@@ -230,6 +230,18 @@ public sealed class TextAreaIndentTests
         Assert.Equal("    ab", field.Form.Text);
     }
 
+    /// <summary>End on an empty last line stays there: it went to the end of the line above, and the Enter after it
+    /// opened a line in the middle of the text.</summary>
+    [Theory]
+    [InlineData("  a\n|", "  a\n|")]
+    [InlineData("  a\n|\n", "  a\n|\n")]
+    [InlineData("  |a\n", "  a|\n")]
+    public void End_StaysOnItsLine(string before, string after)
+    {
+        using var field = new Field(before);
+        Assert.Equal(after, field.Press(KeyCode.End).Marked());
+    }
+
     /// <summary>Each of the two alone, and neither, which is a text area as it was.</summary>
     [Fact]
     public void EachIsAskedForOnItsOwn()

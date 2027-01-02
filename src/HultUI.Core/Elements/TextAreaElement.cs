@@ -2711,7 +2711,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         int lineEnd = line + 1 < starts.Count ? starts[line + 1] : _text.Length;
         if (lineEnd > 0 && lineEnd <= _text.Length && lineEnd - 1 >= 0 && _text[lineEnd - 1] == '\n')
             lineEnd--;
-        MoveCursorTo(lineEnd, extendSelection);
+        // An empty last row: the break before its start is the row's above.
+        MoveCursorTo(Math.Max(lineEnd, starts[line]), extendSelection);
     }
 
     private void MoveCursorWordLeft(bool extendSelection) =>

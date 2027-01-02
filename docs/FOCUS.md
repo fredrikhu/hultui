@@ -190,6 +190,19 @@ All the keys are in [design/TERMINAL.md](design/TERMINAL.md#input).
 
 ---
 
+## Out of a text area that indents
+
+A `TextArea` with `.TabIndents()` keeps Tab and Shift+Tab for its text. The keyboard leaves it by:
+
+- **Escape, then Tab or Shift+Tab.** Escape does nothing in the area and is not `Handled`, so it still closes a dialog round it.
+- **Ctrl+M, then Tab or Shift+Tab.** Ctrl+M gives Tab back to the window until the focus has left. The context menu shows it and a
+  screen reader says it, as no one would guess it.
+
+Turn `TabIndents` on for code and the like only. In a field for prose Tab goes to the next field, and a form with one that does not
+is a surprise. See [ELEMENTS.md](ELEMENTS.md#editing-code).
+
+---
+
 ## Tab reaches your handler first
 
 On Tab the window dispatches an ordinary bubbling `KeyDownEvent` to the focused

@@ -208,6 +208,28 @@ static partial class Scenarios
                 };
             });
 
+        yield return new Scenario("input/type in unwrapped code with line numbers",
+            "Type one character at the end of a 90,000-character line, in view between 2,000 lines of code, in a monospace TextArea that does not wrap and numbers its lines: the line's width by its count, and what shows of it drawn",
+            ctx =>
+            {
+                var lines = new string[2_001];
+                for (int i = 0; i < lines.Length; i++) lines[i] = new string(' ', i % 5 * 4) + Ui.Paragraph(ctx.Rng, 8);
+                lines[1_000] = string.Concat(Enumerable.Range(0, 9_000).Select(i => $"{i % 10_000:0000},1234;"[..10]));
+                var area = TextArea.New(string.Join('\n', lines)).WordWrap(false).LineNumbers().TabIndents().KeepsIndent()
+                    .FontFamily(FontFamilies.Monospace).FontSize(12f).FlexGrow(1);
+                ctx.Mount(Flex.Column().FlexGrow(1).Padding(8).Children(area));
+                ctx.Window.Click(area);
+                area.CursorPosition = lines.Take(1_001).Sum(line => line.Length + 1) - 1;
+                ctx.Pump();
+                int initial = area.Text.Length;
+                return new Op
+                {
+                    Run = step => ctx.Window.TypeText(((char)('a' + step % 26)).ToString()),
+                    Check = step => area.Text.Length != initial + step + 1 ? "the typed character did not reach the TextArea"
+                        : area.ScrollOffsetX > 100_000 ? null : $"the area is scrolled to {area.ScrollOffsetX}, not to the caret",
+                };
+            });
+
         yield return new Scenario("input/undo-redo in TextArea",
             "Ctrl+Z / Ctrl+Y in a 2,000-line TextArea that has 40 edits of history",
             ctx =>
