@@ -143,6 +143,9 @@ function TapOn([string] $id, [int] $seconds) {
         }
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
+    # What was there instead. The view tree is read from the activity: uiautomator has no dump of a screen that keeps moving.
+    Write-Host "nothing to tap for '$id'. uiautomator: $(Adb shell uiautomator dump /sdcard/ui.xml 2>&1)"
+    Adb shell dumpsys activity top | Where-Object { $_ -match '^\s*(ACTIVITY|View Hierarchy)|id/' } | Select-Object -Last 60 | ForEach-Object { Write-Host $_ }
     $false
 }
 
@@ -256,6 +259,10 @@ try {
         }
         $heard = WaitFor { SpikeLines } '^printing: (printed|cancelled|failed)' 30
         Check "printing: the app hears that it was $way" ($heard -eq "printing: $way") "$heard $detail"
+        if ($heard -ne "printing: $way") {
+            Adb shell dumpsys print | Select-Object -First 60 | ForEach-Object { Write-Host $_ }
+            Adb logcat -d -v time | Where-Object { $_ -match 'print|pdf|HultUI|DOTNET|AndroidRuntime' } | Select-Object -Last 60 | ForEach-Object { Write-Host $_ }
+        }
     }
     $pdf = WaitFor { Adb shell "head -c 4 /sdcard/Download/HultUI*.pdf" } '%PDF' 20
     Check 'printing: "Save as PDF" writes one' ([bool]$pdf) "$pdf"

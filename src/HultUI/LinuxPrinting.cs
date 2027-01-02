@@ -138,7 +138,7 @@ internal sealed class LinuxPrinting(Func<string> parent, string? busAddress = nu
             notification =>
             {
                 if (notification.HasValue) answered.TrySetResult(notification.Value);
-                else if (notification.Exception is { } e) answered.TrySetException(e);
+                else answered.TrySetException(notification.CompletionReason);
             }, ObserverFlags.EmitOnConnectionClosed | ObserverFlags.EmitOnOwnerChanged);
 
         await connection.CallMethodAsync(call(token));
