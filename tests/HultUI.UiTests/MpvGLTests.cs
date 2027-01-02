@@ -21,7 +21,7 @@ namespace HultUI.UiTests;
 public sealed class MpvGLTests
 {
     /// <summary>Skips unless both a display and a libmpv are available.</summary>
-    private sealed class MpvUiFactAttribute : FactAttribute
+    internal sealed class MpvUiFactAttribute : FactAttribute
     {
         public MpvUiFactAttribute()
         {
