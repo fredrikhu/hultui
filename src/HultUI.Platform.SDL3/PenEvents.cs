@@ -46,6 +46,9 @@ internal sealed unsafe class PenEvents(EventTranslator translator)
     internal BarrelUse Barrel { get; set; } =
         OperatingSystem.IsLinux() || OperatingSystem.IsFreeBSD() ? BarrelUse.MiddleThenRight : BarrelUse.RightThenMiddle;
 
+    /// <summary>The degrees in one of SDL's units of tilt. Not 1 on X11 (<see cref="X11Pen.TiltRange"/>).</summary>
+    internal float TiltUnit { get; set; } = 1f;
+
     // The report being put together, and which of its axes have come.
     private Pen? _report;
     private SDL_PenID _reportPen;
@@ -189,7 +192,7 @@ internal sealed unsafe class PenEvents(EventTranslator translator)
         _ => PointerEvent.ForwardButton,
     };
 
-    private static void SetAxis(Pen pen, SDL_PenAxis axis, float value)
+    private void SetAxis(Pen pen, SDL_PenAxis axis, float value)
     {
         switch (axis)
         {
@@ -197,8 +200,8 @@ internal sealed unsafe class PenEvents(EventTranslator translator)
                 pen.Pressure = Math.Clamp(value, 0f, 1f);
                 pen.MeasuresPressure = true;
                 break;
-            case SDL_PenAxis.SDL_PEN_AXIS_XTILT: pen.TiltX = value; break;
-            case SDL_PenAxis.SDL_PEN_AXIS_YTILT: pen.TiltY = value; break;
+            case SDL_PenAxis.SDL_PEN_AXIS_XTILT: pen.TiltX = value * TiltUnit; break;
+            case SDL_PenAxis.SDL_PEN_AXIS_YTILT: pen.TiltY = value * TiltUnit; break;
             // Windows counts from 0 to 359 and the others from -180 to 180.
             case SDL_PenAxis.SDL_PEN_AXIS_ROTATION: pen.Twist = value < 0 ? value + 360f : value; break;
             // The wheel on an airbrush; the other is a pressure some pens measure on their barrel.

@@ -835,6 +835,11 @@ public sealed unsafe partial class SDL3Window : IPlatformWindow, IWindowChrome, 
             _sizeMoveWatch = WindowsSizeMoveWatch.Install(GetWin32Hwnd(), OnSizeMoveStarted, OnSizeMoveEnded, OnLiveFrameMessage);
             _penWatch = WindowsPen.Install(GetWin32Hwnd(), EventTranslator.Pens.ReadFromWindows());
         }
+        else if (WindowSystem == "x11")
+        {
+            X11Pen.Install(WindowPointer(SDL_PROP_WINDOW_X11_DISPLAY_POINTER));
+            EventTranslator.Pens.TiltUnit = X11Pen.TiltRange;
+        }
 
         // The DIP-to-pixel correction already happened, before the renderer was built. This
         // re-sync stays for a size the system changed after that point; the custom frame leaves

@@ -90,6 +90,10 @@ An element that captures the pointer on its press gets the whole stroke either w
 
 What the pen or the tablet cannot measure is missing everywhere.
 
+**No real pen has been tried yet, on any system.** It is built on what each system says of its pens, and tried with made-up
+ones ([design/PEN.md](design/PEN.md), §5). If yours does something else, please report it, with the system, the tablet and what
+`samples/HultUI.Samples.Pen` shows.
+
 - **Windows:** the tablet's driver has to use Windows Ink. It is a switch in the driver's settings ("Use
   Windows Ink" in Wacom's), on by default. Without it the pen is a mouse to every app that
   does not read Wacom's own interface, and HultUI does not. Every point the tablet sent is heard, however long the last frame took.

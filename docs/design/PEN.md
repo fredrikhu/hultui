@@ -53,6 +53,16 @@ timestamps do not help: X11 and Android push 0, which SDL makes the time of each
   begins. Its pressure does.
 - `PEN_UP` also comes in the air, when the pen is turned over.
 
+**X11** (`X11Pen`). Two things are wrong in what SDL tells there, and both are put right:
+
+- **The place is one report late.** The X server tells a pen's move twice: as the tablet's own event, and as
+  the pointer's. It puts the place of the move before into the first, and only a part of a pixel of the new one
+  (`ProcessDeviceEvent` in its `exevents.c`). SDL reads that one for a pen, though it knows of this for a mouse.
+  So a hook before SDL drops the first and gives the second the tablet's number.
+- **The tilt is a fraction** of the axis and not in degrees. Its end is 64 degrees in the wacom driver, in
+  the libinput driver and in Xwayland. Look at `X11_XInput2NormalizePenAxes` when SDL is updated: if it has
+  come to say degrees, `X11Pen.TiltRange` has to go.
+
 **SDL's mouse for the pen stays on** (`SDL_HINT_PEN_MOUSE_EVENTS`), and its events are dropped by their `which`.
 SDL uses that mouse itself: to know which window the pointer is over, and to show the cursor.
 `SDL_HINT_PEN_TOUCH_EVENTS` is off as before.
@@ -75,7 +85,19 @@ from Windows' answer (a turned display, a window Windows scales), Windows' is us
 `HultUIControl` in a WinForms form reads the same messages with the same code. It does not pass them on, or
 Windows would make a mouse of them.
 
-## 5. What was not built
+## 5. How it was tried
+
+**No real pen has been tried, on any system.** Nobody here has one.
+
+- **X11:** a made-up tablet on a real X server, with no screen. Xorg with its `dummy` display and its `inputtest`
+  input driver, which takes a device's reports through a socket. The driver was changed to have the axes in the
+  wacom driver's order (place, pressure, tilt), because SDL reads them wrongly when others come between. Strokes
+  point by point, also with 100 ms a frame, taps, both barrel buttons, the eraser as a device of its own, a mouse after the
+  pen, and a wacom pen lifted away. This is how the two faults above were found.
+- **Windows:** WINSTATE
+- **Wayland, Android and macOS:** SDL's source, and tests with SDL events in the order it has there.
+
+## 6. What was not built
 
 - **Handwriting into a text field** (Windows' handwriting panel in the field, Android's stylus handwriting). Each
   system has its own interface for it, and each needs the field's place and text.
