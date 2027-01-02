@@ -280,6 +280,12 @@ public class HultUIStrings : StringTable
     public virtual string ColumnFit => "Fit to content";
     /// <summary>Spoken when a key or the menu made a column wider or narrower: which, and its width now.</summary>
     public virtual string ColumnWidth(string header, int width) => $"{header}, width {width}";
+    /// <summary>In a column header's menu: moves the column one place to the left.</summary>
+    public virtual string MoveColumnLeft => "Move left";
+    /// <summary>In a column header's menu: moves the column one place to the right.</summary>
+    public virtual string MoveColumnRight => "Move right";
+    /// <summary>Spoken when the user moved a column: which, and where it is now, from 1.</summary>
+    public virtual string ColumnMoved(string header, int place, int count) => $"{header}, column {place} of {count}";
 
     private static string Order(SortDirection direction) => direction == SortDirection.Ascending ? "ascending" : "descending";
 
@@ -493,6 +499,8 @@ public class HultUIStrings : StringTable
     public virtual string ActionToggle => "toggle";
     /// <summary>On Linux: what a reader can do to an item of a list.</summary>
     public virtual string ActionSelect => "select";
+    /// <summary>On Linux: what a reader can do to a table's cell that is edited in place.</summary>
+    public virtual string ActionEdit => "edit";
 
     // ── The system: notifications, secrets, other programs ──
 

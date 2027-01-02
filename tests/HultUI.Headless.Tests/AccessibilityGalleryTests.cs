@@ -160,6 +160,14 @@ public class AccessibilityGalleryTests
             session.PumpFrames(2);
             Assert.True(LayoutProbe.Descendants<TableView<Entry>.GripElement>(session.Window.Window.Root!).Single().PickedUp);
         }, States: false),
+        ["table, a cell being edited"] = new(() => new Table().Mount(), (session, _) => EditACell(session, "3"), States: false),
+        ["table, a cell with an error"] = new(() => new Table().Mount(), (session, _) =>
+        {
+            EditACell(session, "x");
+            session.Window.PressKey(KeyCode.Enter);
+            session.PumpFrames(2);
+            Assert.NotEmpty(session.Window.OverlayContents);
+        }, States: false),
         ["table, a header's menu"] = Open(() => new Table().Mount(), KeyCode.Tab, KeyCode.Menu, KeyCode.Down),
         ["tabs"] = Of(() => TabStrip()),
         ["expander"] = Of(() => Expander.New("Advanced", Text.New("More")).Width(200)),
@@ -262,13 +270,26 @@ public class AccessibilityGalleryTests
 
     private sealed record Entry(string Name, int Size);
 
+    private static void EditACell(HeadlessSession session, string text)
+    {
+        var cell = LayoutProbe.Descendants<TableView<Entry>.CellElement>(session.Window.Window.Root!)
+            .Last(c => LayoutProbe.Descendants<TextElement>(c).Any(t => t.Content == "1"));
+        session.Window.Click(cell);
+        session.Window.Click(cell);
+        session.PumpFrames(2);
+        session.Window.TypeText(text);
+        session.PumpFrames(2);
+        Assert.Equal(text, Assert.IsAssignableFrom<TextInputElement>(session.Window.Window.FocusedElement).Text);
+    }
+
     private sealed class Table : Component
     {
         private readonly TableView<Entry> _table;
         public Table() => _table = new TableView<Entry>(
         [
             new TableColumn<Entry> { Id = "name", Header = "Name", Fill = 1, Compare = (a, b) => a.Name.CompareTo(b.Name), Text = e => e.Name },
-            new TableColumn<Entry> { Id = "size", Header = "Size", Width = 100, Compare = (a, b) => a.Size.CompareTo(b.Size), Text = e => $"{e.Size}" },
+            new TableColumn<Entry> { Id = "size", Header = "Size", Width = 100, Compare = (a, b) => a.Size.CompareTo(b.Size), Text = e => $"{e.Size}",
+                SetText = (_, _) => { }, Validate = (_, text) => text.All(char.IsAsciiDigit) ? null : "Enter a number." },
         ], MarkDirty);
         public override Element Build() => Flex.Column(gap: 0).Width(300).Height(100).Children(_table.Header(), _table.Body([new("a.txt", 1), new("b.txt", 2)]).AccessibleName("Files").FlexGrow(1));
     }

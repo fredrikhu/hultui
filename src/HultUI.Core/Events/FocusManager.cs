@@ -32,6 +32,18 @@ public sealed class FocusManager
     /// leave the focus in sight (a toast). UI thread; whoever listens stops as it is unmounted.</summary>
     internal event Action? FocusMoved;
 
+    /// <summary>The focus is being cleared as its element leaves the tree, and not moved by the user or the
+    /// app: for a listener of <see cref="FocusMoved"/>.</summary>
+    internal bool IsLosingElement { get; private set; }
+
+    /// <summary>The element with the focus leaves the tree.</summary>
+    internal void LoseElement()
+    {
+        IsLosingElement = true;
+        try { ClearFocus(); }
+        finally { IsLosingElement = false; }
+    }
+
     /// <summary>Called when what the element with the keys asks of the platform's text input may
     /// have changed without a focus move (<see cref="Element.AcceptsTextInput"/>, a field's kind).
     /// The Window subscribes and arms or disarms text input.</summary>

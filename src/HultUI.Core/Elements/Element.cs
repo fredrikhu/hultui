@@ -2571,7 +2571,7 @@ public abstract partial class Element
         bool tabFrom = fm.TabFrom is { } from && ContainsElement(removed, from.At);
         if (fm.FocusedElement is { } focused && ContainsElement(removed, focused))
         {
-            fm.ClearFocus();
+            fm.LoseElement();
             tabFrom |= fm.FocusedElement is null;   // or a handler of the blur gave it to another
         }
         if (tabFrom) fm.TabFrom = before is null ? new TabPlace(this) : new TabPlace(before, After: true);

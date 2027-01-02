@@ -127,6 +127,9 @@ internal sealed class AccessibilityActionRouter : IAccessibilityActionHost, IAcc
         }
     });
 
+    public void EditCell(ElementId tableId, int row, int column) =>
+        Enqueue(() => EnabledList(tableId)?.EditCell(row, column));
+
     public void ToggleElement(ElementId id) => Enqueue(() =>
     {
         if (ToContent(id, AccessibleContentAction.Toggle)) return;

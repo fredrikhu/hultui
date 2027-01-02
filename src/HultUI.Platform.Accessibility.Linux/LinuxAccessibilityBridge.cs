@@ -407,14 +407,19 @@ public sealed class LinuxAccessibilityBridge : IAccessibilityBridge, ITreeDiffBo
 
     bool IAtSpiTree.DoAction(AtSpiAccessible node)
     {
-        if (_actionHost is null || node.Action is null) return false;
+        if (_actionHost is null || node.Action is not { } action) return false;
         // Runs on the bus receive thread; the host enqueues and the Window drains
         // it on the UI thread, so this only needs to be enqueue-safe (it is).
-        switch (node.Action)
+        switch (action)
         {
             case AtSpiActionKind.Click: _actionHost.InvokeElement(node.ElementId); return true;
             case AtSpiActionKind.Toggle: _actionHost.ToggleElement(node.ElementId); return true;
             case AtSpiActionKind.Select: _actionHost.SelectElement(node.ElementId); return true;
+            case AtSpiActionKind.Edit:
+                if (AtSpiTable.PlaceOf(node) is not var (table, row, column) || table.Columns is not { } columns
+                    || (uint)column >= (uint)columns.Count) return false;
+                _actionHost.EditCell(table.ElementId, row, columns.KeyOf(column));
+                return true;
             default: return false;
         }
     }

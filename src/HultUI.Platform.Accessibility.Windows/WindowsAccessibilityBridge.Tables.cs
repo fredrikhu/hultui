@@ -28,11 +28,25 @@ public sealed partial class WindowsAccessibilityBridge
         catch { return null; }
     }
 
-    /// <summary>The patterns of a cell, whether it has a node or not; null for one it does not offer.</summary>
+    /// <summary>Whether a cell can be edited in place, as its row's item is now.</summary>
+    internal bool CellIsEditable(ElementId tableId, int row, int key)
+    {
+        try { return TableOf(tableId) is { IsEnabled: true } table && table.ItemSource?.CellIsEditable(row, table.Columns!.IndexOf(key)) == true; }
+        catch { return false; }
+    }
+
+    internal void EditCell(ElementId tableId, int row, int key) => _host.EditCell(tableId, row, key);
+
+    /// <summary>
+    /// The patterns of a cell, whether it has a node or not; null for one it does not offer. One that can be
+    /// edited in place is invoked for that, as a WPF DataGrid's is. It has no Value: its name is its text
+    /// already, and a reader would read it twice. Its editor has one.
+    /// </summary>
     internal object? CellPattern(int patternId, ElementId tableId, int row, int key) => patternId switch
     {
         UiaInterop.UIA_GridItemPatternId or UiaInterop.UIA_TableItemPatternId => new UiaCellProvider(this, tableId, row, key),
         UiaInterop.UIA_ScrollItemPatternId => new UiaCellScrollProvider(this, tableId, row, key),
+        UiaInterop.UIA_InvokePatternId when CellIsEditable(tableId, row, key) => new UiaCellEditProvider(this, tableId, row, key),
         _ => null,
     };
 

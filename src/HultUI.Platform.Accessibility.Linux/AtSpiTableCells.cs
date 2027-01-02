@@ -156,13 +156,28 @@ internal static class AtSpiTable
     /// an object that is no table's cell. Its table is looked up by <paramref name="find"/>.</summary>
     public static (string Path, AccessibilityNode Table, int Row, int Column)? PlaceOf(AtSpiAccessible cell, Func<string, AtSpiAccessible?> find)
     {
+        if (PlaceOf(cell) is not var (table, row, column)) return null;
+        if (cell.ItemOf is AtSpiTableCells cells) return (cells.Table.Path, table, row, column);
+        return find(AtSpiAccessible.PathFor(table.ElementId)) is { } acc ? (acc.Path, table, row, column) : null;
+    }
+
+    /// <summary>A cell's table, its row and its column among those shown; null for an object that is no
+    /// table's cell, or one that is gone.</summary>
+    public static (AccessibilityNode Table, int Row, int Column)? PlaceOf(AtSpiAccessible cell)
+    {
         if (cell.ItemOf is AtSpiTableCells cells)
-            return cells.TableOf(cell.ItemIndex) is { } served ? (cells.Table.Path, served, cell.ItemIndex, cells.Column) : null;
+            return cells.TableOf(cell.ItemIndex) is { } served ? (served, cell.ItemIndex, cells.Column) : null;
         if (cell.Node is not { Column: >= 0 and var column } node) return null;
         var line = node.Parent;
         while (line is not null && line.Role != AccessibilityRole.Row) line = line.Parent;
-        if (line?.Parent is not { Columns: not null } table || !VirtualItemId.TryDecode(line.ElementId, out _, out int row)
-            || find(AtSpiAccessible.PathFor(table.ElementId)) is not { } acc) return null;
-        return (acc.Path, table, row, column);
+        return line?.Parent is { Columns: not null } table && VirtualItemId.TryDecode(line.ElementId, out _, out int row)
+            ? (table, row, column) : null;
+    }
+
+    /// <summary>Whether a cell can be edited in place, as its row's item is now.</summary>
+    public static bool IsEditable(AtSpiAccessible cell)
+    {
+        try { return PlaceOf(cell) is var (table, row, column) && table.IsEnabled && table.ItemSource?.CellIsEditable(row, column) == true; }
+        catch { return false; }
     }
 }

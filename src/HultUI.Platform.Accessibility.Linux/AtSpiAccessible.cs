@@ -268,11 +268,13 @@ internal sealed class AtSpiAccessible
     private IReadOnlyList<string> _childPaths = [];
 
     /// <summary>The action this object exposes to assistive tech, or null if none. In one byte,
-    /// written and read whole: none, or the kind plus one.</summary>
+    /// written and read whole: none, or the kind plus one. A table's cell, which is told apart when it is
+    /// asked, has one while it can be edited.</summary>
     public AtSpiActionKind? Action
     {
         get
         {
+            if (Role == AtSpiConstants.RoleTableCell) return AtSpiTable.IsEditable(this) ? AtSpiActionKind.Edit : null;
             byte action = Volatile.Read(ref _action);
             return action == 0 ? null : (AtSpiActionKind)(action - 1);
         }
@@ -304,6 +306,7 @@ internal sealed class AtSpiAccessible
         AtSpiActionKind.Click => HultUIStrings.Current.ActionClick,
         AtSpiActionKind.Toggle => HultUIStrings.Current.ActionToggle,
         AtSpiActionKind.Select => HultUIStrings.Current.ActionSelect,
+        AtSpiActionKind.Edit => HultUIStrings.Current.ActionEdit,
         _ => "",
     };
 
@@ -313,6 +316,7 @@ internal sealed class AtSpiAccessible
         AtSpiActionKind.Click => "click",
         AtSpiActionKind.Toggle => "toggle",
         AtSpiActionKind.Select => "select",
+        AtSpiActionKind.Edit => "edit",
         _ => "",
     };
 
@@ -566,4 +570,6 @@ internal enum AtSpiActionKind
     Toggle,
     /// <summary>Select a radio button.</summary>
     Select,
+    /// <summary>Begin editing a table's cell in place, by GTK's name for it.</summary>
+    Edit,
 }

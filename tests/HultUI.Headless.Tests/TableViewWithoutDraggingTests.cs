@@ -187,7 +187,7 @@ public sealed class TableViewWithoutDraggingTests
         using var f = new Fixture();
         f.Window.RightClick(f.Header("size"));
         f.Session.PumpFrames(2);
-        Assert.Equal(["Wider, Ctrl+→", "Narrower, Ctrl+←", "Fit to content", "Size", "Owner"], f.Menu.Select(n => n.Name));
+        Assert.Equal(["Wider, Ctrl+→", "Narrower, Ctrl+←", "Fit to content", "Move left, Ctrl+Shift+←", "Move right, Ctrl+Shift+→", "Size", "Owner"], f.Menu.Select(n => n.Name));
         f.ClickItem("Wider");
         Assert.Equal(110f, f.Width("size"), 0.5f);
 
@@ -200,7 +200,7 @@ public sealed class TableViewWithoutDraggingTests
         // The name column fills: no width of its own, but the others can be hidden from it.
         f.Window.RightClick(f.Header("name"));
         f.Session.PumpFrames(2);
-        Assert.Equal(["Size", "Owner"], f.Menu.Select(n => n.Name));
+        Assert.Equal(["Move left, Ctrl+Shift+←", "Move right, Ctrl+Shift+→", "Size", "Owner"], f.Menu.Select(n => n.Name));
         f.ClickItem("Owner");
         Assert.Null(f.Window.FindByAutomationId("column-owner"));
     }

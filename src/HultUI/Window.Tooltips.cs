@@ -79,11 +79,16 @@ public sealed partial class Window
     }
 
     /// <summary>Closes the topmost tooltip, a control's own (a chart's) included, for Escape: it stays
-    /// closed until the pointer or the focus comes to its owner anew. False when none is open.</summary>
+    /// closed until the pointer or the focus comes to its owner anew. False when none is open, or the key is
+    /// for what the tip is about (<see cref="TooltipElement.LeavesEscapeTo"/>).</summary>
     private bool DismissTooltip()
     {
         for (int i = _overlays.Count - 1; i >= 0; i--)
+        {
+            if (i < _overlays.Count && _overlays[i].Content is TooltipElement { LeavesEscapeTo: { } about }
+                && _focusManager.FocusedElement is { } focused && FocusTraversal.Encloses(about, focused)) continue;
             if (DismissTooltipAt(i)) return true;
+        }
         return false;
     }
 

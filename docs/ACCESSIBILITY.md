@@ -91,7 +91,8 @@ More: [Focus and keyboard](FOCUS.md), [Without dragging](DRAG-AND-DROP.md#withou
 | Where | Keys |
 |---|---|
 | Anything with a context menu | Menu, or Shift+F10 |
-| A table's header | Enter sorts. Ctrl+Left and Ctrl+Right change the column's width |
+| A table's header | Enter sorts. Ctrl+Left and Ctrl+Right change the column's width, Ctrl+Shift+Left and Ctrl+Shift+Right its place |
+| A table with cells that can be edited | F2 edits the selected row. In the cell Enter writes, Escape leaves it as it was, Tab goes to the next one |
 | A tab strip | Ctrl+Shift+PageUp and PageDown move the tab. Delete closes it |
 | A splitter | The arrow keys. Or a click on it, and a click where it should go |
 | A diagram | The arrow keys go between nodes. Shift and an arrow go through a node's edges, Enter follows one, Escape goes back |

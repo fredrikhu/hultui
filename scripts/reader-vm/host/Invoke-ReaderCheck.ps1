@@ -178,7 +178,13 @@ function Invoke-StepInput {
     if ($click) {
         $x = [int]$click.x; $y = [int]$click.y
         if ((Get-Field $click 'of' 'window') -eq 'window') { $x += $AppInfo.rect.left; $y += $AppInfo.rect.top }
-        Send-VmClick -X $x -Y $y
+        Send-VmClick -X $x -Y $y -Count ([int](Get-Field $click 'count' 1))
+    }
+    $drag = Get-Field $Step 'drag' $null
+    if ($drag) {
+        $dx = 0; $dy = 0
+        if ((Get-Field $drag 'of' 'window') -eq 'window') { $dx = $AppInfo.rect.left; $dy = $AppInfo.rect.top }
+        Send-VmDrag -X ([int]$drag.x + $dx) -Y ([int]$drag.y + $dy) -ToX ([int]$drag.toX + $dx) -ToY ([int]$drag.toY + $dy)
     }
 }
 

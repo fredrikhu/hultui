@@ -242,6 +242,7 @@ sealed class Words : IAccessibleTextSource
 sealed class Tables : Component
 {
     private readonly TableView<int> _short, _long;
+    private readonly Dictionary<int, string> _named = [];
 
     public Tables()
     {
@@ -251,7 +252,8 @@ sealed class Tables : Component
 
     private TableView<int> Make() => new(
     [
-        new() { Id = "name", Header = "Name", Width = 120, Frozen = true, Text = i => $"file {i}", Compare = (a, b) => a - b },
+        new() { Id = "name", Header = "Name", Width = 120, Frozen = true, Text = i => _named.GetValueOrDefault(i, $"file {i}"),
+            SetText = (i, text) => _named[i] = text, CanEdit = i => i != 1, Compare = (a, b) => a - b },
         new() { Id = "size", Header = "Size", Width = 100, Text = i => $"{i} KB" },
         new() { Id = "kind", Header = "Kind", Width = 300, Text = _ => "Text" },
     ], MarkDirty);

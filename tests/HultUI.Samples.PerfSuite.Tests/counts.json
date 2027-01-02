@@ -83,7 +83,7 @@
     "table/TableView 10k sort": {"bytes":1570256,"shaped":0,"builds":4,"elements":1156,"frames":4},
     "table/TableView 10k wheel": {"bytes":179632,"shaped":2,"builds":0,"elements":153,"frames":4},
     "table/TableView 1M wheel, unsorted": {"bytes":180176,"shaped":2,"builds":0,"elements":153,"frames":4},
-    "table/TableView 1M external sort": {"bytes":1186992,"shaped":0,"builds":8,"elements":1232,"frames":4,"figure":0,"figureUnit":"comparisons"},
+    "table/TableView 1M external sort": {"bytes":1199344,"shaped":0,"builds":8,"elements":1232,"frames":4,"figure":0,"figureUnit":"comparisons"},
     "table/TableView 10k resize column": {"bytes":1084672,"shaped":0,"builds":4,"elements":1156,"frames":4},
     "virtual/filter 1,000 item rows, rows follow their item": {"bytes":60864,"shaped":0,"builds":4,"elements":68,"frames":4,"figure":3,"figureUnit":"rows made"},
     "virtual/filter 1,000 item rows, rows carry their place": {"bytes":326592,"shaped":0,"builds":4,"elements":388,"frames":4,"figure":19,"figureUnit":"rows made"},

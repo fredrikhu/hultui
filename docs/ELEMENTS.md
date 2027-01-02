@@ -3368,8 +3368,8 @@ where they are.
 
 - **Columns** (`TableColumn<T>`): `Id` (names it in saved state), `Header`, a `Text` or a `Cell`
   element, `Width` or `Fill` (a share of what the fixed columns leave), `MinWidth`/`MaxWidth`,
-  `Align` (end for numbers), `Compare` (sortable when set), `FirstSort`, `Resizable`, `CanHide`,
-  `HiddenByDefault`, `Frozen`. Header and rows share one set of grid tracks — never `auto`, which would
+  `Align` (end for numbers), `Compare` (sortable when set), `FirstSort`, `Resizable`, `CanMove`, `CanHide`,
+  `HiddenByDefault`, `Frozen`, and for cells that are edited `SetText`, `EditText`, `Validate`, `CanEdit` and `Editor`. Header and rows share one set of grid tracks — never `auto`, which would
   size each row on its own — so a cell cannot drift from its header.
 - **Sorting:** a press on a sortable header (or Enter/Space on it) sorts by it, again the other
   way. `Sort(items)` is stable and memoized on the list's identity. `Group` pins rows whatever the
@@ -3415,12 +3415,18 @@ where they are.
   screen reader hears the width. `SetWidth` and `FitWidth` do it from code. Columns
   before the fill resize from their end edge, columns after it from their start edge — the fixed
   columns after a fill are pinned to the table's end, so their end edge cannot follow a drag.
+- **Order:** the user drags a header to a new place. A mark shows where it will go, and a table that scrolls
+  sideways scrolls as the drag gets near its edge. Ctrl+Shift+Left and Ctrl+Shift+Right on the focused header move its column one
+  place, and a screen reader hears where it is now ("Size, column 2 of 4"). `MoveColumn(id, place)` does it from code. A column with
+  `CanMove = false` stays where it is, and no other goes past it, so a first column that names the row stays first. Frozen
+  columns move among themselves, and the others among themselves.
 - **A header's context menu** (right click, long press, Menu or Shift+F10): "Wider", "Narrower" and
-  "Fit to content" for a fixed column that is `Resizable`, then the columns that can be hidden,
-  checked when shown. "Fit to content" is as wide as the header and the cells on screen need, within
+  "Fit to content" for a fixed column that is `Resizable`, "Move left" and "Move right" for one that can be moved, then the columns
+  that can be hidden, checked when shown. A finger moves a column from here: dragging a header with one scrolls the table. "Fit to content" is as wide as the header and the cells on screen need, within
   `MinWidth` and `MaxWidth`.
-- **State:** `State` (sort, dragged widths, hidden and shown columns) for a settings file;
-  `Restore` puts it back and skips columns that no longer exist; `StateChanged` runs when a click
+- **State:** `State` (sort, dragged widths, hidden and shown columns, the columns' order) for a settings file;
+  `Restore` puts it back and skips columns that no longer exist, and a column that is new in this version of the app
+  goes after the one it was declared after; `StateChanged` runs when a click
   or a drag settles, not on every move.
 - **Keyboard:** the headers that sort, resize or have a menu are Tab stops unless `HeadersTakeFocus`
   is off — off for a list that owns Tab itself, which then offers sorting, widths and hiding another
@@ -3441,9 +3447,63 @@ where they are.
   number of rows and columns, and each row as one stop. Give the list an `AccessibleName` ("Files"). Setting
   `.AccessibleRole(AccessibilityRole.List)` makes it a plain list again, and so does `RowsAreComposite`.
 
+**Editing cells in place.** A column with a `SetText` has cells the user can change. One cell is edited at a time, by a text
+field that takes its place in the row.
+
+```csharp
+new() { Id = "size", Header = "Size", Width = 90, Align = ColumnAlign.End,
+        Text = i => $"{i.Size} KB",
+        EditText = i => i.Size.ToString(),                              // what the editor starts with; Text when left out
+        Validate = (i, text) => int.TryParse(text, out var n) && n >= 0 ? null : "Enter a whole number.",
+        SetText = (i, text) => i.Size = int.Parse(text),
+        CanEdit = i => !i.IsFolder },                                   // every row's when left out
+```
+
+- **What starts it:** a double click or a double tap on the cell, or F2, which edits the selected row (the list's `SelectedIndex`, or its current row)
+  in the column that was edited last. With `EditTrigger = TableEditTrigger.Click` one click does, for a table that is filled in, and the
+  row still hears the click. With `None` only `BeginEdit(item, columnId)` does: for a "Rename" command, or to name a row just added,
+  which it scrolls into view. A double click that edits a cell is not heard by the row. On any other cell it is, so a file list can still
+  open the file.
+- **What ends it:**
+
+  | Key or action | Does |
+  |---|---|
+  | Enter | Writes the cell. The keyboard goes back to where it was before the edit |
+  | Escape | Leaves the cell as it was |
+  | Tab, Shift+Tab | Writes it and edits the next cell, or the one before, over the rows too. Past the last one Tab leaves the table |
+  | The focus goes elsewhere, or the row is scrolled out of view | Writes it |
+  | `CommitEdit()`, `CancelEdit()` | The same from code. Call `CommitEdit` before you save: it is false while a text is refused |
+
+- **Writing:** `SetText` runs once, with a text that is another than the one the edit began with and that `Validate` had nothing against. The
+  table is built again after it, and a sorted one moves the row to its new place. Rows that are records are replaced in your
+  list: `SetText = (row, text) => rows[rows.IndexOf(row)] = row with { Name = text }`.
+- **A refused text:** `Validate` returns what is wrong. The cell then stays open with a red ring and the words under it, and no other cell
+  can be edited until it is put right or Escape is pressed. It is asked when the user leaves the cell, and after that on
+  every change. A screen reader is told it as a form field's error.
+- **Rows that change meanwhile:** a build in the middle of an edit leaves the editor as it is, with its caret, its selection and its undo, also when
+  rows are added, sorted or moved. If your rows are made anew on each refresh (read from a server, a new record), set
+  `RowKey = row => row.Id`. Without it a row is its object, or one equal to it, and an edit ends unwritten when that is gone.
+- **Another editor:** `Editor` makes one, once for each edit. It writes `edit.Text`, and calls `edit.Commit()` when a choice is the answer.
+  `edit.TextField()` is the field a column has by itself, for setting it up.
+
+  ```csharp
+  Editor = edit =>
+  {
+      var kinds = Dropdown.New(["PDF", "Picture", "Text"], Array.IndexOf(["PDF", "Picture", "Text"], edit.Text));
+      kinds.OnSelectionChanged = i => { edit.Text = kinds.Items[i]; edit.Commit(); };
+      return kinds;
+  }
+  // or: Editor = edit => edit.TextField().MaxLength(40).SpellCheck()
+  ```
+- **A control that is always there** (a check box, a switch) needs none of this: put it in the column's `Cell`.
+- **Screen readers:** a cell that can be edited has an action for it: UI Automation's Invoke (NVDA+Enter) and AT-SPI's "edit". The editor is a
+  text field named by its column's header. The cells are still walked by the reader's own keys, and the arrow keys still move by row.
+- **Your own keys** keep working: a chord such as Ctrl+S in the editor reaches your handlers. What types, moves or deletes does not.
+
 **Looks** come from `Theme.Table` (`TableTheme`): header height, fill, hover, text colour, size,
 weight and letter spacing; the divider; cell padding (header and rows alike, so they line up);
-the sort mark; the grip's width; the frozen columns' fill.
+the sort mark; the grip's width; the frozen columns' fill. The cell being edited has a text field's fill
+(`Theme.TextInput`) and a ring in `Theme.FocusRing`, or in `Theme.ErrorColor`.
 
 ## 26. Tabs
 

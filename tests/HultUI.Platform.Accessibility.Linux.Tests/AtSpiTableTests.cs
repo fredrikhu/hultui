@@ -19,6 +19,8 @@ public class AtSpiTableTests
     private sealed class Columns(params int[] keys) : AccessibleColumns<string>
     {
         public ElementId Header;
+        /// <summary>The number of the column whose cells can be edited, but for those of "row 1".</summary>
+        public int Editable = -1;
         public override int Count => keys.Length;
         public override string HeaderOf(int column) => $"Column {keys[column]}";
         public override int KeyOf(int column) => keys[column];
@@ -26,6 +28,16 @@ public class AtSpiTableTests
         public override bool IsFrozen(int column) => false;
         public override (float Left, float Width) SpanOf(int column, float rowWidth) => (column * 100, 100);
         public override string? TextOf(string item, int column) => $"{item}/{keys[column]}";
+        public override bool CanEdit(string item, int column) => keys[column] == Editable && item != "row 1";
+    }
+
+    private sealed class Host : IAccessibilityActionHost
+    {
+        public readonly List<(ElementId Table, int Row, int Column)> Edits = [];
+        public void InvokeElement(ElementId id) { }
+        public void ToggleElement(ElementId id) { }
+        public void SelectElement(ElementId id) { }
+        public void EditCell(ElementId tableId, int row, int column) => Edits.Add((tableId, row, column));
     }
 
     private sealed class Scene
@@ -37,6 +49,7 @@ public class AtSpiTableTests
         public readonly SignalRecorder Recorder = new();
         public readonly LinuxAccessibilityBridge Bridge;
         public AccessibilityNode Now = null!;
+        public readonly Host Actions = new();
         /// <summary>The row whose cells have nodes, as the row that holds the focus has; -1 for none.</summary>
         public int Open = -1;
 
@@ -47,7 +60,7 @@ public class AtSpiTableTests
             List.AccessibleColumns = new Columns(0, 1, 2) { Header = Title.Id };
             Root.AddChild(Title);
             Root.AddChild(List);
-            Bridge = new LinuxAccessibilityBridge(new AtSpiServedItemsTests.Both(Client, Recorder));
+            Bridge = new LinuxAccessibilityBridge(new AtSpiServedItemsTests.Both(Client, Recorder), Actions);
             Apply();
         }
 
@@ -139,6 +152,45 @@ public class AtSpiTableTests
         Assert.Equal(Scene.Path(scene.Title.Id), AtSpiTable.HeaderPath(place.Table, 0));
         Assert.Null(AtSpiTable.HeaderPath(place.Table, 1));
         Assert.Null(AtSpiTable.PlaceOf(scene.Row(4), scene.Tree.Find));
+    }
+
+    /// <summary>A cell that can be edited has an action for it, by GTK's name, whether it has a node or not.</summary>
+    [Theory]
+    [InlineData(10)]
+    [InlineData(3_000)]
+    public void ACellThatCanBeEdited_HasAnActionForIt(int count)
+    {
+        var scene = new Scene(count);
+        scene.List.AccessibleColumns = new Columns(0, 1, 2) { Editable = 2 };
+        if (count < 2_000) scene.Open = 3;
+        scene.Apply();
+
+        var cell = scene.Tree.Find(scene.CellPath(5, 2))!;
+        Assert.Equal(("edit", "edit"), (cell.ActionName, cell.LocalizedActionName));
+        Assert.Contains(AtSpiConstants.ActionInterface, cell.Interfaces);
+        Assert.True(scene.Tree.DoAction(cell));
+        List<(ElementId, int, int)> edits = [(scene.List.Id, 5, 2)];
+        Assert.Equal(edits, scene.Actions.Edits);
+
+        foreach (var other in (string[])[scene.CellPath(5, 1), scene.CellPath(1, 2)])
+        {
+            Assert.DoesNotContain(AtSpiConstants.ActionInterface, scene.Tree.Find(other)!.Interfaces);
+            Assert.False(scene.Tree.DoAction(scene.Tree.Find(other)!));
+        }
+        if (count < 2_000)
+        {
+            Assert.True(scene.Tree.DoAction(scene.Tree.Find(scene.OpenCell(2))!));
+            Assert.False(scene.Tree.DoAction(scene.Tree.Find(scene.OpenCell(0))!));
+            edits.Add((scene.List.Id, 3, 2));
+        }
+        // By the column's own number, which it keeps as another is hidden.
+        scene.List.AccessibleColumns = new Columns(0, 2) { Editable = 2 };
+        scene.Open = -1;
+        scene.Apply();
+        Assert.True(scene.Tree.DoAction(scene.Tree.Find(scene.CellPath(5, 2))!));
+        edits.Add((scene.List.Id, 5, 2));
+        Assert.Equal(edits, scene.Actions.Edits);
+        Assert.False(scene.Tree.DoAction(cell));   // gone with its columns
     }
 
     [Fact]

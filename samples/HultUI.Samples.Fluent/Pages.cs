@@ -311,9 +311,11 @@ public static class Pages
                     .Children(F.Body(p, "Highlighted text")))));
 
         items.Add(Section(p, "Table",
-            Flex.Column(gap: 0).Height(250f).Children(
-                app.Downloads.Header(),
-                DownloadRows(app, p).FlexGrow(1))));
+            Flex.Column(gap: 12f).Children(
+                F.Secondary(p, "Double-click a name to change it, or press F2. Drag a header to move its column."),
+                Flex.Column(gap: 0).Height(250f).Children(
+                    app.Downloads.Header(),
+                    DownloadRows(app, p).FlexGrow(1)))));
 
         items.Add(Section(p, "Ranges",
             Flex.Column(gap: 16f).Children(
@@ -343,10 +345,16 @@ public static class Pages
     /// while the table has the keyboard. A screen reader reads the row, and its cells one by one.</summary>
     private static VirtualListElement<FluentApp.Download> DownloadRows(FluentApp app, FluentPalette p)
     {
-        var rows = app.Downloads.Sort(FluentApp.DownloadRows);
-        var list = app.Downloads.Body(FluentApp.DownloadRows)
+        var rows = app.Downloads.Sort(app.DownloadRows);
+        var list = app.Downloads.Body(app.DownloadRows)
             .SelectedIndex(Chosen())
             .SelectionHighlight(p.SubtleHover, 4f)
+            .RenderWith(row =>
+            {
+                var cells = app.Downloads.Row(row);
+                cells.On<PointerDownEvent>(_ => app.ChosenDownload = row);
+                return cells;
+            })
             .OnActivateItem(row => app.ChosenDownload = row)
             .OnKeyDown(e =>
             {

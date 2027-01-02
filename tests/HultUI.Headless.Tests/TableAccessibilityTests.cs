@@ -26,7 +26,7 @@ public sealed class TableAccessibilityTests : IDisposable
 
     /// <summary>Name (frozen), Size, a column of buttons with no text, Kind and a wide Notes: 120 + 90 + 80 +
     /// 110 + 300 px, in a list 400 px wide, whose header is the list's own.</summary>
-    private sealed class Page(int count, bool headerInList = true) : Component
+    private sealed class Page(int count, bool headerInList = true, bool editable = false) : Component
     {
         public readonly Entry[] Entries = [.. Enumerable.Range(0, count).Select(i => new Entry($"f{i}.txt", 100 + i))];
         public readonly Dictionary<string, ButtonElement> Buttons = [];
@@ -42,7 +42,8 @@ public sealed class TableAccessibilityTests : IDisposable
             new TableColumn<Entry> { Id = "open", Header = "Action", Width = 80, Cell = e =>
                 Buttons[e.Name] = Button.New("Open").OnClick(_ => { }) },
             new TableColumn<Entry> { Id = "kind", Header = "Kind", Width = 110, Text = _ => "File" },
-            new TableColumn<Entry> { Id = "notes", Header = "Notes", Width = 300, Text = e => "about " + e.Name },
+            new TableColumn<Entry> { Id = "notes", Header = "Notes", Width = 300, Text = e => "about " + e.Name,
+                SetText = editable ? (_, _) => { } : null, CanEdit = e => e.Size != 101 },
         ], MarkDirty);
 
         public override Element Build()
@@ -76,7 +77,7 @@ public sealed class TableAccessibilityTests : IDisposable
         public readonly Page Page;
         public readonly ComponentHost Host;
 
-        public Rig(int count = 50, bool headerInList = true)
+        public Rig(int count = 50, bool headerInList = true, bool editable = false)
         {
             var window = Session.Window.Window;
             var router = new AccessibilityActionRouter(window);
@@ -84,7 +85,7 @@ public sealed class TableAccessibilityTests : IDisposable
             window.SetUiaHostBridge(host);
             window.SetActionRouter(router);
             Bridge = new WindowsAccessibilityBridge(_hwnd.Handle, host);
-            Page = new Page(count, headerInList);
+            Page = new Page(count, headerInList, editable);
             Host = Page.Mount();
             Session.Window.SetRoot(Host);
             Session.Window.InstallAccessibilityBridge(_active = new Active(Bridge));
@@ -508,6 +509,29 @@ public sealed class TableAccessibilityTests : IDisposable
         Assert.Equal(["Name", "Size", "Action", "Kind", "Notes"], cells.Select(c => c.Headers().Single()));
         Assert.Equal((UiaInterop.UIA_TextControlTypeId, UiaInterop.UIA_CustomControlTypeId), (cells[1].Type, cells[2].Type));
         Assert.IsType<UiaTableCell>(rig.CellAt(3, 2)!.Logic);
+    }
+
+    /// <summary>A cell that can be edited is invoked for it, with a node or without, and no other cell is. It
+    /// says no value, which would be its name again; its editor does.</summary>
+    [WindowsTheory]
+    [InlineData(50)]
+    [InlineData(1_000)]
+    public void ACellThatCanBeEdited_IsInvokedForIt(int count)
+    {
+        using var rig = new Rig(count, editable: true);
+        Assert.Null(rig.CellAt(3, 3)!.Pattern<INativeInvoke>(UiaInterop.UIA_InvokePatternId));
+        Assert.Null(rig.CellAt(1, 4)!.Pattern<INativeInvoke>(UiaInterop.UIA_InvokePatternId));   // not this row's
+        Assert.Null(rig.CellAt(3, 4)!.Pattern<INativeValue>(UiaInterop.UIA_ValuePatternId));
+        Assert.Equal(0, rig.CellAt(3, 4)!.Pattern<INativeInvoke>(UiaInterop.UIA_InvokePatternId)!.Invoke());
+        rig.Session.PumpFrames(3);
+        Assert.Equal(("notes", "f3.txt"), (rig.Page.Table.Editing!.Column.Id, rig.Page.Table.Editing.Item.Name));
+        // Its row has the focus now, and so nodes for its cells.
+        var cell = rig.CellAt(3, 4)!;
+        Assert.IsType<UiaFragment>(cell.Logic);
+        Assert.NotNull(cell.Pattern<INativeInvoke>(UiaInterop.UIA_InvokePatternId));
+        var field = cell.Go(UiaInterop.NavigateDirection_FirstChild)!;
+        Assert.Equal(("Notes", UiaInterop.UIA_EditControlTypeId), (field.Name, field.Type));
+        Assert.NotNull(field.Pattern<INativeValue>(UiaInterop.UIA_ValuePatternId));
     }
 
     /// <summary>A table's keys are its app's, which move its cursor by row, and that is what a reader is

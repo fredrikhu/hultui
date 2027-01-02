@@ -547,6 +547,16 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             ? AccessibilityTreeBuilder.GetContentText(cell) : null;
     }
 
+    bool IAccessibleItemSource.CellIsEditable(int index, int column) =>
+        (uint)index < (uint)_items.Count && AccessibleColumns is AccessibleColumns<T> columns
+        && (uint)column < (uint)columns.Count && columns.CanEdit(_items[index], column);
+
+    void IAccessibleItemSource.EditCell(int index, int key)
+    {
+        if ((uint)index < (uint)_items.Count && AccessibleColumns is AccessibleColumns<T> columns
+            && columns.IndexOf(key) is >= 0 and var column) columns.Edit(_items[index], column);
+    }
+
     private static Element? CellIn(Element element, int column)
     {
         if (element.Semantics?.Column == column) return element;
@@ -724,8 +734,14 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         }
     }
 
+    /// <summary>A key that reached the list, for the table whose rows these are
+    /// (<see cref="Builders.TableView{T}.Body"/>): true when it used it. Not a handler of the app's
+    /// (<see cref="AppHasKeys"/>).</summary>
+    internal Func<KeyDownEvent, bool>? TableKey { get; set; }
+
     private protected override void OnKeyDown(KeyDownEvent e)
     {
+        if (TableKey?.Invoke(e) == true) return;
         if (ScrollSidewaysByKey(e)) return;
         if (!KeyboardScrollEnabled) { base.OnKeyDown(e); return; }
         if (!IsScrollKey(e)) return;   // not ours, or someone else's shortcut; let it bubble
@@ -1878,11 +1894,13 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// them, comes after the frame's accessibility phase: a tree built in that phase had the rows of
     /// the frame before, or none. Item rows are served from the data and need nothing here, but for
     /// a keyed row held back across an invalidation, which may be the one that holds the focus, and
-    /// a row a patch moved that holds it: that row is read through its elements, at its new item.
+    /// a row a patch moved or let go of that holds it: that row is read through its elements, at its
+    /// new item, and what had the focus in the one let go of may go on in the one made for it (the
+    /// editor of a table's cell).
     /// Only a listening reader's walks ask; the frame's drawing then finds the rows made.</summary>
     internal override void RealizeForAccessibility()
     {
-        if (RowsAreComposite || _retained is not null || MovingRowHoldsFocus()) UpdateContentSize();
+        if (RowsAreComposite || _retained is not null || StaleRowHoldsFocus()) UpdateContentSize();
     }
 
     /// <summary>The tint under the pointer (<see cref="HoverHighlight"/>) and the selection, when
@@ -2378,15 +2396,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return null;
     }
 
-    /// <summary>Whether the focus is in a row a patch moved, which the frame's accessibility tree
-    /// reads at its new item.</summary>
-    private bool MovingRowHoldsFocus()
-    {
-        if (_moving is not { Count: > 0 } moving || RowOfFocus() is not { } row) return false;
-        for (int m = 0; m < moving.Count; m++)
-            if (ReferenceEquals(moving[m].Element, row)) return true;
-        return false;
-    }
+    /// <summary>Whether the focus is in a row that stands for no item until the window is realized: one a
+    /// patch moved, which the frame's accessibility tree reads at its new item, or one let go of.</summary>
+    private bool StaleRowHoldsFocus() =>
+        _visibleStart < 0 && RowOfFocus() is { } row && row is not ListHeaderHost
+        && ((IAccessibleItemSource)this).ItemOfRow(row) < 0;
 
     /// <summary>Takes out of <see cref="_moving"/> a row made from an item equal to
     /// <paramref name="item"/> in the <paramref name="state"/> it is made in at its new index, or null. The search starts
@@ -2542,6 +2556,7 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
             // Handlers aren't copied on patch, but this flag gates the mounted
             // instance's own handler, so it has to ride across.
             KeyboardScrollEnabled = vl.KeyboardScrollEnabled;
+            TableKey = vl.TableKey;
             // The live multi-selection lives on the mounted instance (it's mutated
             // by AT, not rebuilt), so only adopt the rebuilt set when it carries one.
             if (vl._multiSelected.Count > 0)

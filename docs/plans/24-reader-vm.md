@@ -295,7 +295,8 @@ Delete the VM and its folder, then run §3.2 again. The downloads stay.
 - **The mouse** goes through `Msvm_SyntheticMouse` (absolute position, then a button), which the guest
   also sees as hardware. A check gives the point in pixels from the app window's top-left corner
   (`"of": "window"`); the runner reads the window's rectangle in the guest when it starts the app
-  (`app.json` in the check's folder).
+  (`app.json` in the check's folder). `"count": 2` double-clicks. `drag` has `x`, `y`, `toX` and `toY`, and moves between them
+  with the button down.
 - **Apps start** from the agent with their own command lines: Junction with fixture repository paths
   and a fixture settings file, Meridian on an empty store, the Fluent sample as is. Each starts at
   1440 × 900 with the software renderer (the guest has no GPU; HultUI falls back to it on its own).

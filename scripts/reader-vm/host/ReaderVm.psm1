@@ -340,6 +340,7 @@ $script:Vk = @{
 $script:NumpadScan = @{
     numpad7 = 0x47; numpad8 = 0x48; numpad9 = 0x49; numpad4 = 0x4B; numpad5 = 0x4C; numpad6 = 0x4D
     numpad1 = 0x4F; numpad2 = 0x50; numpad3 = 0x51; numpad0 = 0x52; numpaddecimal = 0x53
+    numpadenter = 0xE01C   # the one with the prefix: without it the code is the other Enter's
 }
 
 function Get-VmComputerSystem {
@@ -384,8 +385,10 @@ function Send-VmKey {
     foreach ($m in $mods) { Invoke-KeyboardMethod $kbd 'PressKey' $m; Start-Sleep -Milliseconds 20 }
     if ($script:NumpadScan.ContainsKey($names[-1])) {
         # TypeScancodes sends make then break (the code with bit 7 set).
-        $sc = [byte]$script:NumpadScan[$names[-1]]
-        $r = Invoke-CimMethod -InputObject $kbd -MethodName 'TypeScancodes' -Arguments @{ scanCodes = [byte[]]@($sc, ($sc -bor 0x80)) }
+        $scan = [int]$script:NumpadScan[$names[-1]]
+        $sc = $scan -band 0xFF
+        $codes = if ($scan -gt 0xFF) { @(0xE0, $sc, 0xE0, ($sc -bor 0x80)) } else { @($sc, ($sc -bor 0x80)) }
+        $r = Invoke-CimMethod -InputObject $kbd -MethodName 'TypeScancodes' -Arguments @{ scanCodes = [byte[]]$codes }
         if ($r.ReturnValue -ne 0) { throw "Msvm_Keyboard.TypeScancodes($sc) returned $($r.ReturnValue)" }
     }
     else {
@@ -418,15 +421,48 @@ function Send-VmText {
 function Send-VmClick {
     <#
     .SYNOPSIS
-    Moves the VM's virtual mouse to a point in guest screen pixels and clicks the left button.
+    Moves the VM's virtual mouse to a point in guest screen pixels and clicks the left button, or with
+    -Count 2 double-clicks it.
     #>
-    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [int]$Button = 1)
+    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [int]$Button = 1, [int]$Count = 1)
     $mouse = Get-VmMouse
     $r = Invoke-CimMethod -InputObject $mouse -MethodName SetAbsolutePosition -Arguments @{ horizontalPosition = $X; verticalPosition = $Y }
     if ($r.ReturnValue -ne 0) { throw "SetAbsolutePosition returned $($r.ReturnValue)" }
     Start-Sleep -Milliseconds 120
-    $r = Invoke-CimMethod -InputObject $mouse -MethodName ClickButton -Arguments @{ buttonIndex = [uint16]$Button }
-    if ($r.ReturnValue -ne 0) { throw "ClickButton returned $($r.ReturnValue)" }
+    for ($i = 0; $i -lt $Count; $i++) {
+        $r = Invoke-CimMethod -InputObject $mouse -MethodName ClickButton -Arguments @{ buttonIndex = [uint16]$Button }
+        if ($r.ReturnValue -ne 0) { throw "ClickButton returned $($r.ReturnValue)" }
+    }
+}
+
+function Send-VmDrag {
+    <#
+    .SYNOPSIS
+    Drags with the VM's virtual mouse from one point in guest screen pixels to another, in steps, with the
+    left button down.
+    #>
+    param([Parameter(Mandatory)][int]$X, [Parameter(Mandatory)][int]$Y, [Parameter(Mandatory)][int]$ToX,
+        [Parameter(Mandatory)][int]$ToY, [int]$Steps = 12)
+    $mouse = Get-VmMouse
+    $move = {
+        param($px, $py)
+        $r = Invoke-CimMethod -InputObject $mouse -MethodName SetAbsolutePosition -Arguments @{ horizontalPosition = [int]$px; verticalPosition = [int]$py }
+        if ($r.ReturnValue -ne 0) { throw "SetAbsolutePosition returned $($r.ReturnValue)" }
+    }
+    & $move $X $Y
+    Start-Sleep -Milliseconds 120
+    $r = Invoke-CimMethod -InputObject $mouse -MethodName PressButton -Arguments @{ buttonIndex = [uint16]1 }
+    if ($r.ReturnValue -ne 0) { throw "PressButton returned $($r.ReturnValue)" }
+    try {
+        for ($i = 1; $i -le $Steps; $i++) {
+            & $move ($X + ($ToX - $X) * $i / $Steps) ($Y + ($ToY - $Y) * $i / $Steps)
+            Start-Sleep -Milliseconds 40
+        }
+    }
+    finally {
+        $r = Invoke-CimMethod -InputObject $mouse -MethodName ReleaseButton -Arguments @{ buttonIndex = [uint16]1 }
+    }
+    if ($r.ReturnValue -ne 0) { throw "ReleaseButton returned $($r.ReturnValue)" }
 }
 
 # ---------------------------------------------------------------- looking at the guest's screen
@@ -483,5 +519,5 @@ Export-ModuleMember -Function Get-ReaderVmConfig, Write-HarnessLog, Enter-Timing
     Test-TimingLockBudget, Use-TimingLock, Get-ReaderVm, Start-ReaderVmBurst, Stop-ReaderVmBurst,
     Wait-ReaderVmHeartbeat, Get-ReaderCredential, Get-ReaderSession, Invoke-Guest, Invoke-GuestDesktop,
     Wait-GuestDesktopJob, Get-GuestTimeMs, Write-GuestMark, Get-VmComputerSystem, Get-VmKeyboard, Get-VmMouse,
-    ConvertTo-VirtualKey, Send-VmKey, Send-VmText, Send-VmClick, Save-VmThumbnail, Reset-ReaderGuest, Get-GuestAudioPeakDb,
+    ConvertTo-VirtualKey, Send-VmKey, Send-VmText, Send-VmClick, Send-VmDrag, Save-VmThumbnail, Reset-ReaderGuest, Get-GuestAudioPeakDb,
     Get-GuestUptimeMinutes
