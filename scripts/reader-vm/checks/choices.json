@@ -1,0 +1,67 @@
+{
+  "about": "The controls of a choice and of a range (docs/ELEMENTS.md, 33 to 36; plan 24, 7.17), on the Fluent sample's Controls gallery: a segmented switch, toggle buttons, a dropdown with several choices and a slider with two handles. NVDA says 'not selected' of a row of a list that is not chosen, and nothing of one that is, until that changes.",
+  "checks": [
+    {
+      "name": "fluent-segmented-and-toggles",
+      "proves": "a segmented switch is a named group of radio buttons whose arrow keys tell the newly chosen one, and is left by one Tab; a toggle button tells that it is one, whether it is pressed, and each change, with its name the same",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "controls gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000, "shot": true },
+        { "name": "tab-to-the-switch", "keys": ["Tab"], "repeatUntil": { "says": "calendar view", "max": 40 }, "waitMs": 1500, "shot": true, "dumpTree": true, "expect": { "says": ["calendar view", "week", "radio button"], "nvda": { "says": ["week", "checked", "2 of 3"] }, "narrator": { "says": ["week", "selected|checked"] } } },
+        { "name": "right-chooses-month", "keys": ["Right"], "shot": true, "expect": { "says": ["month"], "saysNot": ["not checked", "week"], "once": ["month"] } },
+        { "name": "right-goes-round", "keys": ["Right"], "expect": { "says": ["day"], "saysNot": ["not checked"] } },
+        { "name": "end", "keys": ["End"], "expect": { "says": ["month"] } },
+        { "name": "tab-to-bold", "keys": ["Tab"], "dumpTree": true, "expect": { "nvda": { "says": ["bold", "toggle button", "pressed"], "saysNot": ["not pressed"] }, "narrator": { "says": ["bold", "button"] } } },
+        { "name": "space-turns-it-off", "keys": ["Space"], "shot": true, "expect": { "nvda": { "says": ["not pressed"] }, "narrator": { "says": ["off|not pressed"] } } },
+        { "name": "enter-turns-it-on", "keys": ["Enter"], "expect": { "nvda": { "says": ["pressed"], "saysNot": ["not pressed"] }, "narrator": { "says": ["on|pressed"] } } },
+        { "name": "tab-to-italic", "keys": ["Tab"], "expect": { "says": ["italic"], "nvda": { "says": ["toggle button", "not pressed"] } } },
+        { "name": "back-past-bold", "keys": ["Shift+Tab", "Shift+Tab"], "keyGapMs": 2500, "expect": { "says": ["bold", "month"] } }
+      ]
+    },
+    {
+      "name": "fluent-multi-select",
+      "proves": "a dropdown with several choices tells its name and every choice; its list tells each row's name, place and whether it is chosen, and each change, and stays open; closing it tells the field with the new choices",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "controls gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-to-the-field", "keys": ["Tab"], "repeatUntil": { "says": "quiet days", "max": 45 }, "waitMs": 1500, "expect": { "says": ["quiet days", "combo box"], "nvda": { "says": ["saturday", "sunday"] } } },
+        { "name": "enter-opens", "keys": ["Enter"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": { "says": ["saturday", "6 of 7|six of seven"], "saysNot": ["not selected"] } },
+        { "name": "space-takes-the-tick", "keys": ["Space"], "waitMs": 2000, "shot": true, "expect": { "nvda": { "says": ["not selected"] }, "narrator": { "announced": true } } },
+        { "name": "space-puts-it-back", "keys": ["Space"], "waitMs": 2000, "expect": { "nvda": { "says": ["selected"], "saysNot": ["not selected"] }, "narrator": { "says": ["selected"] } } },
+        { "name": "down-to-a-chosen-one", "keys": ["Down"], "expect": { "says": ["sunday"], "saysNot": ["not selected"] } },
+        { "name": "home-to-one-not-chosen", "keys": ["Home"], "expect": { "says": ["monday"], "nvda": { "says": ["monday", "not selected", "1 of 7"] } } },
+        { "name": "enter-ticks-it", "keys": ["Enter"], "waitMs": 2000, "shot": true, "dumpTree": true, "expect": { "nvda": { "says": ["selected"], "saysNot": ["not selected"] }, "narrator": { "says": ["selected"] } } },
+        { "name": "ctrl-a-ticks-all", "keys": ["Ctrl+A"], "waitMs": 2500, "shot": true },
+        { "name": "ctrl-a-ticks-none", "keys": ["Ctrl+A"], "waitMs": 2500, "expect": { "announced": true } },
+        { "name": "t-finds-tuesday", "keys": ["t"], "waitMs": 2500, "expect": { "says": ["tuesday"] } },
+        { "name": "space-ticks-it", "keys": ["Space"], "waitMs": 2500, "expect": { "nvda": { "says": ["selected"], "saysNot": ["not selected"] }, "narrator": { "says": ["selected"] } } },
+        { "name": "escape-closes", "keys": ["Escape"], "waitMs": 2500, "shot": true, "expect": { "says": ["quiet days", "tuesday"], "saysNot": ["saturday"] } }
+      ]
+    },
+    {
+      "name": "fluent-range-slider",
+      "proves": "a slider with two handles is a named group of two sliders, each with its own name and value, and a move tells the new value of the one that moved, as far as it goes",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "controls gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-to-the-low-handle", "keys": ["Tab"], "repeatUntil": { "says": "active hours", "max": 60 }, "waitMs": 1500, "shot": true, "dumpTree": true, "expect": { "says": ["active hours", "from", "slider", "8|eight"] } },
+        { "name": "right", "keys": ["Right"], "shot": true, "expect": { "says": ["9|nine"] } },
+        { "name": "end-stops-at-the-other", "keys": ["End"], "shot": true, "expect": { "says": ["16|sixteen"] } },
+        { "name": "right-goes-no-further", "keys": ["Right"] },
+        { "name": "tab-to-the-high-handle", "keys": ["Tab"], "expect": { "says": ["to", "slider", "17|seventeen"], "saysNot": ["active hours"] } },
+        { "name": "end-goes-to-the-last", "keys": ["End"], "shot": true, "dumpTree": true, "expect": { "says": ["24"] } },
+        { "name": "left", "keys": ["Left"], "expect": { "says": ["23"] } },
+        { "name": "back-to-the-low-handle", "keys": ["Shift+Tab"], "expect": { "says": ["from", "slider", "16|sixteen"] } }
+      ]
+    }
+  ]
+}
