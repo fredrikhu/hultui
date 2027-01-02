@@ -226,6 +226,16 @@ public static class ElementExtensions
     public static TextAreaElement Highlights(this TextAreaElement el, IReadOnlyList<TextHighlight>? highlights) { el.Highlights = highlights; return el; }
     /// <summary>Makes the area as tall as its wrapped text; see <see cref="TextAreaElement.GrowsWithContent"/>.</summary>
     public static TextAreaElement GrowsWithContent(this TextAreaElement el, bool value = true) { el.GrowsWithContent = value; return el; }
+    /// <summary>With false, a long line stays one row and the area scrolls sideways; see
+    /// <see cref="TextAreaElement.WordWrap"/>.</summary>
+    public static TextAreaElement WordWrap(this TextAreaElement el, bool value) { el.WordWrap = value; return el; }
+    /// <summary>Numbers the lines, the first of them <paramref name="first"/>; see <see cref="TextAreaElement.LineNumbers"/>.</summary>
+    public static TextAreaElement LineNumbers(this TextAreaElement el, int first = 1) { el.LineNumbers = true; el.FirstLineNumber = first; return el; }
+    /// <summary>Tab puts an indent in and Shift+Tab takes one out: <paramref name="indent"/>, a tab or spaces, or
+    /// null for what the text is indented with; see <see cref="TextAreaElement.TabIndents"/>.</summary>
+    public static TextAreaElement TabIndents(this TextAreaElement el, string? indent = null) { el.TabIndents = true; el.Indent = indent; return el; }
+    /// <summary>A new line starts with the indent of the one before it; see <see cref="TextAreaElement.KeepsIndent"/>.</summary>
+    public static TextAreaElement KeepsIndent(this TextAreaElement el, bool value = true) { el.KeepsIndent = value; return el; }
     public static TextInputElement Spans(this TextInputElement el, IReadOnlyList<TextSpan>? spans) { el.Spans = spans; return el; }
     // Not named AtomicRuns: the property is a delegate, and el.AtomicRuns(fn) would invoke it.
     public static T FindAtomicRuns<T>(this T el, Func<string, IReadOnlyList<AtomicRun>?>? runs) where T : TextInputElement { el.AtomicRuns = runs; return el; }

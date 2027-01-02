@@ -119,6 +119,9 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     // This prevents scroll-wheel offset from being overridden every frame.
     private bool _needsScrollToCursor;
 
+    // A press put it there, where it shows: sideways, no more than that is scrolled to.
+    private bool _pressedCaret;
+
     private readonly TextUndoHistory _history = new();
 
     /// <summary>The value. Setting a different one from code also forgets the undo history —
@@ -406,29 +409,31 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     public bool IsDragging => _isDragging;
 
     // Scrollbar appearance — facades over the shared Scrollbar, which is where the arithmetic,
-    // the painting and the hover expansion live. A text area has one bar, vertical.
+    // the painting and the hover expansion live. This is the bar down the side; one that does not wrap has
+    // another along the bottom (_sideways), which looks as this one does.
     private readonly Scrollbar _bar = new();
+    private void BarsAlike() => _sideways?.Bar.CopyFrom(_bar);
 
-    public Color ScrollbarColor { get => _bar.TrackColor; set => _bar.TrackColor = value; }
+    public Color ScrollbarColor { get => _bar.TrackColor; set { _bar.TrackColor = value; BarsAlike(); } }
     /// <summary>See <see cref="ScrollViewElement.ScrollbarThumbColor"/>.</summary>
-    public Color ScrollbarThumbColor { get => _bar.ThumbColor; set => _bar.ThumbColor = value; }
-    public float ScrollbarWidth { get => _bar.Width; set => _bar.Width = value; }
+    public Color ScrollbarThumbColor { get => _bar.ThumbColor; set { _bar.ThumbColor = value; BarsAlike(); } }
+    public float ScrollbarWidth { get => _bar.Width; set { _bar.Width = value; BarsAlike(); } }
 
     /// <summary>See <see cref="ScrollViewElement.ScrollbarExpandOnHover"/>.</summary>
-    public bool ScrollbarExpandOnHover { get => _bar.ExpandOnHover; set => _bar.ExpandOnHover = value; }
+    public bool ScrollbarExpandOnHover { get => _bar.ExpandOnHover; set { _bar.ExpandOnHover = value; BarsAlike(); } }
 
     /// <summary>See <see cref="ScrollViewElement.ScrollbarExpandedWidth"/>.</summary>
-    public float ScrollbarExpandedWidth { get => _bar.ExpandedWidth; set => _bar.ExpandedWidth = value; }
+    public float ScrollbarExpandedWidth { get => _bar.ExpandedWidth; set { _bar.ExpandedWidth = value; BarsAlike(); } }
 
     /// <summary>See <see cref="ScrollViewElement.ScrollbarTrackHoverColor"/>.</summary>
-    public Color? ScrollbarTrackHoverColor { get => _bar.TrackHoverColor; set => _bar.TrackHoverColor = value; }
+    public Color? ScrollbarTrackHoverColor { get => _bar.TrackHoverColor; set { _bar.TrackHoverColor = value; BarsAlike(); } }
 
     /// <summary>See <see cref="ScrollViewElement.ScrollbarExpandDuration"/>.</summary>
-    public float ScrollbarExpandDuration { get => _bar.ExpandDuration; set => _bar.ExpandDuration = value; }
+    public float ScrollbarExpandDuration { get => _bar.ExpandDuration; set { _bar.ExpandDuration = value; BarsAlike(); } }
 
     /// <summary>Corner radius of the track and thumb; defaults to half the width, the same pill
     /// <see cref="ScrollViewElement.ScrollbarRadius"/> draws. Set 0 for square ends.</summary>
-    public float ScrollbarRadius { get => _bar.Radius; set => _bar.Radius = value; }
+    public float ScrollbarRadius { get => _bar.Radius; set { _bar.Radius = value; BarsAlike(); } }
     public float ScrollSpeed { get; set; } = 40f;
 
     /// <summary>
@@ -451,6 +456,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     protected internal override void ApplyTheme(Theme theme)
     {
         _bar.ThemeThumb = theme.ScrollThumb;
+        if (_sideways is { } sideways) sideways.Bar.ThemeThumb = theme.ScrollThumb;
         var ti = theme.TextInput;
         var s = _style;
         CornerRadius = s?.CornerRadius ?? ti.CornerRadius;
@@ -477,6 +483,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         FocusUnderlineThickness = s?.FocusUnderlineThickness ?? ti.FocusUnderlineThickness;
         FocusBackground = s?.FocusBackground ?? ti.FocusBackground;
         PlaceholderColor = s?.Placeholder ?? ti.PlaceholderColor ?? theme.Secondary;
+        LineNumberColor = s?.LineNumber ?? ti.LineNumberColor ?? PlaceholderColor;
         SelectionColor = s?.Selection ?? ti.SelectionColor ?? theme.Selection;
         CursorColor = s?.Cursor ?? ti.CursorColor ?? theme.TextColor;
         if (_spelling is { } spelling) spelling.Color = theme.ErrorColor;
@@ -502,6 +509,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             _focused = false;
             _history.Seal();
             _spelling?.DoneTyping();
+            TabIsIndentOnReturn();
             CancelComposition();
             MarkPaintDirty();
         });
@@ -514,7 +522,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         OnOwn<ScrollEvent>(OnScroll);
     }
 
-    private protected override Func<IReadOnlyList<ContextMenuItem>>? OwnContextMenuItems() => BuildContextMenuItems;
+    private protected override Func<IReadOnlyList<ContextMenuItem>>? OwnContextMenuItems() => MenuWithTabItem;
 
     private IReadOnlyList<ContextMenuItem> BuildContextMenuItems()
     {
@@ -575,6 +583,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         _linesValid = false;
         _widthsText = null;
         _lineHeight = 0;
+        if (_lineNumbers is { } numbers) numbers.Digit = 0;
     }
 
     private void InvalidateLines()
@@ -632,8 +641,10 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         _measureCtx = ctx;
         try
         {
-            int rows = Math.Max(1, GetLineStarts(availableWidth, style).Count);
-            return new Size(availableWidth, rows * lh);
+            int rows = Math.Max(1, GetLineStarts(WrapWidthIn(availableWidth), style).Count);
+            // With room for the bar along the bottom whether or not a line is long enough for it now: a line
+            // typed past the edge moves nothing below the area.
+            return new Size(availableWidth, rows * lh + (_sideways?.Bar.Width ?? 0f));
         }
         finally
         {
@@ -711,7 +722,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
         // Many rows replaced: their wrapped lines, by their text, for the lines that replace
         // them to find. An edit typed replaces a row or a few, and searches them.
-        bool lookUp = sameWidth && kept.Same && tail - head >= ReplacedLines.ManyRows && oldText is not null;
+        bool lookUp = sameWidth && kept.Same && tail - head >= ReplacedLines.ManyRows && oldText is not null && WordWrap;
         if (lookUp)
             (_replaced ??= new()).Begin(starts, head, tail, oldText!);
 
@@ -737,7 +748,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             if (head == 0 && starts.Capacity < kept.Count) starts.Capacity = kept.Count;
             try
             {
-                WrapLines(starts, front, from, kept.Count - back, wrapWidth, style, ranged);
+                FindRows(starts, front, from, kept.Count - back, wrapWidth, style, ranged);
             }
             finally
             {
@@ -756,7 +767,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             touched.EnsureCapacity(kept.Count - back - front);
             try
             {
-                WrapLines(touched, front, from, kept.Count - back, wrapWidth, style, ranged: false);
+                FindRows(touched, front, from, kept.Count - back, wrapWidth, style, ranged: false);
             }
             finally
             {
@@ -769,7 +780,14 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         // A document much shorter than the last does not keep the last one's room.
         if (starts.Capacity > 4 * starts.Count + 1024)
             starts.Capacity = starts.Count + starts.Count / 4 + 16;
+        if (_sideways is { } sideways) sideways.Widest = Widest(_lineWidths.AsSpan(0, _lineWidthCount));
         return starts;
+    }
+
+    private void FindRows(List<int> into, int line, int pos, int endLine, float wrapWidth, ResolvedInheritedStyle style, bool ranged)
+    {
+        if (WordWrap) WrapLines(into, line, pos, endLine, wrapWidth, style, ranged);
+        else TakeLines(into, line, pos, endLine, style);
     }
 
     // Appends the rows of hard lines [line..endLine) to `into`, the first of them starting at
@@ -1858,6 +1876,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         // An input method's edit, which the window applies whole (ApplyInputMethodEdit).
         if (!_focused || ReadOnly || evt.IsInputMethodEdit) return;
         _composition.Clear();
+        TabIsIndentAgain();
         if (Replace(SelectionStart, SelectionEnd, evt.Text, TextUndoHistory.EditKind.Typing)) NotifyChanged();
         MarkPaintDirty();
     }
@@ -1932,6 +1951,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         bool shift = evt.Modifiers.HasFlag(KeyModifiers.Shift);
         bool ctrl = evt.Modifiers.HasFlag(KeyModifiers.Ctrl);
 
+        if (OnIndentKey(evt)) return;
+
         // By the letter on the key, not its position — see TextInputElement.OnKeyDown.
         if (ctrl && TryLetterShortcut(evt.ShortcutLetter, shift))
         {
@@ -1943,21 +1964,23 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
         switch (evt.Key)
         {
+            // In a read-only viewer there's no visible caret to chase, so plain
+            // navigation scrolls the content like a pager (matching the old keyboard
+            // scroll). Shift+navigation still moves the caret to extend a selection.
             case KeyCode.Left:
+                if (ReadOnly && !shift && !WordWrap) { ScrollSidewaysTo(ScrollOffsetX - ScrollSpeed); break; }
                 if (ctrl) MoveCursorWordLeft(shift);
                 else MoveCursor(-1, shift);
                 _preferredX = -1;
                 break;
 
             case KeyCode.Right:
+                if (ReadOnly && !shift && !WordWrap) { ScrollSidewaysTo(ScrollOffsetX + ScrollSpeed); break; }
                 if (ctrl) MoveCursorWordRight(shift);
                 else MoveCursor(1, shift);
                 _preferredX = -1;
                 break;
 
-            // In a read-only viewer there's no visible caret to chase, so plain
-            // navigation scrolls the content like a pager (matching the old keyboard
-            // scroll). Shift+navigation still moves the caret to extend a selection.
             case KeyCode.Up:
                 if (ReadOnly && !shift) { ScrollLines(-1); break; }
                 MoveCursorVertical(-1, shift);
@@ -1979,7 +2002,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 break;
 
             case KeyCode.Home:
-                if (ReadOnly && !shift) { _scrollOffsetY = 0; break; }
+                if (ReadOnly && !shift) { _scrollOffsetY = 0; ScrollOffsetX = 0; break; }
                 if (ctrl)
                     MoveCursorTo(0, shift);
                 else
@@ -2000,7 +2023,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 // Enter and Shift+Enter break the line. With Ctrl or Alt it is the app's (a send
                 // or a submit): it inserted a newline as well, into the text it was sending.
                 if (ReadOnly || (evt.Modifiers & (KeyModifiers.Ctrl | KeyModifiers.Alt | KeyModifiers.Super)) != 0) return;
-                if (Replace(SelectionStart, SelectionEnd, "\n", TextUndoHistory.EditKind.Typing)) NotifyChanged();
+                var (breakStart, breakEnd, lineBreak) = LineBreak();
+                if (Replace(breakStart, breakEnd, lineBreak, TextUndoHistory.EditKind.Typing)) NotifyChanged();
                 break;
 
             case KeyCode.Backspace:
@@ -2009,7 +2033,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                     DeleteSelection();
                 else if (_cursorPos > 0)
                 {
-                    int target = ctrl ? FindWordBoundaryLeft(_cursorPos) : StepLeft(_cursorPos);
+                    int target = ctrl ? FindWordBoundaryLeft(_cursorPos) : BackspaceFrom(_cursorPos);
                     Replace(target, _cursorPos, "", TextUndoHistory.EditKind.DeleteBackward);
                 }
                 _preferredX = -1;
@@ -2104,6 +2128,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
     private void OnPointerDown(PointerDownEvent evt)
     {
+        TabIsIndentAgain();
         if (evt.Button == PointerEvent.RightButton)
         {
             // The menu that opens next is about what is under the pointer: a press outside the selection
@@ -2144,12 +2169,23 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// the line around it for a double or triple press; Shift moves the caret alone.</summary>
     private void PlaceCaretAt(Point position, int clickCount, KeyModifiers modifiers)
     {
-        int pos = PositionFromPoint(PointerToLayout(position));
+        var at = PointerToLayout(position);
+        int pos = PositionFromPoint(at);
         _dragUnit = DragSelection.UnitFor(clickCount);
         bool shift = modifiers.HasFlag(KeyModifiers.Shift);
+        if (_lineNumbers is { } numbers)
+        {
+            numbers.Pressed = IsOnLineNumbers(at);
+            if (numbers.Pressed) _dragUnit = SelectionUnit.Line;
+        }
         if (shift && _dragUnit == SelectionUnit.Character)
         {
             _cursorPos = pos;
+        }
+        else if (shift && _lineNumbers is { Pressed: true })
+        {
+            _dragAnchor = (_selectionStart, _selectionStart);
+            (_selectionStart, _cursorPos) = DragSelection.Extend(_dragAnchor, UnitRangeAt(pos));
         }
         else
         {
@@ -2160,6 +2196,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         _spelling?.DoneTyping();
         _preferredX = -1;
         _needsScrollToCursor = true;
+        _pressedCaret = true;
         MarkPaintDirty();
         CaretMoved();
     }
@@ -2195,6 +2232,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 // Visual lines: what is selected is the row that was clicked, which on
                 // wrapped text is not the whole logical line. The trailing break is part of
                 // it, so dragging down adds whole rows rather than row-plus-newline halves.
+                // A line number is the whole line's.
+                if (_lineNumbers is { Pressed: true }) return HardLineAt(pos);
                 var style = ResolvedInherited;
                 float wrapWidth = GetWrapWidth();
                 var (line, _) = CursorToLineCol(pos, wrapWidth, style);
@@ -2222,20 +2261,20 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         CaretMoved();
     }
 
-    /// <summary>Vertical only, and handed on at either end — see
-    /// <see cref="ScrollEvent.Consume"/>. Wrapped text has no sideways axis, so horizontal
-    /// motion always goes to whatever is around the area.</summary>
+    /// <summary>Handed on at either end — see <see cref="ScrollEvent.Consume"/>. Wrapped text has no
+    /// sideways axis, so its horizontal motion always goes to whatever is around the area.</summary>
     private void OnScroll(ScrollEvent evt)
     {
         if (!evt.IsFor(this)) return;
-        float dy = evt.RemainingDeltaY;
-        if (dy == 0) return;
+        float dx = WordWrap ? 0 : evt.RemainingDeltaX, dy = evt.RemainingDeltaY;
+        if (dx == 0 && dy == 0) return;
 
+        bool movedX = dx != 0 && ScrollSidewaysTo(ScrollOffsetX - dx * ScrollSpeed);
         float before = _scrollOffsetY;
-        _scrollOffsetY = Math.Clamp(before - dy * ScrollSpeed, 0, MaxScrollY());
-        bool moved = _scrollOffsetY != before;
-        if (moved) MarkPaintDirty();
-        evt.Consume(this, movedX: false, movedY: moved);
+        if (dy != 0) _scrollOffsetY = Math.Clamp(before - dy * ScrollSpeed, 0, MaxScrollY());
+        bool movedY = _scrollOffsetY != before;
+        if (movedY) MarkPaintDirty();
+        evt.Consume(this, movedX, movedY);
     }
 
     /// <summary>Current vertical scroll offset in pixels. Setting it clamps to the
@@ -2257,36 +2296,39 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     /// <inheritdoc cref="ScrollViewElement.MiddleClickAutoScroll"/>
     public bool MiddleClickAutoScroll { get; set; } = true;
 
-    /// <summary>Whether the text is taller than the box holding it. Horizontal never counts:
-    /// the area wraps to its width, so there is no sideways axis to scroll.</summary>
-    public bool CanAutoScroll => TotalContentHeight() > Layout.AbsoluteContentBox.Height + 0.5f;
+    /// <summary>Whether the text is taller than the box holding it, or wider where it does not wrap
+    /// (<see cref="WordWrap"/>).</summary>
+    public bool CanAutoScroll =>
+        TotalContentHeight() > Layout.AbsoluteContentBox.Height + 0.5f || ScrollsSideways;
 
-    /// <summary>Moves the view down by <paramref name="dy"/>. The horizontal delta is
-    /// discarded rather than ignored quietly for lack of a use: wrapped text has no
-    /// overflow to the right to reach.</summary>
+    /// <summary>Moves the view down by <paramref name="dy"/>, and right by <paramref name="dx"/> where the
+    /// text does not wrap: wrapped text has no overflow to the right to reach.</summary>
     public bool ScrollBy(float dx, float dy)
     {
         float before = _scrollOffsetY;
         ScrollOffsetY = before + dy;
-        return _scrollOffsetY != before;
+        return ScrollSidewaysTo(ScrollOffsetX + dx) | _scrollOffsetY != before;
     }
 
-    // ---- Pan (IPanScrollable): a finger's scroll, vertical only, as the wheel's ----
+    // ---- Pan (IPanScrollable): a finger's scroll, as the wheel's ----
 
-    bool IPanScrollable.CanPan(PanAxis axis, int direction) =>
-        axis != PanAxis.Horizontal && (direction > 0 ? _scrollOffsetY < MaxScrollY() - 0.01f : _scrollOffsetY > 0.01f);
+    bool IPanScrollable.CanPan(PanAxis axis, int direction)
+    {
+        var (at, end) = axis == PanAxis.Horizontal ? (ScrollOffsetX, MaxScrollX()) : (_scrollOffsetY, MaxScrollY());
+        return direction > 0 ? at < end - 0.01f : at > 0.01f;
+    }
 
     Point IPanScrollable.PanBy(float dx, float dy)
     {
-        float before = _scrollOffsetY;
-        ScrollOffsetY = before + dy;
-        return new Point(0, _scrollOffsetY - before);
+        float beforeX = ScrollOffsetX, before = _scrollOffsetY;
+        ScrollBy(dx, dy);
+        return new Point(ScrollOffsetX - beforeX, _scrollOffsetY - before);
     }
 
     Point IPanScrollable.PanOffset
     {
-        get => new(0, _scrollOffsetY);
-        set => ScrollOffsetY = value.Y;
+        get => new(ScrollOffsetX, _scrollOffsetY);
+        set => (ScrollOffsetX, ScrollOffsetY) = (value.X, value.Y);
     }
 
     /// <summary>Largest valid vertical scroll offset (content height minus viewport).</summary>
@@ -2318,9 +2360,16 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         var style = ResolvedInherited;
         float lh = GetLineHeight(style);
         if (lh <= 0) return;
-        var (row, _) = CursorToLineCol(Math.Clamp(offset, 0, _text.Length), GetWrapWidth(), style);
-        float viewport = Layout.AbsoluteContentBox.Height;
+        offset = SnapToBoundary(Math.Clamp(offset, 0, _text.Length));
+        var (row, _) = CursorToLineCol(offset, GetWrapWidth(), style);
+        float viewport = Layout.AbsoluteContentBox.Height - BottomBar();
         float top = row * lh;
+        if (!WordWrap)
+        {
+            var (lineStart, lineEnd) = VisualLineRange(GetLineStarts(NoWrap, style), row);
+            // What comes after it is what the caller is showing: a match's start alone would say little.
+            RevealSideways(CaretXOnLine(row, lineStart, lineEnd, Math.Min(offset, lineEnd), style), 8 * style.FontSize);
+        }
 
         if (top < _scrollOffsetY)
             _scrollOffsetY = top;
@@ -2387,13 +2436,13 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     {
         var contentBox = Layout.AbsoluteContentBox;
         var style = ResolvedInherited;
-        float wrapWidth = contentBox.Width;
+        float wrapWidth = WrapWidthIn(contentBox.Width);
         var starts = GetLineStarts(wrapWidth, style);
         float lh = GetLineHeight(style);
         index = Math.Clamp(index, 0, _text.Length);
         var (line, _) = CursorToLineCol(index, wrapWidth, style);
         var (lineStart, lineEnd) = VisualLineRange(starts, line);
-        float x = CaretLeft(contentBox, CaretXOnLine(lineStart, lineEnd, index, style));
+        float x = CaretLeft(TextBox(contentBox), CaretXOnLine(lineStart, lineEnd, index, style));
         return new Rect(x, contentBox.Y + line * lh - _scrollOffsetY, CursorWidth, lh);
     }
 
@@ -2472,10 +2521,10 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     private bool _draggingScrollbar;
     private float _scrollbarGrabOffset;   // pointer Y minus thumb top at grab time
 
-    public bool IsDraggingScrollbar => _draggingScrollbar;
+    public bool IsDraggingScrollbar => _draggingScrollbar || _sideways is { DraggingBar: true };
 
     private float TotalContentHeight() =>
-        LineCount(GetWrapWidth(), ResolvedInherited) * GetLineHeight(ResolvedInherited);
+        LineCount(GetWrapWidth(), ResolvedInherited) * GetLineHeight(ResolvedInherited) + BottomBar();
 
     // The window's point against the bar where it is drawn (ScreenContentBox), not its layout
     // box: layout is unscrolled, so inside a scrolled page the layout box is as far below the
@@ -2495,28 +2544,56 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 _scrollOffsetY = trackOffset;
                 MarkPaintDirty();
                 return true;
+        }
+        if (!ScrollsSideways) return false;
+        var sideways = _sideways!;
+        switch (sideways.Bar.HitTest(TextBox(ScreenContentBox), SidewaysExtent(), sideways.Offset, position,
+            vertical: false, out grab, out trackOffset))
+        {
+            case ScrollbarHit.Thumb:
+                sideways.DraggingBar = true;
+                sideways.GrabOffset = grab;
+                return true;
+            case ScrollbarHit.Track:
+                ScrollOffsetX = trackOffset;
+                return true;
             default:
                 return false;
         }
     }
 
-    public bool IsPointOverScrollbar(Point position) =>
+    public bool IsPointOverScrollbar(Point position) => IsOverSideBar(position) || IsOverBottomBar(position);
+
+    private bool IsOverSideBar(Point position) =>
         _bar.Contains(ScreenContentBox, TotalContentHeight(), position, vertical: true);
+
+    private bool IsOverBottomBar(Point position) =>
+        ScrollsSideways && _sideways!.Bar.Contains(TextBox(ScreenContentBox), SidewaysExtent(), position, vertical: false);
 
     /// <summary>See <see cref="IScrollbarDraggable.SetScrollbarHover"/> — the window decides this
     /// by geometry, because the bar is painted over the text it scrolls.</summary>
-    public void SetScrollbarHover(Point? position) =>
-        _bar.SetHover(position is { } p && IsPointOverScrollbar(p), this);
+    public void SetScrollbarHover(Point? position)
+    {
+        _bar.SetHover(position is { } p && IsOverSideBar(p), this);
+        _sideways?.Bar.SetHover(position is { } q && IsOverBottomBar(q), this);
+    }
 
     public void UpdateScrollbarDrag(Point position)
     {
+        if (_sideways is { DraggingBar: true } sideways)
+            ScrollOffsetX = sideways.Bar.OffsetFromDrag(
+                TextBox(ScreenContentBox), SidewaysExtent(), position, sideways.GrabOffset, vertical: false);
         if (!_draggingScrollbar) return;
         _scrollOffsetY = _bar.OffsetFromDrag(
             ScreenContentBox, TotalContentHeight(), position, _scrollbarGrabOffset, vertical: true);
         MarkPaintDirty();
     }
 
-    public void EndScrollbarDrag() => _draggingScrollbar = false;
+    public void EndScrollbarDrag()
+    {
+        _draggingScrollbar = false;
+        if (_sideways is { } sideways) sideways.DraggingBar = false;
+    }
 
     // ──── Cursor Movement ────
 
@@ -2560,7 +2637,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         var starts = GetLineStarts(GetWrapWidth(), style);
         var (line, _) = CursorToLineCol(_cursorPos, GetWrapWidth(), style);
         var (lineStart, lineEnd) = VisualLineRange(starts, line);
-        if (lineEnd <= lineStart) return false;
+        if (lineEnd <= lineStart || RowAdvance(lineStart, lineEnd, style) > 0) return false;
 
         if (!_renderCtx.TryMoveCaretVisually(
                 _text[lineStart..lineEnd], style, _cursorPos - lineStart, right, out int rel))
@@ -2664,7 +2741,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     private float GetWrapWidth()
     {
         float w = Layout.AbsoluteContentBox.Width;
-        return w > 0 ? w : 200f; // fallback for pre-layout
+        return WrapWidthIn(w > 0 ? w : 200f); // fallback for pre-layout
     }
 
     // A point in layout space: a pointer's goes through PointerToLayout first, as layout is
@@ -2681,7 +2758,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         float localY = layoutPoint.Y - contentBox.Y + _scrollOffsetY;
         int line = Math.Clamp((int)(localY / lh), 0, starts.Count - 1);
 
-        float localX = layoutPoint.X - contentBox.X;
+        float localX = layoutPoint.X - TextBox(contentBox).X + ScrollOffsetX;
         int lineStart = starts[line];
         int lineEnd = line + 1 < starts.Count ? starts[line + 1] : _text.Length;
         if (lineEnd > lineStart && lineEnd <= _text.Length && _text[lineEnd - 1] == '\n')
@@ -2696,6 +2773,9 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     private int HitTestLinePosition(int lineStart, int lineEnd, float x, ResolvedInheritedStyle style)
     {
         if (lineStart >= lineEnd) return lineStart;
+
+        if (RowAdvance(lineStart, lineEnd, style) is > 0 and var advance)
+            return lineStart + Math.Clamp((int)MathF.Round(x / advance), 0, lineEnd - lineStart);
 
         if (_renderCtx is not null)
             return lineStart + _renderCtx.TextOffsetAtX(_text[lineStart..lineEnd], style, x);
@@ -2728,13 +2808,17 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     private float CaretXOnLine(int line, int lineStart, int lineEnd, int pos, ResolvedInheritedStyle style)
         => _renderCtx is null
             ? MeasureSubstring(lineStart, pos - lineStart, style)
+            : RowAdvance(lineStart, lineEnd, style) is > 0 and var advance
+            ? (pos - lineStart) * advance
             : _renderCtx.TextCaretX(LineText(line, lineStart, lineEnd), style, pos - lineStart);
 
     // Where the caret is drawn for an x on its row: inside the box, at its edge after white space that hangs
     // past it (RowEnd), as browsers draw it. Outside, it would be clipped, and gone after a space typed at
     // the end of a full row.
-    private float CaretLeft(Rect contentBox, float x) =>
-        contentBox.X + Math.Max(0f, Math.Min(x, contentBox.Width - CursorWidth));
+    // One that does not wrap scrolls to it.
+    private float CaretLeft(Rect textBox, float x) =>
+        _sideways is { } sideways ? textBox.X + x - sideways.Offset
+            : textBox.X + Math.Max(0f, Math.Min(x, textBox.Width - CursorWidth));
 
     /// <summary>Visual x-ranges covering <c>[from, to)</c> on one visual line.</summary>
     private IReadOnlyList<TextRangeBox> SelectionRangesOnLine(
@@ -2747,6 +2831,8 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             float b = MeasureSubstring(lineStart, to - lineStart, style);
             return b > a ? [new TextRangeBox(a, b)] : [];
         }
+        if (RowAdvance(lineStart, lineEnd, style) is > 0 and var advance)
+            return [new TextRangeBox((from - lineStart) * advance, (to - lineStart) * advance)];
         return _renderCtx.TextSelectionRanges(
             LineText(line, lineStart, lineEnd), style, from - lineStart, to - lineStart);
     }
@@ -2767,9 +2853,13 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     internal override float? MeasureBaseline(Size borderBox, IMeasureContext ctx) =>
         ContentTop + ctx.MeasureFirstBaseline("X", ResolvedInherited, float.PositiveInfinity, 1);
 
-    /// <summary>The box's — the text is clipped to it — while the scrollbar fits inside it.</summary>
-    public override Rect? PaintBounds(IRenderContext ctx) =>
-        _bar.PaintsInside(Layout.AbsoluteContentBox, vertical: true) ? base.PaintBounds(ctx) : null;
+    /// <summary>The box's — the text is clipped to it — while the scrollbars fit inside it.</summary>
+    public override Rect? PaintBounds(IRenderContext ctx)
+    {
+        var box = Layout.AbsoluteContentBox;
+        return _bar.PaintsInside(box, vertical: true) && _sideways?.Bar.PaintsInside(TextBox(box), vertical: false) != false
+            ? base.PaintBounds(ctx) : null;
+    }
 
     public override void Render(IRenderContext ctx)
     {
@@ -2799,11 +2889,12 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
 
         var contentBox = Layout.AbsoluteContentBox;
         var style = ResolvedInherited;
-        float wrapWidth = contentBox.Width;
+        float wrapWidth = WrapWidthIn(contentBox.Width);
         var starts = GetLineStarts(wrapWidth, style);
         float lh = GetLineHeight(style);
         int lineCount = starts.Count;
-        float totalHeight = lineCount * lh;
+        float bottomBar = BottomBar();
+        float totalHeight = lineCount * lh + bottomBar;
 
         float maxScroll = Math.Max(0, totalHeight - contentBox.Height);
         int cursorLine = -1;
@@ -2816,28 +2907,40 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             float cursorY = cursorLine * lh;
             if (cursorY - _scrollOffsetY < 0)
                 _scrollOffsetY = cursorY;
-            if (cursorY + lh - _scrollOffsetY > contentBox.Height)
-                _scrollOffsetY = cursorY + lh - contentBox.Height;
+            if (cursorY + lh - _scrollOffsetY > contentBox.Height - bottomBar)
+                _scrollOffsetY = cursorY + lh - contentBox.Height + bottomBar;
+            if (_sideways is not null)
+            {
+                var (lineStart, lineEnd) = VisualLineRange(starts, cursorLine);
+                // Some of what comes next with it. Not at a press, which would move the text under the pointer.
+                RevealSideways(CaretXOnLine(cursorLine, lineStart, lineEnd, _cursorPos, style),
+                    _pressedCaret ? 0f : 2 * style.FontSize);
+            }
         }
+        _pressedCaret = false;
         _scrollOffsetY = Math.Clamp(_scrollOffsetY, 0, maxScroll);
-        NoteAreaFrame(contentBox);
-
-        ctx.PushClip(contentBox);
+        if (_sideways is { } moved) moved.Offset = Math.Clamp(moved.Offset, 0, MaxScrollX());
+        var textBox = TextBox(contentBox);
+        float textX = textBox.X - ScrollOffsetX;
+        NoteAreaFrame(textX, contentBox.Y);
 
         // Determine visible line range
         int firstVisible = Math.Max(0, (int)(_scrollOffsetY / lh));
         int lastVisible = Math.Min(lineCount - 1, (int)((_scrollOffsetY + contentBox.Height) / lh));
         ShowLines(starts, firstVisible, lastVisible);
+        DrawLineNumbers(ctx, contentBox, style, starts, lh, firstVisible, lastVisible);
+
+        ctx.PushClip(textBox);
 
         // Draw selection highlight
         if (HasSelection)
-            RenderSelection(ctx, contentBox, style, starts, lh, firstVisible, lastVisible);
+            RenderSelection(ctx, textBox, textX, style, starts, lh, firstVisible, lastVisible);
 
         // Draw text or placeholder
         if (string.IsNullOrEmpty(_text) && !string.IsNullOrEmpty(Placeholder) && !(LooksFocused && TakesEdits))
         {
             var placeholderStyle = style with { TextColor = PlaceholderColor };
-            ctx.DrawText(Placeholder, contentBox, placeholderStyle, TextOverflow.Clip, 1);
+            ctx.DrawText(Placeholder, textBox, placeholderStyle, TextOverflow.Clip, 1);
         }
         else
         {
@@ -2848,7 +2951,16 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 {
                     string lineText = _shown[i - firstVisible]!;
                     float lineY = contentBox.Y + i * lh - _scrollOffsetY;
-                    var lineRect = new Rect(contentBox.X, lineY, wrapWidth, lh);
+                    var lineRect = new Rect(textX, lineY, wrapWidth, lh);
+                    if (_sideways is { } across)
+                    {
+                        // As wide as its text, so that it is at the left whichever way it reads.
+                        int cut = across.Cuts[i - firstVisible];
+                        float x = cut == 0 ? 0f : cut * RowAdvance(lineStart, displayEnd, style);
+                        lineRect = new Rect(textX + x, lineY, _lineWidths[i] - x + 1f, lh);
+                        lineStart += cut;
+                        displayEnd = lineStart + lineText.Length;
+                    }
                     var lineSpans = SpansForLine(lineStart, displayEnd);
                     if (lineSpans is not null)
                         ctx.DrawText(lineText, lineRect, style, TextOverflow.Clip, 1, lineSpans);
@@ -2857,7 +2969,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
                 }
             }
             if (ShowsSpelling && _text.Length > 0)
-                DrawSpellingMarks(ctx, contentBox, style, starts, lh, firstVisible, lastVisible);
+                DrawSpellingMarks(ctx, textX, contentBox.Y, style, starts, lh, firstVisible, lastVisible);
         }
 
         // Draw cursor + preedit (a read-only viewer shows selection only, no caret).
@@ -2866,7 +2978,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             if (cursorLine < 0)
                 (cursorLine, _) = CursorToLineCol(_cursorPos, wrapWidth, style);
             var (cursorLineStart, cursorLineEnd) = VisualLineRange(starts, cursorLine);
-            float cursorBaseX = CaretLeft(contentBox,
+            float cursorBaseX = CaretLeft(textBox,
                 CaretXOnLine(cursorLine, cursorLineStart, cursorLineEnd, _cursorPos, style));
             float cy = contentBox.Y + cursorLine * lh - _scrollOffsetY;
 
@@ -2919,11 +3031,12 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         ctx.Pop(); // clip
 
         _bar.Paint(ctx, contentBox, totalHeight, _scrollOffsetY, vertical: true);
+        if (bottomBar > 0) _sideways!.Bar.Paint(ctx, textBox, SidewaysExtent(), ScrollOffsetX, vertical: false);
     }
 
     // A line of the text is checked whole, though only some of its rows may show: a word's own marks are
     // drawn on the rows that hold it.
-    private void DrawSpellingMarks(IRenderContext ctx, Rect contentBox, ResolvedInheritedStyle style, IReadOnlyList<int> starts,
+    private void DrawSpellingMarks(IRenderContext ctx, float textX, float top, ResolvedInheritedStyle style, IReadOnlyList<int> starts,
         float lh, int firstVisible, int lastVisible)
     {
         var spelling = _spelling!;
@@ -2938,11 +3051,11 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             {
                 if (marks.Count == 0) continue;
                 var (rowStart, rowEnd) = VisualLineRange(starts, row);
-                float y = contentBox.Y + row * lh - _scrollOffsetY + baseline;
+                float y = top + row * lh - _scrollOffsetY + baseline;
                 foreach (var (markStart, length) in marks)
                     foreach (var r in SelectionRangesOnLine(row, rowStart, rowEnd,
                         Math.Max(rowStart, start + markStart), Math.Min(rowEnd, start + markStart + length), style))
-                        spelling.Draw(ctx, contentBox.X + r.X0, contentBox.X + r.X1, y, style.FontSize);
+                        spelling.Draw(ctx, textX + r.X0, textX + r.X1, y, style.FontSize);
             }
         }
     }
@@ -3091,7 +3204,9 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         int count = Math.Max(0, last - first + 1);
         if (_shownNext.Length < count)
             _shownNext = new string?[count + 8];
-        for (int i = first; i <= last; i++)
+        if (_sideways is { } across)
+            ShowLinesAcross(across, starts, first, last, keptFrom, keptCount);
+        else for (int i = first; i <= last; i++)
         {
             var (lineStart, displayEnd) = VisualLineRange(starts, i);
             _shownNext[i - first] = displayEnd <= lineStart ? null
@@ -3114,7 +3229,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
         return _text[lineStart..lineEnd];
     }
 
-    private void RenderSelection(IRenderContext ctx, Rect contentBox, ResolvedInheritedStyle style,
+    private void RenderSelection(IRenderContext ctx, Rect textBox, float textX, ResolvedInheritedStyle style,
         List<int> starts, float lh, int firstVisible, int lastVisible)
     {
         int selStart = SelectionStart;
@@ -3134,7 +3249,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             if (ls >= le && !(selStart < lineEnd && selEnd > lineStart && lineStart == displayEnd))
                 continue;
 
-            float lineY = contentBox.Y + i * lh - _scrollOffsetY;
+            float lineY = textBox.Y + i * lh - _scrollOffsetY;
 
             // The selection continues onto a later visual line — fill this one to the
             // right edge (like a browser). selEnd > displayEnd covers both a hard "\n"
@@ -3144,9 +3259,9 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             float leadingX = ls > lineStart ? CaretXOnLine(i, lineStart, displayEnd, ls, style) : 0;
             if (continues)
             {
-                if (contentBox.Width > leadingX)
-                    ctx.DrawRect(new Rect(contentBox.X + leadingX, lineY,
-                        contentBox.Width - leadingX, lh), SelectionColor);
+                float from = Math.Max(textBox.X, textX + leadingX);
+                if (textBox.Right > from)
+                    ctx.DrawRect(new Rect(from, lineY, textBox.Right - from, lh), SelectionColor);
                 continue;
             }
 
@@ -3154,7 +3269,7 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             // direction boundary covers two pieces of the line, not the gap between.
             foreach (var r in SelectionRangesOnLine(i, lineStart, displayEnd, ls, le, style))
                 if (r.X1 > r.X0)
-                    ctx.DrawRect(new Rect(contentBox.X + r.X0, lineY, r.X1 - r.X0, lh), SelectionColor);
+                    ctx.DrawRect(new Rect(textX + r.X0, lineY, r.X1 - r.X0, lh), SelectionColor);
         }
     }
 
@@ -3184,6 +3299,11 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
             Spans = area.Spans;
             Highlights = area.Highlights;
             GrowsWithContent = area.GrowsWithContent;
+            WordWrap = area.WordWrap;
+            FirstLineNumber = area.FirstLineNumber;
+            LineNumbers = area.LineNumbers;
+            LineNumberColor = area.LineNumberColor;
+            CopyIndentsFrom(area);
             MiddleClickAutoScroll = area.MiddleClickAutoScroll;
 
             // Preserve the caret / selection across a reconcile patch. The Text setter

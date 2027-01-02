@@ -1495,7 +1495,10 @@ public static partial class AccessibilityTreeBuilder
     /// a reader's user has no other way to. Not one that only repeats <paramref name="name"/>, the
     /// element's resolved name, which would be read twice.
     /// </summary>
-    internal static string? ResolveDescription(Element element, string? name)
+    internal static string? ResolveDescription(Element element, string? name) =>
+        element is TextAreaElement area ? area.DescriptionWithKeys(GivenDescription(element, name)) : GivenDescription(element, name);
+
+    private static string? GivenDescription(Element element, string? name)
     {
         if (element.AccessibleDescription is { } description) return description;
         return TooltipName(element) is { } tip && !string.Equals(tip, name, StringComparison.OrdinalIgnoreCase) ? tip : null;

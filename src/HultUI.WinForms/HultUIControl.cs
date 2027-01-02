@@ -142,20 +142,23 @@ public class HultUIControl : Control
     }
 
     /// <summary>
-    /// Tab moves through the tree, and out of it once the tree is exhausted.
+    /// Tab goes to the focused element, which may have a use for it, then moves through the
+    /// tree, and out of it once the tree is exhausted.
     /// </summary>
     /// <remarks>
     /// A hosted tree is one stop in the host's tab order, not a trap.
-    /// <c>MoveFocus(wrap: false)</c> returning false means there is nothing further this
-    /// way, so the key goes back to WinForms and the next control in the form takes over.
+    /// <c>SendInput</c> returning false means that nothing took the key and there is nothing
+    /// further this way, so it goes back to WinForms and the next control in the form takes
+    /// over. Ctrl+Tab and Alt+Tab never move the focus, and go by <see cref="OnKeyDown"/>.
     /// </remarks>
     protected override bool ProcessDialogKey(Keys keyData)
     {
-        if (_window is null || (keyData & Keys.KeyCode) != Keys.Tab || !Focused)
+        if (_window is null || (keyData & Keys.KeyCode) != Keys.Tab || !Focused
+            || (keyData & (Keys.Control | Keys.Alt)) != 0)
             return base.ProcessDialogKey(keyData);
 
-        bool forward = (keyData & Keys.Shift) == 0;
-        if (_window.MoveFocus(forward, wrap: false))
+        var tab = new Core.Events.InputEvent.KeyInput(Core.Events.KeyCode.Tab, Input.KeyMap.ToModifiers(keyData), IsDown: true, IsRepeat: false);
+        if (_window.SendInput(tab))
             return true;
 
         // Leaving: drop focus so no ring is left behind, then let WinForms move on.

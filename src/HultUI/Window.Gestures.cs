@@ -166,8 +166,10 @@ public sealed partial class Window
         float dx = at.X - g.DownAt.X, dy = at.Y - g.DownAt.Y;
         // Sideways on the field that has the focus: its caret follows the finger, as Android's
         // cursor drag from anywhere (from 11), before anything scrolls. It selected, as a mouse's
-        // drag does (a Galaxy S25).
+        // drag does (a Galaxy S25). Lines that run on past a text area's edge scroll, as in a browser:
+        // only there is a sideways drag how the rest of them is read.
         if (Math.Abs(dx) >= Math.Abs(dy) && TouchTextOwnerOf(g.Target) is { } field
+            && field is not TextAreaElement { ScrollsSideways: true }
             && ReferenceEquals(_focusManager.FocusedElement, field) && IsShownInWindow(field))
         {
             CancelPressForGesture(g);

@@ -69,10 +69,10 @@ public partial class TextAreaElement
     // Called from Render once the rows are laid out: where the text is drawn now. A version taken
     // before there were rows to read (before the first frame), or with rows since wrapped again (a
     // width, a font), is replaced by one with these rows, telling nothing.
-    private void NoteAreaFrame(Rect contentBox)
+    private void NoteAreaFrame(float x, float top)
     {
         // A new record only when it moved: a steady repaint allocates nothing (FrameAllocationTests).
-        float x = contentBox.X, y = contentBox.Y - _scrollOffsetY;
+        float y = top - _scrollOffsetY;
         if (_areaFrame is not { } frame || frame.X != x || frame.Y != y) _areaFrame = new AreaFrame(x, y);
         if (_textVersion is { } version && AccessibilityClients.Active
             && (!version.Key.LaidOut || version.Key.Lines != _linesVersion))
@@ -87,7 +87,7 @@ public partial class TextAreaElement
         {
             // At the width Render wraps at, so taking a version never wraps the rows another way.
             var style = ResolvedInherited;
-            GetLineStarts(Layout.AbsoluteContentBox.Width, style);
+            GetLineStarts(WrapWidthIn(Layout.AbsoluteContentBox.Width), style);
             lineHeight = GetLineHeight(style);
         }
         return new AreaKey(_text, _cursorPos, _selectionStart, laidOut, laidOut ? _linesVersion : -1, lineHeight,
@@ -217,7 +217,7 @@ public partial class TextAreaElement
             return new AccessibleText(key.Text, key.Cursor, key.Anchor, key.Cursor, isReadOnly: key.ReadOnly) { Misspelled = misspelled };
 
         var style = ResolvedInherited;
-        float areaWidth = Layout.AbsoluteContentBox.Width;
+        float areaWidth = WrapWidthIn(Layout.AbsoluteContentBox.Width);
         var starts = GetLineStarts(areaWidth, style);
         float lh = key.LineHeight;
         int rows = starts.Count;
@@ -237,7 +237,9 @@ public partial class TextAreaElement
             // The row's string once, and every boundary from one layout of it: asked a character at
             // a time, each ask cut a new string while a keystroke's rows were not drawn yet
             // (CaretXOnLine → LineText) and looked the row's layout up again, O(length²) a row.
-            if (x.Length > 1)
+            if (RowAdvance(lineStart, lineEnd, style) is > 0 and var advance)
+                for (int k = 0; k < x.Length; k++) x[k] = k * advance;
+            else if (x.Length > 1)
             {
                 _renderCtx.TextCaretXs(LineText(row, lineStart, lineEnd), style, x);
                 x[0] = 0f;   // the row's start, as it always was (right to left, the caret there is at the far end)
