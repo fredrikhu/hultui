@@ -3,9 +3,9 @@ using HultUI.Core.Primitives;
 namespace HultUI.Core.Styling;
 
 /// <summary>
-/// The closed face of a <see cref="Elements.DropdownElement"/> — and, deliberately, of
-/// <see cref="Elements.DatePickerElement"/>, <see cref="Elements.TimePickerElement"/> and
-/// <see cref="Elements.ColorPickerElement"/> too, so a form does not end up with four differently-shaped
+/// The closed face of a <see cref="Elements.DropdownElement"/> and a <see cref="Elements.MultiSelectElement"/>
+/// — and, deliberately, of <see cref="Elements.DatePickerElement"/>, <see cref="Elements.TimePickerElement"/>
+/// and <see cref="Elements.ColorPickerElement"/> too, so a form does not end up with five differently-shaped
 /// boxes in one row. The
 /// open list reuses <see cref="ContextMenuTheme"/> and the open calendar
 /// <see cref="CalendarTheme"/>, so a themed menu and a themed dropdown always match.

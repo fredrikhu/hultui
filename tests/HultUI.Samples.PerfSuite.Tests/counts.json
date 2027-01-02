@@ -164,7 +164,7 @@
     "controls/slider drag": {"bytes":5808,"shaped":0,"builds":0,"elements":0,"frames":4},
     "icons/mount 600": {"bytes":6221504,"shaped":0,"builds":0,"elements":7200,"frames":4},
     "theme/light-dark switch": {"bytes":416,"shaped":0,"builds":0,"elements":0,"frames":4},
-    "theme/named scheme cycle": {"bytes":13280,"shaped":0,"builds":0,"elements":0,"frames":4},
+    "theme/named scheme cycle": {"bytes":14688,"shaped":0,"builds":0,"elements":0,"frames":4},
     "anim/60 looping tweens frame": {"bytes":416,"shaped":0,"builds":0,"elements":0,"frames":4},
     "anim/spinners + progress frame": {"bytes":416,"shaped":0,"builds":0,"elements":0,"frames":4},
     "anim/hover transitions": {"bytes":10336,"shaped":0,"builds":0,"elements":0,"frames":40},

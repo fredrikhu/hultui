@@ -261,6 +261,12 @@ public sealed record FluentPalette
             {
                 Background = Critical, Text = TextOnAccent, Border = AccentStrokeBottom,
             },
+            // A toggle button that is on is the accent button, in a toolbar too.
+            ToggledOn = new ButtonStyle
+            {
+                Background = Accent, HoverBackground = AccentHover, PressedBackground = AccentPressed,
+                Text = TextOnAccent, Border = AccentStrokeBottom,
+            },
         },
         Field = new FieldTheme
         {
@@ -337,6 +343,16 @@ public sealed record FluentPalette
             // typed, so it does not depend on the UI font shipping the glyph.
             ChevronShape = ChevronShape.Stroke,
             ChevronStrokeWidth = 1f,
+        },
+        // The WinUI toolkit's Segmented: a strip in the control fill, the chosen one raised from it. Its mark there
+        // is a short accent line under the label; the outline here says the same.
+        Segmented = new SegmentedTheme
+        {
+            Background = ControlInputActive, BorderColor = ControlStroke, CornerRadius = Fluent.ControlRadius,
+            TextColor = TextPrimary, HoverBackground = SubtleHover,
+            SelectedBackground = ControlFill, SelectedBorderColor = Accent, SelectedTextColor = TextPrimary,
+            SegmentCornerRadius = Fluent.ControlRadius - 1f, SegmentPadding = new Thickness(4, 12, 5, 12),
+            FontSize = Fluent.BodySize, FontWeight = FontWeight.Regular,
         },
         // WinUI's MenuBar: bare titles, the subtle fill on hover and while a menu is open.
         MenuBar = new MenuBarTheme

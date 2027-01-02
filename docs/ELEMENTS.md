@@ -3933,3 +3933,140 @@ since no platform has a slider with two values. Give a panel in place an `Access
 The panel's text field, borders and focus rings are the theme's; its colours are what it is about, and the same in every theme.
 
 There is no palette of ready-made colours and no dropper to pick one from the screen.
+
+---
+
+## 33. ToggleButton
+
+A button that stays down: on or off, as Bold in a toolbar or a filter over a list. It is a [ButtonElement](#18-buttonelement) in
+every other way: the same variants, styles, glyphs and children.
+
+```csharp
+ToggleButton.New("Unread only", _unreadOnly).OnToggled(on => { _unreadOnly = on; MarkDirty(); })
+
+ToggleButton.New(_bold, ButtonVariant.Ghost)          // without a label: add a glyph, and a name
+    .Children(Icon(Icons.Bold)).AccessibleName("Bold")
+    .OnToggled(on => SetBold(on))
+```
+
+| Property | Fluent | Default |
+|---|---|---|
+| `IsOn` | the builder's | `false`. Setting it from code does not raise the callback |
+| `OnChanged` | `.OnToggled(Action<bool>)` | |
+| `Variant` | `.Variant(...)` | `Secondary`: how it looks while it is off |
+| `VariantWhenOn` | `.WhenOn(ButtonVariant)` | null: `Primary`, and for a `Ghost` one a fill and an outline |
+| `StyleWhenOn` | `.WhenOn(ButtonStyle)` | null. What is different while it is on |
+
+- **Look.** For every toggle button of an app, set `ButtonTheme.ToggledOn`. `StyleWhenOn` lies over it. A size, weight or shape in the
+  button's own `.Style(...)` holds for both states, and its colours for off only. On and off are the same size unless a style
+  for on says otherwise, so nothing beside it moves.
+- **Keep the label the same in both states.** A screen reader says "Unread only, toggle button, pressed". One that reads "Mute" and
+  then "Unmute" is a plain `Button` whose label changes.
+- **What to use when.** A setting: [ToggleSwitch](#9-toggleswitchelement) or a check box. One of a few choices: [Segmented](#34-segmented).
+
+---
+
+## 34. Segmented
+
+A segmented switch: two to about five choices side by side, one of them chosen.
+
+```csharp
+Segmented.New(["Unified", "Split"], _split ? 1 : 0)
+    .Changed(i => { _split = i == 1; MarkDirty(); })
+    .AccessibleName("Diff view")
+
+Segmented.New(
+[
+    new() { Label = "List", Icon = c => Phosphor.Source("list", 14f, c, scale), IconOnly = true },   // docs/ICONS.md
+    new() { Label = "Grid", Icon = c => Phosphor.Source("squares-four", 14f, c, scale), IconOnly = true },
+    new() { Label = "Map", IsDisabled = !hasPlaces, Tooltip = "No picture here has a place" },
+], _view)
+```
+
+| Property | Fluent | Default |
+|---|---|---|
+| `Items` | the builder's | labels, or `SegmentItem`s: `Label`, `Icon`, `IconOnly`, `IsDisabled`, `Tooltip`, `AccessibleName` |
+| `SelectedIndex` | the builder's | `-1`: none yet. Setting it from code does not raise the callback |
+| `OnSelectionChanged` | `.Changed(Action<int>)` | |
+| `Style` | `.Style(SegmentedStyle)` | null: the theme's |
+
+- **Size.** It is as wide as its labels. Where it is given more (a `Width`, a column that stretches it), the segments share the
+  rest, and in less the labels end in an ellipsis.
+- **Keyboard.** One Tab stop, at the chosen segment. The arrow keys choose the next or the previous and go round, Home and End the first
+  and the last, past the disabled ones. On a D-pad Left and Right choose and go on out at the ends, and Up and Down leave.
+- **Screen readers** meet a group of radio buttons, so give it a name, or put it in a [Field](#31-field). An icon is read by its `Label`,
+  which is its tooltip too.
+- **The look** is `Theme.Segmented` (`SegmentedTheme`). Every knob is there in `SegmentedStyle` for one switch, null for the theme's.
+  Keep the chosen one's outline or fill at 3 to 1 against the strip: it is what says which one is chosen, and the accessibility audit
+  measures it.
+- **What to use when.** More than about five choices, or long ones: a `Dropdown`. Choices that show different pages: [Tabs](#26-tabs).
+  Ones that can hold at the same time: [toggle buttons](#33-togglebutton) in a row.
+
+---
+
+## 35. RangeSlider
+
+A slider with two handles, for a range: a lowest and a highest price, the hours from and to.
+
+```csharp
+RangeSlider.New(_from, _to, 0, 24)
+    .MinimumGap(1)
+    .HandleNames("From", "To")
+    .OnValueChanged((from, to) => { _from = from; _to = to; MarkDirty(); })
+    .AccessibleName("Active hours")
+    .Width(260)
+```
+
+| Property | Fluent | Default |
+|---|---|---|
+| `Low`, `High` | the builder's; `SetValue(low, high)` | `0` and `100`. Kept in order, in the range and on the step. Setting them from code does not raise the callback |
+| `Minimum`, `Maximum` | the builder's, `.Range(min, max)` | `0` and `100` |
+| `Step` | `.Step(double)` | `1`. `0` for any value |
+| `MinimumGap` | `.MinimumGap(double)` | `0`: the handles may meet. It holds what the user does, not what code sets |
+| `LowName`, `HighName` | `.HandleNames(low, high)` | null: "Minimum" and "Maximum", in the app's [language](LOCALIZATION.md) |
+| `OnChanged` | `.OnValueChanged(Action<double, double>)` | with each move, at most once a frame while dragging |
+| `TrackHeight`, `ThumbRadius` | -- | `4` and `8` |
+
+- **Pointer.** A handle is dragged, and a press on the track brings the nearer one. They stop at each other. Two on top of each
+  other are parted by the way the pointer goes: to the left it takes the low one, to the right the high one.
+- **Keyboard.** Each handle is a Tab stop, moved as a slider's: the arrow keys by a step, Home and End as far as it goes. On a D-pad Left
+  and Right move it, and Up and Down go to the other handle and out.
+- **Screen readers** meet a group with two sliders, each as far as it can go now. Name the group, or put it in a [Field](#31-field).
+- **The look** is `Theme.Slider`, as the slider with one handle.
+- It shows no numbers: put them beside it, as the sample gallery does.
+
+---
+
+## 36. MultiSelect
+
+A dropdown with several choices: a field that shows what is chosen, and a list of check boxes that stays open while they are ticked.
+
+```csharp
+MultiSelect.New(["bug", "design", "docs"], _labels)      // the items, and the indices of those chosen
+    .Changed(chosen => { _labels = chosen; MarkDirty(); })
+    .AccessibleName("Labels")
+```
+
+| Property | Fluent | Default |
+|---|---|---|
+| `Items` | the builder's | |
+| `SelectedIndices` | the builder's | none. Given in any order, kept ascending. Setting it from code does not raise the callback |
+| `SelectedItems` | -- | the chosen items' texts |
+| `OnSelectionChanged` | `.Changed(Action<IReadOnlyList<int>>)` | with each tick, all that are chosen now. Keep the list: it is not changed later |
+| `Placeholder` | -- | "Select…", for none chosen |
+| `Summary` | `.Summarize(Func<IReadOnlyList<int>, string>)` | null: the names, and "3 selected" where they do not fit |
+| `Style` | `.Style(DropdownStyle)` | null: `Theme.Dropdown` |
+| `IsOpen` | -- | |
+
+- **Each tick counts at once.** There is nothing to confirm, and closing takes nothing back. If each change is dear to use, keep the
+  last one and use it when the user is done.
+- **The list stays open** over a build that gives the same items again. Other items close it.
+- **Keyboard.** It opens as a dropdown: Enter, Space, Down. In the list Space and Enter tick, Ctrl+A ticks all or none, letters find
+  a row, and Escape, Alt+Up or Tab close it.
+- **Screen readers** meet a combo box whose value is all the names, also where the field shows how many, and a list of which several
+  rows can be selected.
+- **Its width** is that of the widest item, and does not change with the choice. Give it a `Width` for more names.
+- **In an app's tests**, `SelectOptions(["bug", "docs"])` on a [locator](HEADLESS.md) makes those the ones that are chosen.
+- It shares `DropdownFieldElement` with `Dropdown`: the field, the popup, the keys and the themes. There is no search box in
+  the list; for hundreds of items put one beside a list of your own.
+- **What to use when.** A few choices there is room for: a column of check boxes, which shows them without a press.

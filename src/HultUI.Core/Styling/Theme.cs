@@ -50,6 +50,7 @@ public sealed class Theme
     public PopoverTheme Popover { get => Get<PopoverTheme>(); init => Set(value); }
     public TableTheme Table { get => Get<TableTheme>(); init => Set(value); }
     public RichTextTheme RichText { get => Get<RichTextTheme>(); init => Set(value); }
+    public SegmentedTheme Segmented { get => Get<SegmentedTheme>(); init => Set(value); }
 
     // Semantic colors
     public Color Background { get; init; } = Color.White;

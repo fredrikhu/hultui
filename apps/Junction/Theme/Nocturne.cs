@@ -227,6 +227,15 @@ public static class Nocturne
             CheckedBackground = Accent,
             CheckMarkColor = Accent100,
         },
+        // The options' switches, as JunctionApp drew them by hand: the chosen one a well in the
+        // strip with an accent outline.
+        Segmented = new SegmentedTheme
+        {
+            Background = Surface, BorderColor = Divider, CornerRadius = RadiusRow,
+            TextColor = On(0.58), HoverBackground = Alpha(Bg, 0.5),
+            SelectedBackground = Bg, SelectedBorderColor = Accent, SelectedTextColor = Accent,
+            SegmentPadding = new Thickness(3, 8), FontSize = 11.5f,
+        },
         // A key named anywhere — the Options pane, the chrome, the palette: filled, a hairline
         // outline, mono keys.
         Kbd = new KbdTheme

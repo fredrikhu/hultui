@@ -46,12 +46,12 @@ public partial class JunctionApp
         }
 
         col.AddChild(OptionRow("Pull strategy", "How Pull brings the remote's commits into the branch.",
-            OptionSegmented(["Merge", "Rebase", "Fast-forward only"], (int)_settings.Git.PullStrategy, i =>
+            Segmented.New(["Merge", "Rebase", "Fast-forward only"], (int)_settings.Git.PullStrategy).AccessibleName("Pull strategy").Changed(i =>
             {
                 _settings.Git.PullStrategy = (PullStrategy)i;
                 Persist();
                 MarkDirty();
-            }, "Pull strategy")));
+            })));
 
         col.AddChild(OptionRow("Prune on fetch", "Drop remote-tracking branches the remote no longer has.",
             OptionToggle(_settings.Git.PruneOnFetch, () => { _settings.Git.PruneOnFetch = !_settings.Git.PruneOnFetch; Persist(); MarkDirty(); }, "Prune on fetch")));
@@ -134,32 +134,6 @@ public partial class JunctionApp
         return row;
     }
 
-    /// <summary>The diff pane's Unified/Split segmented style, as an option control.</summary>
-    private static Element OptionSegmented(string[] labels, int selected, Action<int> pick, string name)
-    {
-        var seg = Flex.Row(gap: 2).FlexShrink(0).AlignItems(AlignItems.Center)
-            .Padding(new Thickness(2))
-            .Background(Nocturne.Surface)
-            .BorderColor(Nocturne.Divider).BorderWidth(1f)
-            .CornerRadius(Nocturne.RadiusRow);
-        for (int i = 0; i < labels.Length; i++)
-        {
-            int index = i;
-            bool on = i == selected;
-            var b = Flex.Row(gap: 5).FlexShrink(0).AlignItems(AlignItems.Center)
-                .Padding(new Thickness(4, 9, 4, 9)).CornerRadius(5f).Cursor(CursorType.Pointer);
-            if (on) b.Background(Nocturne.Bg).Outline(1f, Nocturne.Accent);
-            b.AddChild(Text.New(labels[i]).FontSize(11.5f).FontWeight(FontWeight.Medium)
-                .TextColor(on ? Nocturne.Accent : Nocturne.On(0.58)));
-            b.OnClick(e => { e.StopPropagation = true; pick(index); });
-            b.Role = HultUI.Core.Accessibility.AccessibilityRole.Button;
-            b.AccessibleName = labels[i];
-            b.Key = $"seg-{name}-{i}-{(on ? "on" : "off")}";
-            seg.AddChild(b);
-        }
-        return seg;
-    }
-
     // ── Code & diff ──────────────────────────────────────────────────────────────────
 
     private Element BuildCodeAndDiffPane()
@@ -171,7 +145,7 @@ public partial class JunctionApp
         col.AddChild(font);
 
         col.AddChild(OptionRow("Default diff view", "Unified shows one column of lines; split shows the two versions side by side. The s key switches.",
-            OptionSegmented(["Unified", "Split"], _diffSplit ? 1 : 0, i => SetDiffSplit(i == 1), "Default diff view")));
+            Segmented.New(["Unified", "Split"], _diffSplit ? 1 : 0).AccessibleName("Default diff view").Changed(i => SetDiffSplit(i == 1))));
         col.AddChild(OptionRow("Wrap long lines", "Wrapped, every line is visible in full; unwrapped, long lines scroll sideways. The w key switches.",
             OptionToggle(_diffWrap, ToggleDiffWrap, "Wrap long lines")));
         col.AddChild(OptionRow("Ignore whitespace", "Hide whitespace-only changes (git --ignore-all-space). Line staging is off while this is on. The i key switches.",

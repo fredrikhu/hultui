@@ -314,11 +314,9 @@ public sealed class Locator
     {
         var (e, at) = Actionable("SelectOption", timeout);
         if (e.Element is not DropdownElement dropdown || !e.HasOwnElement)
-            throw new InvalidOperationException($"SelectOption: locator {this} is not a dropdown: {Describe(e)}");
-        int index = dropdown.Items.ToList().IndexOf(option);
-        if (index < 0)
-            throw new InvalidOperationException(
-                $"SelectOption: dropdown {this} has no option \"{option}\"; it has: {string.Join(", ", dropdown.Items.Select(i => $"\"{i}\""))}.");
+            throw new InvalidOperationException($"SelectOption: locator {this} is not a dropdown: {Describe(e)}"
+                + (e.Element is MultiSelectElement ? " SelectOptions is for one with several choices." : ""));
+        int index = IndexOf(dropdown, option, "SelectOption");
         if (dropdown.SelectedIndex == index) return;
         if (!dropdown.IsOpen) ClickAt(at);
         Window.PressKey(KeyCode.Home);
@@ -329,6 +327,37 @@ public sealed class Locator
                 $"SelectOption: dropdown {this} shows \"{dropdown.SelectedItem}\" after picking \"{option}\".");
     }
 
+    /// <summary>Makes <paramref name="options"/> (items, exactly) the ones that are chosen in a
+    /// <see cref="MultiSelectElement"/>, and no others: opens it with a click, ticks and unticks rows
+    /// with the keyboard, and closes it.</summary>
+    public void SelectOptions(IReadOnlyList<string> options, TimeSpan? timeout = null)
+    {
+        var (e, at) = Actionable("SelectOptions", timeout);
+        if (e.Element is not MultiSelectElement field || !e.HasOwnElement)
+            throw new InvalidOperationException($"SelectOptions: locator {this} is not a dropdown with several choices: {Describe(e)}");
+        var wanted = options.Select(option => IndexOf(field, option, "SelectOptions")).ToHashSet();
+        if (wanted.SetEquals(field.SelectedIndices)) return;
+        if (!field.IsOpen) ClickAt(at);
+        Window.PressKey(KeyCode.Home);
+        for (int i = 0; i < field.Items.Count; i++)
+        {
+            if (field.SelectedIndices.Contains(i) != wanted.Contains(i)) Window.PressKey(KeyCode.Enter);
+            if (i < field.Items.Count - 1) Window.PressKey(KeyCode.Down);
+        }
+        Window.PressKey(KeyCode.Escape);
+        if (!wanted.SetEquals(field.SelectedIndices))
+            throw new InvalidOperationException(
+                $"SelectOptions: dropdown {this} has {string.Join(", ", field.SelectedItems.Select(i => $"\"{i}\""))} chosen after choosing {string.Join(", ", options.Select(i => $"\"{i}\""))}.");
+    }
+
+    private int IndexOf(DropdownFieldElement dropdown, string option, string action)
+    {
+        for (int i = 0; i < dropdown.Items.Count; i++)
+            if (dropdown.Items[i] == option) return i;
+        throw new InvalidOperationException(
+            $"{action}: dropdown {this} has no option \"{option}\"; it has: {string.Join(", ", dropdown.Items.Select(i => $"\"{i}\""))}.");
+    }
+
     public Task ClickAsync(TimeSpan? timeout = null) => Run(() => Click(timeout));
     public Task FillAsync(string value, TimeSpan? timeout = null) => Run(() => Fill(value, timeout));
     public Task PressAsync(KeyCode key, KeyModifiers modifiers = KeyModifiers.None, TimeSpan? timeout = null) => Run(() => Press(key, modifiers, timeout));
@@ -336,6 +365,7 @@ public sealed class Locator
     public Task CheckAsync(TimeSpan? timeout = null) => Run(() => Check(timeout));
     public Task UncheckAsync(TimeSpan? timeout = null) => Run(() => Uncheck(timeout));
     public Task SelectOptionAsync(string option, TimeSpan? timeout = null) => Run(() => SelectOption(option, timeout));
+    public Task SelectOptionsAsync(IReadOnlyList<string> options, TimeSpan? timeout = null) => Run(() => SelectOptions(options, timeout));
 
     // The pump is synchronous and belongs on the test thread: the async forms run in place and
     // hand back a finished (or faulted) task.

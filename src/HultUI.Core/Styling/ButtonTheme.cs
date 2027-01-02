@@ -64,6 +64,13 @@ public sealed class ButtonTheme : IThemeExtension<ButtonTheme>
     public ButtonStyle Ghost { get; init; } = new();
 
     /// <summary>
+    /// What every <see cref="Elements.ToggleButtonElement"/> that is on looks like, over the variant it is
+    /// drawn in then: <see cref="Primary"/>, or for a ghost one <see cref="Secondary"/> with a fill. A
+    /// button's own <see cref="Elements.ToggleButtonElement.StyleWhenOn"/> goes before it.
+    /// </summary>
+    public ButtonStyle ToggledOn { get; init; } = new();
+
+    /// <summary>
     /// The sizes are literal rather than derived from the palette: they are the values this
     /// control already shipped with. The colours are all resolved from the palette by
     /// <see cref="Elements.ButtonElement"/>, so a theme that says nothing here already looks

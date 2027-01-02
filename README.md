@@ -16,7 +16,8 @@ A cross-platform UI framework for C#/.NET. Build desktop applications with a flu
   paragraph direction can be auto-detected from the content, and caret, clicks,
   selection and arrow keys all follow the visual order; the *interface* itself
   does not mirror -- see docs/DECISIONS.md)
-- **Built-in controls** -- text input, checkbox, radio button, dropdown, tabs, slider, scroll view, canvas
+- **Built-in controls** -- text input, checkbox, radio button, toggle button, segmented switch, dropdown with one
+  or several choices, tabs, slider with one or two handles, scroll view, canvas
 - **Animations** -- tween-based system with easing, delays, and chaining
 - **Drag and drop** -- internal element drag and OS file/text drops
 - **Custom window chrome** -- borderless windows with custom title bars and edge resize

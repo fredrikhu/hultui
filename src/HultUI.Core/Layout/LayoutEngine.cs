@@ -1923,7 +1923,7 @@ public sealed partial class LayoutEngine
     /// and the callers derive the height from the content's width once they have it — with the
     /// <c>Ratio</c> returned here, so it is looked up once per call, not twice.
     /// </summary>
-    private static (float? Width, float ContentW, float? Height, float ContentH, float Ratio) ResolveBox(Element element,
+    private (float? Width, float ContentW, float? Height, float ContentH, float Ratio) ResolveBox(Element element,
         float? forcedWidth, float? forcedHeight, float availableWidth, float availableHeight, Thickness spacing)
     {
         var box = element.BoxRead;
@@ -1946,6 +1946,10 @@ public sealed partial class LayoutEngine
                 contentW = float.MaxNative(0f, width.Value - spacing.Horizontal);
             }
         }
+        // A segmented switch's segments share the width it is given, and ask for none: where it is only
+        // offered room, it is as wide as its labels. A row with a growing child widens into the room.
+        if (width is null && element is SegmentedElement)
+            contentW = float.MinNative(contentW, float.MaxNative(0f, MaxContentWidth(element) - spacing.Horizontal));
         return (width, contentW, height, contentH, ratio);
     }
 

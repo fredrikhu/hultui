@@ -125,7 +125,7 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
                 + "Set AccessibleName" + (item.Role == AccessibilityRole.Image ? ", or AccessibilityHidden if it only decorates."
                     : ", or LabelFor on the text that labels it."));
         else if (item.Own && AccessibilityTreeBuilder.GivenName(item.Element) is null
-            && item.Element is DropdownElement or DatePickerElement or TimePickerElement or ColorPickerElement or CalendarElement { Parent: not CalendarPopupElement })
+            && item.Element is DropdownFieldElement or DatePickerElement or TimePickerElement or ColorPickerElement or CalendarElement { Parent: not CalendarPopupElement })
             Add(AccessibilityRule.Name, item.Element, $"{Describe(item)} is named by what is chosen in it. "
                 + "Set AccessibleName to what the choice is for, or LabelFor on the text that labels it.");
     }
@@ -266,19 +266,22 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
         {
             // Where a field is: its outline, underline or fill, along half its width at least.
             AccessibilityRole.TextInput or AccessibilityRole.ComboBox or AccessibilityRole.SpinButton => (Field(item), "outline or fill"),
+            AccessibilityRole.RadioButton when item.Element.Parent is SegmentedElement => Segment(item),
             AccessibilityRole.Checkbox or AccessibilityRole.RadioButton or AccessibilityRole.Switch => Toggle(item),
             // A spinner's dots fade as it turns, so one moment of it says little: its colour does.
             _ when item.Element is SpinnerElement spinner => (pixels.OnGround(item.Box, spinner.Color), "colour"),
             AccessibilityRole.Slider or AccessibilityRole.ScrollBar or AccessibilityRole.ProgressBar => (pixels.StandsOut(item.Box, 1, false), "track or thumb"),
             // Text shows where the others are. One without any has an icon.
             AccessibilityRole.Button or AccessibilityRole.Tab or AccessibilityRole.MenuItem or AccessibilityRole.ColumnHeader
-                when !pixels.Texts.Any(t => t.Element is { } e && Holds(item.Element, e)) => (IconOf(item), "icon"),
+                when !HasText(item) => (IconOf(item), "icon"),
             _ => (null, ""),
         };
         if (measured.Contrast is { } contrast && contrast.Ratio < ColorContrast.Graphic)
             Add(AccessibilityRule.ControlContrast, item.Element,
                 $"The {measured.What} of {Describe(item)} has {contrast}. It needs 3 to 1.", contrast.Ratio, ColorContrast.Graphic);
     }
+
+    private bool HasText(Item item) => pixels.Texts.Any(t => t.Element is { } e && Holds(item.Element, e));
 
     /// <summary>What is drawn in it, or of a plain fill, a colour to pick or a bar to drag, the fill itself.</summary>
     private AuditPixels.Contrast? IconOf(Item item) =>
@@ -305,6 +308,15 @@ internal sealed class AccessibilityAudit(HeadlessWindow headless, AuditPixels pi
             || pixels.Extent(item.Box) is not { } mark) return (box, "box");
         float x = mark.Width / 5, y = mark.Height / 5;   // inside its corners and its rim
         return (pixels.MarkInside(new Rect(mark.X + x, mark.Y + y, mark.Width - 2 * x, mark.Height - 2 * y), 3), "mark that says it is on");
+    }
+
+    /// <summary>Its label or its icon shows where a segment is, and an outline or a fill that it is the chosen one.</summary>
+    private (AuditPixels.Contrast?, string) Segment(Item item)
+    {
+        if (!HasText(item) && IconOf(item) is { Ratio: < ColorContrast.Graphic } icon) return (icon, "icon");
+        return item.Node.IsSelected == true
+            ? (pixels.StandsOut(item.Box, 5, acrossOnly: false), "outline or fill that says it is chosen")
+            : (null, "");
     }
 
     /// <summary>Whether all of it can be seen: nothing is measured of a control half scrolled away or under a popup.</summary>

@@ -201,11 +201,15 @@ public class ButtonElement : BoxElement
     public static ButtonElement New(ButtonVariant variant, [OriginFile] string? file = null, [OriginLine] int line = 0) =>
         new ButtonElement { _variant = variant }.WithOrigin(file, line);
 
+    /// <summary>The variant and the style the button is drawn in now: its own, but for a button whose
+    /// look says more than that (<see cref="ToggleButtonElement"/>).</summary>
+    private protected virtual (ButtonVariant Variant, ButtonStyle? Style) LookNow(Theme theme) => (_variant, _style);
+
     protected internal override void ApplyTheme(Theme theme)
     {
         var bt = theme.Button;
-        var v = bt.For(_variant);
-        var s = _style;
+        var (variant, s) = LookNow(theme);
+        var v = bt.For(variant);
 
         // Geometry: the element's style, the variant's, then the theme's shared values. Written
         // only where it differs, and a pass that changes any of it — another theme, a style or
@@ -244,7 +248,7 @@ public class ButtonElement : BoxElement
             : st.CornerRadius ?? (st.Circular == true && size is { } d ? new CornerRadius(d / 2f) : null);
 
         // The palette's answer for each variant, then whatever the styles override.
-        var (fill, border, text) = _variant switch
+        var (fill, border, text) = variant switch
         {
             ButtonVariant.Secondary => (Color.Transparent, theme.ControlBorder, theme.TextColor),
             ButtonVariant.Danger => (theme.Danger, Color.Transparent, theme.DangerText),

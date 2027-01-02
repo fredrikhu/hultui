@@ -32,6 +32,7 @@ public class ThemeContrastTests
         var m = t.ContextMenu;
         var c = t.Calendar;
         var d = t.Dropdown;
+        var s = t.Segmented;
         return
         [
             new("TextColor", Text, t.TextColor, [.. grounds, .. Lit(t.TextColor), .. selected, chosen]),
@@ -70,6 +71,10 @@ public class ThemeContrastTests
             new("TimeField.ActiveSegmentBackground", Graphic, t.TimeField.ActiveSegmentBackground, d.Background),
             new("TimeField.SeparatorColor", Text, t.TimeField.SeparatorColor, d.Background),
 
+            new("Segmented.TextColor", Text, s.TextColor, s.Background, ColorContrast.Over(s.HoverBackground, s.Background)),
+            new("Segmented.SelectedTextColor", Text, s.SelectedTextColor, s.SelectedBackground),
+            new("Segmented.SelectedBorderColor", Graphic, s.SelectedBorderColor, s.Background, s.SelectedBackground),
+
             new("Tooltip.TextColor", Text, t.Tooltip.TextColor, t.Tooltip.Background),
 
             // Null in the built-in themes, whose toasts work them out from the pill.
@@ -96,6 +101,10 @@ public class ThemeContrastTests
         ["Calendar.HoverBackground"] = "the pointer shows it",
         ["Calendar.BorderColor"] = "decorates",
         ["Calendar.DisabledTextColor"] = "1.4.3 leaves out what is disabled",
+        ["Segmented.Background"] = "a ground",
+        ["Segmented.BorderColor"] = "decorates: the labels say where the switch is",
+        ["Segmented.HoverBackground"] = "the pointer shows it",
+        ["Segmented.SelectedBackground"] = "a ground, and the outline says which one is chosen",
         ["Tooltip.Background"] = "a ground",
     };
 

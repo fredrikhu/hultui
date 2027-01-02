@@ -281,6 +281,11 @@ public static class ElementExtensions
     /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
     public static ColorPickerElement Style(this ColorPickerElement el, DropdownStyle? style) { el.Style = style; return el; }
 
+    /// <inheritdoc cref="Style(DropdownElement, DropdownStyle?)"/>
+    public static MultiSelectElement Style(this MultiSelectElement el, DropdownStyle? style) { el.Style = style; return el; }
+    /// <summary>The closed field's words for what is chosen; see <see cref="MultiSelectElement.Summary"/>.</summary>
+    public static MultiSelectElement Summarize(this MultiSelectElement el, Func<IReadOnlyList<int>, string>? summary) { el.Summary = summary; return el; }
+
     // ──── The colour pickers ────
     /// <summary>The colour can be see-through; see <see cref="ColorPanelElement.AllowAlpha"/>.</summary>
     public static ColorPickerElement AllowAlpha(this ColorPickerElement el, bool value = true) { el.AllowAlpha = value; return el; }
@@ -293,6 +298,19 @@ public static class ElementExtensions
     public static SliderElement Step(this SliderElement el, double step) { el.Step = step; return el; }
     public static SliderElement OnValueChanged(this SliderElement el, Action<double> handler) { el.OnChanged = handler; return el; }
 
+    // ──── RangeSlider properties ────
+    public static RangeSliderElement Range(this RangeSliderElement el, double min, double max) { el.Minimum = min; el.Maximum = max; return el; }
+    public static RangeSliderElement Step(this RangeSliderElement el, double step) { el.Step = step; return el; }
+    /// <summary>How near the handles come to each other; see <see cref="RangeSliderElement.MinimumGap"/>.</summary>
+    public static RangeSliderElement MinimumGap(this RangeSliderElement el, double gap) { el.MinimumGap = gap; return el; }
+    /// <summary>What a screen reader calls the handles, in place of "Minimum" and "Maximum".</summary>
+    public static RangeSliderElement HandleNames(this RangeSliderElement el, string low, string high) { el.LowName = low; el.HighName = high; return el; }
+    public static RangeSliderElement OnValueChanged(this RangeSliderElement el, Action<double, double> handler) { el.OnChanged = handler; return el; }
+
+    // ──── Segmented properties ────
+    /// <summary>This switch's own look, laid over the theme's; see <see cref="SegmentedStyle"/>.</summary>
+    public static SegmentedElement Style(this SegmentedElement el, SegmentedStyle? style) { el.Style = style; return el; }
+
     // ──── RadioButton properties ────
     public static T OnRadioChanged<T>(this T el, Action<bool> handler) where T : RadioButtonElement { el.OnChanged = handler; return el; }
 
@@ -300,6 +318,13 @@ public static class ElementExtensions
     public static T Variant<T>(this T el, ButtonVariant variant) where T : ButtonElement { el.Variant = variant; return el; }
     /// <summary>A reusable look for this button, layered over its variant's; see <see cref="ButtonStyle"/>.</summary>
     public static T Style<T>(this T el, ButtonStyle? style) where T : ButtonElement { el.Style = style; return el; }
+
+    // ──── ToggleButton properties ────
+    public static ToggleButtonElement OnToggled(this ToggleButtonElement el, Action<bool> handler) { el.OnChanged = handler; return el; }
+    /// <summary>The variant the button is drawn in while it is on; see <see cref="ToggleButtonElement.VariantWhenOn"/>.</summary>
+    public static ToggleButtonElement WhenOn(this ToggleButtonElement el, ButtonVariant variant) { el.VariantWhenOn = variant; return el; }
+    /// <summary>What is different while the button is on; see <see cref="ToggleButtonElement.StyleWhenOn"/>.</summary>
+    public static ToggleButtonElement WhenOn(this ToggleButtonElement el, ButtonStyle? style) { el.StyleWhenOn = style; return el; }
 
 
     // ──── Enabled ────

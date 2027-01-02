@@ -43,11 +43,13 @@ public class DropdownStyleTests
     public void EveryFieldInTheFamily_TakesTheStyle_AndPatchesIt()
     {
         var dropdown = Dropdown.New(["a", "b"], 0).Style(Compact);
+        var several = MultiSelect.New(["a", "b"], [0]).Style(Compact);
         var number = NumericUpDown.New(3).Style(Compact);
         var date = DatePicker.New().Style(Compact);
         var time = TimePicker.New().Style(Compact);
         var color = ColorPicker.New(Color.Red).Style(Compact);
         Assert.Same(Compact, dropdown.Style);
+        Assert.Same(Compact, several.Style);
         Assert.Same(Compact, number.Style);
         Assert.Same(Compact, date.Style);
         Assert.Same(Compact, time.Style);
@@ -58,6 +60,10 @@ public class DropdownStyleTests
         Assert.Same(Compact, liveDropdown.Style);
         liveDropdown.PatchFrom(Dropdown.New(["a", "b"], 0));
         Assert.Null(liveDropdown.Style);
+
+        var liveSeveral = MultiSelect.New(["a", "b"], [0]);
+        liveSeveral.PatchFrom(several);
+        Assert.Same(Compact, liveSeveral.Style);
 
         var liveNumber = NumericUpDown.New(3);
         liveNumber.PatchFrom(number);

@@ -2,6 +2,7 @@ using HultUI.Core.Builders;
 using HultUI.Core.Components;
 using HultUI.Core.Elements;
 using HultUI.Core.Events;
+using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
 using HultUI.Core.Styling;
 using Xunit;
@@ -63,6 +64,46 @@ public sealed class ControlGoldenTests
         session.Window.SetRoot(Controls());
         session.PumpFrames(3);
         GoldenImage.Match(session.Window, "controls-dark");
+    }
+
+    /// <summary>The switch, the toggle buttons, the slider with two handles and the dropdown with several choices,
+    /// whose list is open.</summary>
+    private static Element Choices()
+    {
+        SegmentItem[] some = [new() { Label = "Day" }, new() { Label = "Week" }, new() { Label = "Month", IsDisabled = true }];
+        return Flex.Column(gap: 14).Padding(new Thickness(20)).AlignItems(AlignItems.FlexStart).Children(
+            Flex.Row(gap: 16).AlignItems(AlignItems.Center).Children(
+                Segmented.New(["Unified", "Split"], 1), Segmented.New(some, 0), Segmented.New(["Off", "On"], 0).Enabled(false)),
+            Segmented.New(["Small", "Medium", "Large"], 1).Width(360),
+            Flex.Row(gap: 8).Children(
+                ToggleButton.New("Off"), ToggleButton.New("On", true),
+                ToggleButton.New("Ghost", variant: ButtonVariant.Ghost), ToggleButton.New("Ghost, on", true, ButtonVariant.Ghost),
+                ToggleButton.New("Disabled", true).Enabled(false)),
+            RangeSlider.New(20, 65).Width(240),
+            RangeSlider.New(40, 40).Width(240).Enabled(false),
+            Flex.Row(gap: 8).Children(
+                MultiSelect.New(["bug", "design", "docs", "performance"], [0, 1]).Width(180),
+                MultiSelect.New(["bug", "design", "docs", "performance"], [0, 1, 3]).Width(120),
+                MultiSelect.New(["bug", "design", "docs"])));
+    }
+
+    [Theory]
+    [InlineData("light")]
+    [InlineData("dark")]
+    public void Choices_AtRestFocusedAndOpen(string theme)
+    {
+        using var session = Session(560, 400, theme == "dark" ? Theme.Dark : Theme.Light);
+        session.Window.SetRoot(Choices());
+        session.PumpFrames(3);
+        var slider = LayoutProbe.Descendants<RangeSliderElement>(session.Window.Window.Root!)[0];
+        slider.Children[0].Children[1].Focus();
+        session.PumpFrames(2);
+        GoldenImage.Match(session.Window, $"choices-{theme}");
+
+        session.Window.Click(LayoutProbe.Descendants<MultiSelectElement>(session.Window.Window.Root!)[0]);
+        session.Window.PressKey(KeyCode.Down);
+        session.PumpFrames(3);
+        GoldenImage.Match(session.Window, $"choices-list-{theme}");
     }
 
     [Fact]

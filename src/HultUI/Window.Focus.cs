@@ -441,7 +441,7 @@ public sealed partial class Window
         {
             if (current.IsFocusable && (LinkNodes.Of(current) is not { OnlyStops: true } links || at is { } p && links.At(p) >= 0))
                 return current;
-            if (current.Labelled is { IsFocusable: true } field)
+            if (current.Labelled?.LabelTakesFocus is { } field)
                 return field;
             current = current.Parent;
         }

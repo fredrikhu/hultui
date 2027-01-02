@@ -5,6 +5,22 @@ update the app. Newest first. Internal work that changes nothing an app sees is 
 
 ## Unreleased
 
+### A segmented switch, a toggle button, a slider with two handles and a dropdown with several choices
+
+**New.** `Segmented.New(["Unified", "Split"], view)` is one of a few choices side by side. `ToggleButton.New("Bold", on)` is a button that
+stays down. `RangeSlider.New(from, to, min, max)` has a handle for each end of a range. `MultiSelect.New(items, chosen)` is a dropdown
+whose list has check boxes and stays open. All four work with the mouse, touch, the keyboard, a D-pad and screen readers. `Theme.Segmented`
+and `ButtonTheme.ToggledOn` are their looks; the slider and the dropdown have those of the ones there were. In tests,
+`SelectOptions([…])` on a locator chooses in a `MultiSelect`.
+
+**Changed.** `DropdownElement` inherits from a new class, `DropdownFieldElement`, with what the two dropdowns share (`Items`,
+`Placeholder`, `Style`, `IsOpen`).
+
+**What to do.** An app that draws one of these itself can use the control instead. Code that uses `Dropdown` is the same
+as before. If you translate HultUI, there are three new strings: `DropdownChosen`, `RangeLow` and `RangeHigh`.
+
+**Why.** See `docs/ELEMENTS.md` §33 to §36.
+
 ### Text fields can check spelling
 
 **New.** `.SpellCheck()` on a `TextInput`, a `TextArea` or a `RichTextEditor` underlines misspelled words and offers corrections in the field's menu. The

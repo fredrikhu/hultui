@@ -135,6 +135,13 @@ public class HultUIStrings : StringTable
 
     /// <summary>In a dropdown with nothing chosen.</summary>
     public virtual string DropdownPlaceholder => "Select…";
+    /// <summary>In a dropdown of several choices, when the names of those chosen do not fit in it: how many
+    /// there are.</summary>
+    public virtual string DropdownChosen(int count) => $"{count} selected";
+    /// <summary>Spoken name of the left handle of a slider with two.</summary>
+    public virtual string RangeLow => "Minimum";
+    /// <summary>Spoken name of the right handle of a slider with two.</summary>
+    public virtual string RangeHigh => "Maximum";
     /// <summary>In a date field with no date.</summary>
     public virtual string DatePlaceholder => "Select a date…";
     /// <summary>Spoken name of a calendar with no date chosen.</summary>

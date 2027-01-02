@@ -93,6 +93,7 @@ public class PopupsFitTests
         ["menu bar's menu"] = new(() => new MenuBar([new("&File", MenuItems(more: 4)), new("&Edit", MenuItems())]).Mount(),
             (s, bar) => s.Window.Click(bar.WindowBorderBox.X + 14, bar.WindowBorderBox.Y + 10)),
         ["dropdown"] = FromKeys(() => Dropdown.New([.. Enumerable.Range(1, 12).Select(i => $"Choice {i} of the ones there are to choose from")], 0).AccessibleName("Size"), KeyCode.Enter),
+        ["multi-select"] = FromKeys(() => MultiSelect.New([.. Enumerable.Range(1, 12).Select(i => $"Choice {i} of the ones there are to choose from")], [0]).AccessibleName("Sizes"), KeyCode.Enter),
         ["combo box"] = FromKeys(() =>
         {
             var combo = ComboBox.New("").AccessibleName("City").Width(160);

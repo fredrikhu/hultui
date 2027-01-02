@@ -446,6 +446,43 @@ public class FluentSampleTests
         Color Marker() => ((BoxElement)session.Window.FindByText("Highlighted text")!.Element.Parent!).BackgroundColor;
     }
 
+    /// <summary>The gallery's switch, toggle buttons, days and hours are the framework's controls, and the page follows
+    /// each.</summary>
+    [Fact]
+    public void TheChoicesOnTheGalleryPage_AreUsedWithTheKeyboard()
+    {
+        var (session, app, root) = Start();
+        using var _ = session;
+        GoTo(session, "Controls gallery");
+
+        session.Window.FindByRole(AccessibilityRole.RadioButton, "Week")!.Element.Focus();
+        session.Window.PressKey(KeyCode.Right);
+        session.PumpFrames(2);
+        Assert.Equal(2, app.CalendarView);
+        Assert.True(session.Window.FindByRole(AccessibilityRole.RadioButton, "Month")!.IsFocused);
+
+        session.Window.FindByRole(AccessibilityRole.Button, "Italic")!.Element.Focus();
+        session.Window.PressKey(KeyCode.Space);
+        session.PumpFrames(2);
+        Assert.True(app.Italic);
+        Assert.True(session.Window.FindByRole(AccessibilityRole.Button, "Italic")!.IsToggled);
+
+        var days = FirstOfType<MultiSelectElement>(root)!;
+        days.Focus();
+        session.Window.PressKey(KeyCode.Enter);
+        session.Window.PressKey(KeyCode.Space);   // Saturday, the first that is chosen
+        session.PumpFrames(2);
+        Assert.Equal([6], app.QuietDays);
+        Assert.True(days.IsOpen);
+        session.Window.PressKey(KeyCode.Escape);
+
+        session.Window.FindByRole(AccessibilityRole.Slider, "From")!.Element.Focus();
+        session.Window.PressKey(KeyCode.End);
+        session.PumpFrames(2);
+        Assert.Equal((16, 17), (app.HoursFrom, app.HoursTo));
+        Assert.NotNull(session.Window.FindByText("Active from 16:00 to 17:00"));
+    }
+
     /// <summary>The form says what each field needs: its label as the name, required, and what is wrong with
     /// it, which goes as the field is typed in.</summary>
     [Fact]

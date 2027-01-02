@@ -194,17 +194,7 @@ public class CheckboxElement : Element
         var radius = new CornerRadius(CornerRadius);
 
         if (IsChecked)
-        {
-            // Filled box
-            ctx.DrawRoundedRect(checkRect, radius, CheckedColor, Color.Transparent, default);
-
-            // Draw checkmark as two lines
-            float pad = CheckboxSize * 0.25f;
-            float midX = x + CheckboxSize * 0.38f;
-            float midY = y + CheckboxSize * 0.65f;
-            ctx.DrawLine(new Point(x + pad, y + CheckboxSize * 0.5f), new Point(midX, midY), CheckmarkColor, 2f);
-            ctx.DrawLine(new Point(midX, midY), new Point(x + CheckboxSize - pad, y + pad), CheckmarkColor, 2f);
-        }
+            DrawChecked(ctx, checkRect, radius, CheckedColor, CheckmarkColor, 2f);
         else
         {
             // Empty box with border
@@ -231,6 +221,17 @@ public class CheckboxElement : Element
                 ? Mnemonics.Underline(Parsed.Index) : null;
             ctx.DrawText(DisplayLabel, textBounds, ResolvedInherited, TextOverflow.Ellipsis, null, spans);
         }
+    }
+
+    /// <summary>The square filled, with the mark in it as two lines.</summary>
+    internal static void DrawChecked(IRenderContext ctx, in Rect square, CornerRadius radius, Color fill, Color mark, float stroke)
+    {
+        ctx.DrawRoundedRect(square, radius, fill, Color.Transparent, default);
+        float x = square.X, y = square.Y, size = square.Width;
+        float pad = size * 0.25f;
+        var turn = new Point(x + size * 0.38f, y + size * 0.65f);
+        ctx.DrawLine(new Point(x + pad, y + size * 0.5f), turn, mark, stroke);
+        ctx.DrawLine(turn, new Point(x + size - pad, y + pad), mark, stroke);
     }
 
     // Its box's size is the theme's (compared on a themed twin, so a rebuild hands back the size
