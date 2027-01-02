@@ -14,6 +14,7 @@ internal static class SystemPrinting
     {
         if (window is IPrintingWindow own) return own.Printing;
         if (Platform?.Invoke(window) is { } platform) return platform;
+        if (OperatingSystem.IsWindows() && window is IWin32WindowHandle native) return new WindowsPrinting(native);
         if (OperatingSystem.IsLinux() && window is SDL3Window desktop) return new LinuxPrinting(desktop.PortalHandle);
         return null;
     }
