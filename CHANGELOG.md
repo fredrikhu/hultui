@@ -99,7 +99,7 @@ reason with "Shut down anyway" and "Cancel". `Application.SessionEndCancelled` i
 any of it, so what an app saves on a close was lost. On Linux, SIGTERM ended it the same way, and now closes it properly too.
 
 **What to do.** If your app can have unsaved work, handle `SessionEnding`. `CloseRequested` is not raised for it. What you save in `Closed`
-is now saved at a shutdown with no change.
+is now saved at a shutdown with no change. A translation gets two new strings, `HultUIStrings.SessionEndBusy` and `SessionEndNotSaved`.
 
 **Why.** See `docs/MULTI-WINDOW.md`, "When Windows signs out or shuts down".
 
