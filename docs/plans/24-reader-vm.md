@@ -84,6 +84,9 @@ minutes before the first three checks, then 3.2, a restore, and 0.7 before the f
   a hold takes it twice: for the VM, and once more to transcribe all its Narrator checks (§2.6). Between
   bursts the VM is paused (`Suspend-VM`) or saved (`Save-VM`): an idle Windows guest still runs
   scans. `Use-TimingLock` in the host module does this; inside a hold of the caller's it takes no second one.
+  A run restores `ready` only once it has the lock, and again when it takes the lock back after a break, as another run may
+  have had the VM meanwhile. Until 2027-01-02 it restored before it waited, and so could take the guest from a run in
+  progress.
 - **Fixtures only.** Apps in the guest open fixture repositories and fake data made by the harness.
   No real film, series, actor or library title appears in a check, a script, a recording or a ledger
   line, and the guest has no network to reach a real server.

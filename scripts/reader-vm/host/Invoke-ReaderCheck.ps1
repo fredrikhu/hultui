@@ -4,7 +4,7 @@ Runs reader checks in the reader VM, in NVDA, Narrator or both, and asserts what
 docs/plans/24-reader-vm.md, sections 4 and 5.
 
 .DESCRIPTION
-For each run: restores the VM to its "ready" checkpoint, takes the timing lock, copies the published apps
+For each run: takes the timing lock, restores the VM to its "ready" checkpoint, copies the published apps
 in, makes the fixtures, then for each check and reader starts the reader, a recording and the app, sends
 each step's keys or click to the VM's virtual keyboard or mouse, and waits for the reader to finish. Speech
 is cut into steps by marks written with the guest's clock. After the VM is paused and the lock released,
@@ -426,10 +426,15 @@ $readersOf = {
 }
 Assert-RepeatCounts
 $done = [System.Collections.Generic.List[object]]::new()
-if (-not $NoRestore) {
-    $vm = Get-ReaderVm
-    if ($vm.State -eq 'Paused') { Stop-VM -VM $vm -TurnOff -Force }
-    Restore-VMSnapshot -VMName $c.VmName -Name 'ready' -Confirm:$false
+function Start-GuestRun {
+    # The lock first: until it is ours, the VM may be another run's, and restoring takes its guest away.
+    Enter-TimingLock -Who "reader-vm:run-$RunName"
+    if (-not $NoRestore) {
+        $vm = Get-ReaderVm
+        if ($vm.State -eq 'Paused') { Stop-VM -VM $vm -TurnOff -Force }
+        Restore-VMSnapshot -VMName $c.VmName -Name 'ready' -Confirm:$false
+    }
+    Start-ReaderVmBurst -Who "reader-vm:run-$RunName"
 }
 function Initialize-GuestRun {
     # The checkpoint's clock is old until Hyper-V's time sync catches up.
@@ -474,14 +479,16 @@ function Initialize-GuestRun {
 # The unactivated evaluation shuts down an hour after boot (plan 24, 9): past this much guest time a
 # check starts from "ready" again.
 $maxGuestMinutes = 45
-Start-ReaderVmBurst -Who "reader-vm:run-$RunName"
 try {
+    Start-GuestRun
     Initialize-GuestRun
     foreach ($ch in $checkList) {
         foreach ($rd in (& $readersOf $ch)) {
             if (Test-TimingLockBudget) {
                 Stop-ReaderVmBurst
-                Start-ReaderVmBurst -Who "reader-vm:run-$RunName"
+                Start-GuestRun
+                # Another run may have had the VM meanwhile, so this one's apps are copied in again.
+                if (-not $NoRestore) { Initialize-GuestRun }
             }
             $up = Get-GuestUptimeMinutes
             if ($up -gt $maxGuestMinutes) {
@@ -502,7 +509,8 @@ try {
     }
 }
 finally {
-    if ($KeepRunning) { Exit-TimingLock } else { Stop-ReaderVmBurst }
+    # A run that never got the lock leaves the VM alone.
+    if ($KeepRunning) { Exit-TimingLock } elseif (Test-TimingLockHeld) { Stop-ReaderVmBurst }
 }
 
 # --- speech per step, assertions -------------------------------------------------------------------------
