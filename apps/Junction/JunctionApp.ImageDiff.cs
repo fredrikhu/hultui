@@ -59,7 +59,7 @@ public partial class JunctionApp
         if (bytes == null || bytes.Length == 0) return null;
         try
         {
-            var src = SkiaImageSource.FromBytes(bytes);
+            var src = SkiaImages.FromBytes(bytes);
             return new ImageSide(src, bytes.Length, (int)src.IntrinsicSize.Width, (int)src.IntrinsicSize.Height);
         }
         catch
@@ -154,7 +154,7 @@ public partial class JunctionApp
             Text.New(label).FontSize(12f).TextColor(color));
     }
 
-    private static Element ImageSideCard(string title, ImageSide? side, Color accent)
+    private Element ImageSideCard(string title, ImageSide? side, Color accent)
     {
         var card = Flex.Column(gap: 8).FlexGrow(1).FlexBasis(Dimension.Px(0))
             .Padding(new Thickness(10))
@@ -189,11 +189,13 @@ public partial class JunctionApp
         {
             // Checkerboard-ish backdrop so transparent PNGs read clearly, and a
             // bounded height so a tall image doesn't push the metadata off-screen.
-            card.AddChild(Box.New().Height(300)
+            var frame = Box.New().Height(300)
                 .JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center)
                 .Background(Nocturne.Neutral900).CornerRadius(Nocturne.RadiusSm)
                 .Padding(new Thickness(6))
-                .Children(ContainedImage(side.Source)));
+                .Children(ContainedImage(side.Source));
+            if (side.Source is SkiaAnimatedImageSource moving) frame.AddChild(PlayButton(moving));
+            card.AddChild(frame);
         }
 
         card.AddChild(Text.New(FormatBytes(side.Bytes)).FontSize(10.5f).TextColor(Nocturne.On(0.45)));

@@ -124,8 +124,9 @@ Mirrors the master plan's exclusion list — kept out on purpose, with the reaso
   (docs/design/MEDIA.md) and a web view is being built as `HultUI.WebView`
   (docs/design/WEBVIEW.md). Both are satellite packages an app opts into, so the
   toolkit itself still carries no decoder and no browser.
-- **Retained SVG/path element** — `CanvasElement` already covers immediate-mode
-  vector drawing.
+- ~~Retained SVG/path element~~ — reversed on 2027-01-02: apps outside this repository need to show SVG files, and
+  `SkiaSvgImageSource` does (docs/ELEMENTS.md, "ImageElement"). For shapes an app draws itself, `CanvasElement` covers
+  immediate-mode vector drawing.
 
 ## Process
 

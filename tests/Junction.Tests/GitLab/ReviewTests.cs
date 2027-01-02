@@ -5,6 +5,8 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Platform;
 using HultUI.Headless;
+using HultUI.Rendering.Skia;
+using HultUI.Tests.Shared;
 using Junction.Git;
 using Junction.GitLab;
 using Xunit;
@@ -313,6 +315,50 @@ public class ReviewTests
             session.PumpFrames(2);
             Assert.True(TreeHas(session, "hidden line two"));
             AssertCardFitsItsRow(session);
+        }, handler);
+    }
+
+    /// <summary>A GIF in a comment plays, with a button on it that pauses it; an SVG file is a picture too.</summary>
+    [Fact]
+    public void AGifPlaysAndPausesAndAnSvgIsShown()
+    {
+        var gif = GifFile.Write(80, 60, [0xFF0000, 0x00FF00, 0x0000FF], 0,
+            [GifFrame.Fill(0, 0, 0, 80, 60), GifFrame.Fill(1, 0, 0, 80, 60), GifFrame.Fill(2, 0, 0, 80, 60)]);
+        var note = "![moving](/uploads/0a1b2c3d/clip.gif)\n\n![badge](/uploads/0a1b2c3d/badge.svg)";
+        var handler = Routes()
+            .Map(Discussions, _ => FakeGitLabHandler.Json(FakeGitLabHandler.Recording("discussions")
+                .Replace("\"Refunds should not count voided tenders.\"", System.Text.Json.JsonSerializer.Serialize(note))))
+            .Map($"GET {Api}/projects/7781/uploads/0a1b2c3d/clip.gif", _ => FakeGitLabHandler.Bytes(gif, "image/gif"))
+            .Map($"GET {Api}/projects/7781/uploads/0a1b2c3d/badge.svg", _ => FakeGitLabHandler.Bytes(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='90' height='20'><rect width='90' height='20' fill='green'/></svg>"u8.ToArray(), "image/svg+xml"));
+        Hosted((repo, _, session, app) =>
+        {
+            OpenReview(session, app, repo.Path, () => ById(session, "review-thread") is not null);
+            session.PumpFrames(2);
+            session.Window.Click(ById(session, "review-thread")!);
+            List<ImageElement> Shown() => LayoutProbe.Descendants<ImageElement>(Root(session)!, i => i.AutomationId == "md-image");
+            session.PumpUntil(() => Shown().Count == 2, TimeSpan.FromSeconds(10));
+            session.PumpFrames(2);
+            AssertCardFitsItsRow(session);
+            Assert.Equal(new HultUI.Core.Primitives.Size(90, 20), Assert.IsType<SkiaSvgImageSource>(Shown()[1].Source).IntrinsicSize);
+
+            var moving = Assert.IsType<SkiaAnimatedImageSource>(Shown()[0].Source);
+            int frame = moving.CurrentFrame;
+            session.PumpFrame(TimeSpan.FromMilliseconds(100));
+            session.PumpFrame(TimeSpan.FromMilliseconds(1));
+            Assert.Equal((frame + 1) % 3, moving.CurrentFrame);
+
+            session.Window.Click(Named(session, "Pause the picture"));
+            session.PumpFrames(2);
+            Assert.False(moving.IsPlaying);
+            frame = moving.CurrentFrame;
+            for (int i = 0; i < 5; i++) session.PumpFrame(TimeSpan.FromMilliseconds(100));
+            Assert.Equal(frame, moving.CurrentFrame);
+            AssertCardFitsItsRow(session);
+
+            session.Window.Click(Named(session, "Play the picture"));
+            session.PumpFrames(2);
+            Assert.True(moving.IsPlaying);
         }, handler);
     }
 

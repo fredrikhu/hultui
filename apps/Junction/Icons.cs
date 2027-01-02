@@ -97,6 +97,7 @@ public static class Icons
     public const string ArrowsInLineVertical = "arrows-in-line-vertical";
     public const string ArrowLineUp = "arrow-line-up";
     public const string Play = "play";
+    public const string Pause = "pause";
     public const string DotsSixVertical = "dots-six-vertical";
 
     // Repo / workspace management

@@ -117,6 +117,20 @@ public sealed partial class FluentApp : Component
         }
         """;
 
+    /// <summary>The gallery's pictures: a drawing read from an SVG file, and a GIF that moves.</summary>
+    public SkiaSvgImageSource Camp => _camp ??= SkiaSvgImageSource.FromBytes(Asset("camp.svg"));
+    public SkiaAnimatedImageSource Waves => _waves ??= SkiaAnimatedImageSource.FromBytes(Asset("waves.gif"));
+    private SkiaSvgImageSource? _camp;
+    private SkiaAnimatedImageSource? _waves;
+
+    private static byte[] Asset(string name)
+    {
+        using var file = typeof(FluentApp).Assembly.GetManifestResourceStream(name)!;
+        var bytes = new byte[file.Length];
+        file.ReadExactly(bytes);
+        return bytes;
+    }
+
     private readonly Dictionary<string, IImageSource?> _pictures = new(StringComparer.Ordinal);
 
     /// <summary>The notes' pictures: <c>sample:</c> ones drawn here, anything else a file on
@@ -128,9 +142,10 @@ public sealed partial class FluentApp : Component
         try
         {
             if (source == "sample:aurora") made = Pages.Aurora(560, 180);
-            else if (File.Exists(source)) made = SkiaImageSource.FromFile(source);
+            // Whatever the file holds: a photo, a GIF that moves, an SVG drawing.
+            else if (File.Exists(source)) made = SkiaImages.FromFile(source);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
         }
         return _pictures[source] = made;

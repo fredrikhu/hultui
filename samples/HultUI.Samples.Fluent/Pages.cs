@@ -318,6 +318,22 @@ public static class Pages
                     .Background(app.Highlight)
                     .Children(F.Body(p, "Highlighted text")))));
 
+        // One SVG file at four sizes, each as sharp as the next, in the accent colour where it says currentColor.
+        // And a GIF: what moves for more than five seconds needs a way to stop it.
+        var camp = app.Camp.WithColor(p.Accent);
+        items.Add(Section(p, "Pictures",
+            Flex.Row(gap: 24f).FlexWrap(FlexWrap.Wrap).AlignItems(AlignItems.Center).Children(
+                Flex.Row(gap: 12f).AlignItems(AlignItems.FlexEnd).AccessibleName("A tent under the moon, at four sizes").Children(
+                    Image.New(camp).Width(16f).Height(16f), Image.New(camp).Width(32f).Height(32f),
+                    Image.New(camp).Width(64f).Height(64f), Image.New(camp).Width(90f).Height(90f)),
+                Image.New(app.Waves).AccessibleName("The moon over moving waves"),
+                F.Button(p, app.Waves.IsPlaying ? "Pause" : "Play", () =>
+                {
+                    if (app.Waves.IsPlaying) app.Waves.Pause();
+                    else app.Waves.Play();
+                    app.Refresh();
+                }))));
+
         items.Add(Section(p, "Table",
             Flex.Column(gap: 0).Height(250f).Children(
                 app.Downloads.Header(),

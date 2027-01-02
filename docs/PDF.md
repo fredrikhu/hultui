@@ -79,6 +79,7 @@ so what it shows has to be there from the start: a picture that is still loading
 
 ## Size and time
 
-Only the characters the page uses are put in the file, not whole fonts, and pictures go in without loss. The Fluent
+Only the characters the page uses are put in the file, not whole fonts, and pictures go in without loss. An SVG file goes in as
+shapes, its text as outlines, which cannot be searched; its blurs, its other filters and its patterns are pictures at 288 dots to the inch. A GIF is the frame it shows. The Fluent
 sample's pages are 50 to 157 KB each, and drawing one held the UI thread for 14 to 45 ms on a 4-core cloud machine. A font whose licence flags
 forbid cutting it down goes in whole.
