@@ -3,15 +3,23 @@
 A cross-platform UI framework for C#/.NET: a fluent C# API, flexbox layout and fine-grained
 reactivity. No XAML, no markup, just code. Rendered with SkiaSharp on SDL3, NativeAOT-ready.
 
-**Preview.** Every package is `0.x` and nothing is API-stable yet.
+**Version 0.x.** A patch (0.2.1 after 0.2.0) never breaks your app. A minor version (0.3.0) may, and the changelog says what
+to do: [Versions and stability](https://fredrikhu.github.io/hultui/STABILITY.html).
 
 ## Start here
 
-Install the everything-included package; it brings the `[Reactive]` source generator and the
-analyzers with it:
+Make an app from the project template:
 
 ```
-dotnet add package HultUI --prerelease
+dotnet new install HultUI.Templates
+dotnet new hultui -n MyApp
+```
+
+Or add the everything-included package to a console app. It brings the `[Reactive]` source generator and the analyzers
+with it:
+
+```
+dotnet add package HultUI
 ```
 
 ```csharp
@@ -31,15 +39,16 @@ app.SetRoot(root);
 app.Run();
 ```
 
-The [getting started guide](https://github.com/fredrikhu/hultui/blob/main/docs/GETTING-STARTED.md)
-goes on from there, and the [repository](https://github.com/fredrikhu/hultui) has the rest of the
-documentation and the sample apps.
+The [getting started guide](https://fredrikhu.github.io/hultui/GETTING-STARTED.html) goes on from there. The
+[documentation](https://fredrikhu.github.io/hultui/) has the other guides and the API reference, and the
+[repository](https://github.com/fredrikhu/hultui) the sample apps.
 
 ## The packages
 
 - **`HultUI`** – the framework: core, text, the Skia renderer, SDL3 windows and the accessibility
   bridges for Windows and Linux.
 - **`HultUI.Headless`** – run an app with no window or display, for tests.
+- **`HultUI.Templates`** – `dotnet new hultui` for an app, `dotnet new hultui-test` for its tests.
 - **`HultUI.Media`**, **`HultUI.Media.Mpv`**, **`HultUI.Media.Mpv.Natives`** – video playback,
   the libmpv backend and a trimmed LGPL libmpv.
 - **`HultUI.WebView`**, **`HultUI.WebView.WebView2`**, **`HultUI.WebView.Cef`**,
@@ -55,7 +64,7 @@ documentation and the sample apps.
 - **`HultUI.Icons`**, **`HultUI.Icons.Files`**, **`HultUI.Syntax`**, **`HultUI.Themes`**,
   **`HultUI.RichText.Markdown`** – icons, syntax colouring, colour schemes and Markdown.
 
-[docs/PACKAGING.md](https://github.com/fredrikhu/hultui/blob/main/docs/PACKAGING.md) describes
+[Packaging](https://fredrikhu.github.io/hultui/PACKAGING.html) describes
 each one.
 
 ## License
@@ -63,4 +72,4 @@ each one.
 [MPL-2.0](https://github.com/fredrikhu/hultui/blob/main/LICENSE). Packages built from third-party
 code keep that code's licence and say so: `HultUI.Media.Mpv.Natives` (LGPL-2.1-or-later),
 `HultUI.WebView.Cef.Natives.<rid>` (BSD-3-Clause, with Chromium's credits) and
-`HultUI.Terminal.XTermNet` (MIT).
+`HultUI.Terminal.XTermNet` (MIT). The files `HultUI.Templates` makes in your project are yours, under any terms you like.

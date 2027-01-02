@@ -4,7 +4,8 @@
     check_packages.py <folder> <version>
 
 The framework packages are every project under src/ but the natives, which have workflows
-and versions of their own (docs/PACKAGING.md), and a project held back until it is ready, which
+and versions of their own (docs/PACKAGING.md), the projects inside the templates
+(src/HultUI.Templates/content), and a project held back until it is ready, which
 says <IsPackable>false</IsPackable> in its project file. A held-back project that packs anyway is a
 problem. For each one this checks that exactly one
 .nupkg of <version> is there, that it names its licence and carries a README and the icon,
@@ -34,7 +35,7 @@ def held_back(project):
 
 name = lambda p: os.path.splitext(os.path.basename(p))[0]
 held = {name(p) for p in projects if held_back(p)}
-expected = sorted(name(p) for p in projects if "Natives" not in p and name(p) not in held)
+expected = sorted(name(p) for p in projects if "Natives" not in p and "/content/" not in p and name(p) not in held)
 commit = os.environ.get("GITHUB_SHA") or subprocess.run(
     ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True).stdout.strip()
 
