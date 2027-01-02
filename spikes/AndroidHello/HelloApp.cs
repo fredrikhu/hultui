@@ -401,7 +401,7 @@ internal static class HelloApp
                     Title = "HultUI smoke test",
                     Pages = new HultUI.Core.Printing.PageSetup
                     {
-                        Paper = PaperSize.A4,
+                        Paper = HultUI.Core.Printing.PaperSize.A4,
                         Footer = page =>
                         {
                             Info($"printing: page {page.Number} of {page.Count}");
