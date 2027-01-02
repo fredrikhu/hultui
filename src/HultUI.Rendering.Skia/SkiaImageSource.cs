@@ -9,7 +9,7 @@ namespace HultUI.Rendering.Skia;
 ///
 /// <para><b>The source takes the bitmap over.</b> The constructor marks it immutable
 /// (<see cref="SKBitmap.SetImmutable"/>), the image it draws from shares its pixels, and
-/// <see cref="Dispose"/> disposes it. So finish drawing into the bitmap before you hand it
+/// <see cref="Dispose()"/> disposes it. So finish drawing into the bitmap before you hand it
 /// over, and afterwards neither change its pixels nor dispose it yourself. Reading it (its
 /// size, its pixels, encoding it) stays fine. A change made after the hand-over is not
 /// supported: a CPU surface may draw it, torn if it lands mid-frame, while a GPU window
