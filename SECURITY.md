@@ -35,7 +35,7 @@ ordinary bug in it can move to a public issue.
 
 | Component | Gets security fixes |
 |---|---|
-| The framework (`src/`, the `HultUI.*` packages on nuget.org) | `main` and the latest version on nuget.org. Every version so far is a preview (`0.1.0-preview.N`). A fix lands on `main` and ships in the next one; older versions are not patched. |
+| The framework (`src/`, the `HultUI.*` packages on nuget.org) | `main` and the latest version on nuget.org. A fix lands on `main` and ships in the next one; older versions are not patched. What a new version may change is in [docs/STABILITY.md](docs/STABILITY.md). |
 | The apps: Junction, Vesper Commander, Meridian, Aperture, Reel, Tempo, Lattice | The latest release of each (`<app>-vX.Y.Z`). A fix ships in the next release; older releases are not patched. |
 | The native packages (mpv natives, CEF natives, the CEF helper) | The latest release. |
 | Samples and spikes | No: they are examples, not products. |
