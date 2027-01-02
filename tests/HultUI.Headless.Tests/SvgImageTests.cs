@@ -179,6 +179,21 @@ public class SvgImageTests
         Assert.NotEqual(SKColors.Red, drawn.GetPixel(30, 30));    }
 
     [Fact]
+    public void LargeSizes_AreNotAllKept()
+    {
+        using var icon = Icon();
+        var picture = icon.Picture(null)!;
+        var all = new SKRect(0, 0, 24, 24);
+        Assert.NotNull(icon.Raster(picture, 3000, 3000, all));
+        Assert.Null(icon.Raster(picture, 3100, 3100, all));         // perhaps on its way to another size
+        Assert.NotNull(icon.Raster(picture, 3100, 3100, all));
+        Assert.Equal(1, icon.KeptSizesCount);
+        Assert.Null(icon.Raster(picture, 5000, 4000, all));         // drawn from its shapes
+        for (int side = 10; side < 30; side++) Assert.NotNull(icon.Raster(picture, side, side, all));
+        Assert.Equal(8, icon.KeptSizesCount);
+    }
+
+    [Fact]
     public void ItsText_IsInTheWindowsFonts()
     {
         using var words = Svg("<text x='0' y='20' font-size='20' font-family='monospace'>il</text>", "viewBox='0 0 60 24'");

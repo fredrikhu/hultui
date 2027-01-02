@@ -28,10 +28,11 @@ namespace HultUI.Rendering.Skia;
 /// </summary>
 public sealed class SkiaSvgImageSource : IImageSource, IDisposable
 {
-    /// <summary>How many sizes are kept as pixels: an icon in a list, in a toolbar and in a dialog.</summary>
-    private const int KeptSizes = 4;
+    /// <summary>How many sizes are kept as pixels: an icon in a list, in a toolbar and in a dialog, on two monitors.</summary>
+    private const int KeptSizes = 8;
 
-    /// <summary>A picture of more pixels is drawn from its shapes each time: 4096 by 4096 take 64 MB.</summary>
+    /// <summary>A picture of more pixels is drawn from its shapes each time, and the sizes kept have no more
+    /// together: 4096 by 4096 take 64 MB.</summary>
     private const long MostPixels = 4096L * 4096;
 
     /// <summary>One of no more is made into pixels at once, however often its size changes.</summary>
@@ -199,7 +200,7 @@ public sealed class SkiaSvgImageSource : IImageSource, IDisposable
             canvas.Translate(-part.Left, -part.Top);
             canvas.DrawPicture(picture);
         }
-        if (_made.Count == KeptSizes)
+        while (_made.Count > 0 && (_made.Count == KeptSizes || _made.Sum(static m => (long)m.Of.Width * m.Of.Height) + count > MostPixels))
         {
             _made[^1].Source.Dispose();
             _made.RemoveAt(_made.Count - 1);
