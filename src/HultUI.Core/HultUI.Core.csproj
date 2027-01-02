@@ -55,6 +55,8 @@
          (AccessibilityFocus). Its tests build trees as the window does (AccessibilityTreeBuilder). -->
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Android" />
     <InternalsVisibleTo Include="HultUI.Platform.Accessibility.Android.Tests" />
+    <!-- Android's print screen is an IPrinting (docs/PRINTING.md). -->
+    <InternalsVisibleTo Include="HultUI.Platform.Android" />
     <!-- The bridge to Godot's accessibility, a borrower of the window's diff too: a list's items served on demand, a
          node's box in its scroll view's content, and where a reader's focus is. -->
     <InternalsVisibleTo Include="HultUI.Godot" />

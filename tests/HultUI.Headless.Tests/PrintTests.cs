@@ -88,6 +88,16 @@ public sealed class PrintTests : IDisposable
         Assert.Equal(new PaperSize(PaperSize.A4.Height, PaperSize.A4.Width), _session.Window.Printer.Printed[^1].Paper);
     }
 
+    /// <summary>Android's print screen covers the app, which is then in the background and draws nothing.</summary>
+    [Fact]
+    public void InTheBackground_ThePagesAreMade()
+    {
+        _session.EnterBackground();
+        _session.Window.Printer.EnqueuePrintAfterPreviews(PaperSize.A4, new PaperSize(400, 300));
+        Assert.True(Print(Rows(25), new PrintOptions { Pages = Small }));
+        Assert.Equal(3, Printed.PageCount);
+    }
+
     /// <summary>A dark app prints black on white, and a dark part of its window as it is.</summary>
     [Fact]
     public void OnPaper_NothingIsFilled_AndWhatIsMadeForIt_IsLight()
