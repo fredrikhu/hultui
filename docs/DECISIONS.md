@@ -1905,6 +1905,11 @@ Declined:
 - **A Value pattern on a cell for UI Automation**, as WPF's `DataGrid` has. Our cell's name is its text already, and a reader would say it twice.
   The cell has Invoke, and its editor has the value.
 
+What it costs: while a cell is edited and a screen reader runs, a list that is served on demand has a node for every row, as it has
+whenever the focus is in one of its rows. Measured with a reader listening, opening an edit or going on with Tab: 10 ms in 10,000 rows, 40 ms in
+100,000, 1.1 s and 440 MB allocated in a million. Without a reader it costs nothing. Keeping nodes for the open row alone would need both bridges
+to take a list that has some of its rows.
+
 ### A table's columns are moved by every user, unless the app says no (2027-01-02)
 
 `CanMove` is true from the start, as `Resizable` and `CanHide` are, so a table whose app did nothing has all three. One that is false is a wall
@@ -2052,6 +2057,30 @@ Declined:
 - **`ClearFocus()` leaving the place of what had the focus**, as a browser's `blur()` does. Apps and hosts call it to start over.
 - **The place kept as a point in the window.** Nothing to do at the click, but a scroll or a rebuild before the Tab would move
   what is under it.
+
+### A patch never breaks an app, and a minor version says what it breaks (2027-01-02)
+
+Other people build on HultUI now, so the previews' "nothing is stable" was not enough. Chosen by the user from three:
+
+- **Breaks only in minor versions**, from 0.2.0 on ([Versions and stability](STABILITY.md)). Chosen.
+- **1.0 when the features being built are in**, with nothing broken until 2.0. Too early: much new API was being added that week,
+  and a mistake found later would have had to stay.
+- **No promise, breaks announced.** It gives an app nothing to hold on to when it updates.
+
+It costs little: of the four previews only the third broke anything in the public API that `scripts/check_api.py` sees, eleven members and
+types, and the fourth nothing. Three of the eleven were marked "Breaking" in the changelog, which is why a script checks it and not
+people.
+
+**Compared with the published package, not with lists in the repository.** `Microsoft.CodeAnalysis.PublicApiAnalyzers` keeps every
+public member in a text file per project, and each new one has to be added there. That is work, and a merge conflict, for every
+addition, to catch the few removals. Package validation in the SDK (`EnablePackageValidation`) compares with a package as well, but
+its baseline is a version written down and raised by hand after each release, and every restore in the repository would download it.
+The script asks nuget.org which release is the last.
+
+**References are given to ApiCompat**, HultUI's packages and .NET's own. Without them it cannot follow a type into another assembly,
+and reported that `VideoElement` had lost an interface which was internal all along.
+
+**The documentation site follows releases, not `main`**: it describes what people install.
 
 ### Right-to-left *text* is done; right-to-left *UI* is a separate project
 
