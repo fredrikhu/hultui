@@ -581,12 +581,15 @@ public sealed class TableViewEditTests
         Assert.Equal("elsewhere", f.Focused!.AutomationId);
         Assert.Equal(["Enter a number."], f.Tips);
         Assert.Contains(bridge.Announcements, a => a.Text == HultUIStrings.Current.FieldError("Size", "Enter a number."));
+        f.Press(KeyCode.Escape);   // of a button's, it closes the tip
+        Assert.Equal(("size of one:1", 0), (f.Editing, f.Tips.Count()));
         var at = f.Cell(0, 2);
         f.Window.Click(at.X, at.Y);
         f.Session.PumpFrames(2);
         Assert.Equal("lots", f.Field!.Text);
-        f.Press(KeyCode.Escape);   // the tip
-        f.Press(KeyCode.Escape);
+        f.Press(KeyCode.Enter);
+        Assert.Equal(["Enter a number."], f.Tips);
+        f.Press(KeyCode.Escape);   // of the cell's, it ends the edit
         Assert.Equal((null, "1"), (f.Editing, f.Page.Rows[0].Size));
         Assert.Empty(f.Tips);
     }

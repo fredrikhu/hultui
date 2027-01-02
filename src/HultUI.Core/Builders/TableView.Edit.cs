@@ -642,7 +642,7 @@ public sealed partial class TableView<T>
         private void ShowTip()
         {
             if (Edit.Error is not { } error || RootHost is not { ActiveTheme: { } theme } window) return;
-            var tip = new TooltipElement(error, theme.Tooltip) { BorderColor = theme.ErrorColor };
+            var tip = new TooltipElement(error, theme.Tooltip) { BorderColor = theme.ErrorColor, LeavesEscapeTo = this };
             tip.Box.BorderWidth = new Thickness(Math.Max(1f, theme.Tooltip.BorderWidth));
             float gap = theme.Tooltip.Gap;
             _tip = window.ShowTooltip(tip, (size, view) =>

@@ -1,0 +1,79 @@
+{
+  "about": "A table's cells edited in place and its columns moved (docs/ELEMENTS.md, 25), in the table of the Fluent sample's Controls gallery page, whose Name column can be edited. The last check is with the mouse, at places taken from a 1440 x 900 window in which Tab brought the table into view: look at the screenshots before believing it.",
+  "checks": [
+    {
+      "name": "fluent-table-edit",
+      "proves": "F2 on a row puts the reader in a field named by its column with the cell's text; what is written is the row's name from then on; a refused text is told with its reason; Escape and Tab go where they say",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "downloads", "max": 40 } },
+        { "name": "down", "keys": ["Down"], "expect": { "says": ["quarterly report|quarterlyreport", "pdf document"] } },
+        { "name": "f2-edits", "keys": ["F2"], "waitMs": 1500, "shot": true, "dumpTree": true, "expect": { "says": ["name", "edit", "quarterly report|quarterlyreport"], "once": ["name"] } },
+        { "name": "type-a-name", "type": "plan seven", "typeGapMs": 300, "waitMs": 1500 },
+        { "name": "enter-writes", "keys": ["Enter"], "waitMs": 2000, "shot": true, "expect": { "says": ["plan seven|plan 7", "pdf document"] } },
+        { "name": "f2-again", "keys": ["F2"], "waitMs": 1500, "expect": { "says": ["name", "plan seven|plan 7"] } },
+        { "name": "empty-it", "keys": ["Delete"], "waitMs": 1500 },
+        { "name": "enter-is-refused", "keys": ["Enter"], "waitMs": 2500, "shot": true, "dumpTree": true, "expect": { "says": ["enter a name"] } },
+        { "name": "escape-leaves-it", "keys": ["Escape"], "waitMs": 2000, "shot": true, "expect": { "says": ["plan seven|plan 7", "pdf document"] } },
+        { "name": "f2-once-more", "keys": ["F2"], "waitMs": 1500, "expect": { "says": ["name", "plan seven|plan 7"] } },
+        { "name": "tab-to-the-next-row", "keys": ["Tab"], "waitMs": 1500, "shot": true, "expect": { "says": ["name", "holiday photos|holidayphotos"] } },
+        { "name": "escape-to-the-table", "keys": ["Escape"], "waitMs": 2000, "expect": { "announced": true } }
+      ]
+    },
+    {
+      "name": "fluent-table-edit-by-reader",
+      "proves": "at a cell, the reader's own key for activating it begins the edit",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "downloads", "max": 40 } },
+        { "name": "down", "keys": ["Down"], "expect": { "says": ["quarterly report|quarterlyreport"] } },
+        { "name": "to-the-name-cell", "nvdaKeys": ["NVDA+numpad2"], "narratorKeys": ["Ctrl+Alt+Right", "Ctrl+Alt+Left"], "keyGapMs": 2500, "dumpTree": true, "expect": { "says": ["quarterly report|quarterlyreport"] } },
+        { "name": "activate-it", "nvdaKeys": ["NVDA+numpadenter"], "narratorKeys": ["Narrator+Enter"], "waitMs": 2500, "shot": true, "expect": { "says": ["name", "edit", "quarterly report|quarterlyreport"] } },
+        { "name": "type-a-name", "type": "plan seven", "typeGapMs": 300, "waitMs": 1500 },
+        { "name": "enter-writes", "keys": ["Enter"], "waitMs": 2000, "shot": true, "expect": { "says": ["plan seven|plan 7"] } }
+      ]
+    },
+    {
+      "name": "fluent-table-move-column",
+      "proves": "Ctrl+Shift+Left on a header moves its column and tells its new place, the header keeps the keyboard, and its menu has the moves too",
+      "app": "fluent",
+      "readers": ["nvda", "narrator"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "downloads", "max": 40 } },
+        { "name": "back-to-size", "keys": ["Shift+Tab", "Shift+Tab"], "keyGapMs": 2500, "expect": { "says": ["size"] } },
+        { "name": "move-left", "keys": ["Ctrl+Shift+Left"], "waitMs": 2000, "shot": true, "dumpTree": true, "expect": { "says": ["size", "column 2 of 4|column two of four"] } },
+        { "name": "the-menu", "keys": ["Shift+F10"], "waitMs": 2000, "shot": true, "expect": { "announced": true } },
+        { "name": "down-the-menu", "keys": ["Down"], "repeatUntil": { "says": "move right", "max": 8 }, "waitMs": 1500 },
+        { "name": "move-right-from-it", "keys": ["Enter"], "waitMs": 2000, "shot": true, "expect": { "says": ["size", "column 3 of 4|column three of four"] } },
+        { "name": "next-header", "keys": ["Tab"], "expect": { "says": ["date added"] } }
+      ]
+    },
+    {
+      "name": "fluent-table-by-mouse",
+      "proves": "a double click opens a cell of the second row in a real window, and a header dragged to the left moves its column",
+      "app": "fluent",
+      "readers": ["nvda"],
+      "steps": [
+        { "name": "alt-v-opens-view", "keys": ["Alt+V"], "expect": { "announced": true } },
+        { "name": "down-to-gallery", "keys": ["Down"], "repeatUntil": { "says": "gallery", "max": 8 } },
+        { "name": "enter-goes-there", "keys": ["Enter"], "waitMs": 2000 },
+        { "name": "tab-into-the-table", "keys": ["Tab"], "repeatUntil": { "says": "downloads", "max": 40 }, "waitMs": 1500, "shot": true },
+        { "name": "double-click-a-name", "click": { "x": 560, "y": 736, "count": 2 }, "waitMs": 2000, "shot": true, "expect": { "says": ["name", "holiday photos|holidayphotos"] } },
+        { "name": "type-a-name", "type": "trip", "typeGapMs": 300, "waitMs": 1500 },
+        { "name": "click-elsewhere-writes", "click": { "x": 560, "y": 772 }, "waitMs": 2000, "shot": true },
+        { "name": "drag-size-left", "drag": { "x": 1120, "y": 665, "toX": 760, "toY": 667 }, "waitMs": 2000, "shot": true, "dumpTree": true, "expect": { "says": ["size", "column 2 of 4"] } }
+      ]
+    }
+  ]
+}

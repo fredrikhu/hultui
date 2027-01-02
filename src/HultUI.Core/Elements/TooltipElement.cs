@@ -12,6 +12,11 @@ internal sealed class TooltipElement : BoxElement, IFitsWindow
     private readonly TextElement _text;
     private Size _room;
 
+    /// <summary>What the tip is about, when Escape is its own while the keyboard is in it: what is wrong in a
+    /// cell being edited, where Escape ends the edit and the tip goes with it. Null for a tip that Escape
+    /// closes before anything else hears the key.</summary>
+    public Element? LeavesEscapeTo { get; init; }
+
     public TooltipElement(string text, TooltipTheme theme)
     {
         BackgroundColor = theme.Background;
