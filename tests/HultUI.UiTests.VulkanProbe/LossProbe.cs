@@ -13,6 +13,9 @@ using HultUI.Media;
 using HultUI.Media.Mpv;
 using HultUI.Platform.SDL3;
 using HultUI.Rendering.Skia;
+using HultUI.WebView;
+using HultUI.WebView.Cef;
+using HultUI.WebView.WebView2;
 using SkiaSharp;
 
 /// <summary>
@@ -267,6 +270,54 @@ internal static class LossProbe
                     sum += Math.Abs(p.Red - q.Red) + Math.Abs(p.Green - q.Green) + Math.Abs(p.Blue - q.Blue);
                 }
             return sum / count;
+        }
+    }
+
+    /// <summary>
+    /// <c>--lose-graphics-page</c>: loses the graphics under a page that stands still, and checks that it is
+    /// there again and that a change of it still arrives. WebView2 on Windows, CEF on Linux.
+    /// </summary>
+    public static int RunPage(RendererKind renderer, int losses)
+    {
+        using var app = Foreground.NoActivate(new Application("loss-probe", 480, 240, renderer: renderer));
+        using IWebEngine engine = OperatingSystem.IsWindows() ? new WebView2Engine() : new CefEngine();
+        if (!engine.Availability.IsAvailable) { Console.WriteLine("probe: no engine: " + engine.Availability.Reason); return 3; }
+        using var page = new WebViewController(engine, OperatingSystem.IsWindows()
+            ? new WebViewOptions { UserDataFolder = Path.Combine(Path.GetTempPath(), "hultui-webview2-tests") }
+            : new WebViewOptions());
+        page.NavigateToString("<body style='margin:0;background:#00FF00'></body>");
+        app.SetRoot(Flex.Row().Width(480f).Height(240f).Children(WebViewElement.New(page).FlexGrow(1)));
+        bool ok = Becomes("at first", new(0, 255, 0), 20);
+        Console.WriteLine($"probe: {((SDL3Window)app.PrimaryWindow.PlatformWindow).DescribeGraphics()}");
+        for (int loss = 1; loss <= losses && ok; loss++)
+        {
+            RestoredAt.SetValue(app.PrimaryWindow, 0L);
+            app.PrimaryWindow.SimulateGraphicsLoss();
+            Run(app, 100);
+            ok = Becomes($"after {loss}, standing still", loss % 2 == 1 ? new(0, 255, 0) : new(255, 0, 255), 5);
+            _ = page.ExecuteScriptAsync($"document.body.style.background = '{(loss % 2 == 1 ? "#FF00FF" : "#00FF00")}'");
+            ok &= Becomes($"after {loss}, changed", loss % 2 == 1 ? new(255, 0, 255) : new(0, 255, 0), 5);
+        }
+        Console.WriteLine($"probe: {(ok ? "recovered" : "FAILED")}");
+        return ok ? 0 : 1;
+
+        bool Becomes(string when, SKColor want, int seconds)
+        {
+            long start = Stopwatch.GetTimestamp();
+            SKColor got = default;
+            while (Stopwatch.GetElapsedTime(start).TotalSeconds < seconds)
+            {
+                Run(app, 20);
+                using var frame = Capture(app);
+                got = frame.GetPixel(frame.Width / 2, frame.Height / 2);
+                if (Math.Abs(got.Red - want.Red) <= 8 && Math.Abs(got.Green - want.Green) <= 8 && Math.Abs(got.Blue - want.Blue) <= 8)
+                {
+                    Console.WriteLine($"probe: {when}: good after {Stopwatch.GetElapsedTime(start).TotalMilliseconds:0} ms");
+                    return true;
+                }
+            }
+            Console.WriteLine($"probe: {when}: the page is {got}, expected {want}");
+            return false;
         }
     }
 

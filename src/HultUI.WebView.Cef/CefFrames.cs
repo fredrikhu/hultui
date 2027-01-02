@@ -7,7 +7,10 @@ namespace HultUI.WebView.Cef;
 /// <summary>
 /// The engine's GL: one surfaceless EGL context (GL ES 3) for the process, current on CEF's UI
 /// thread, where every <c>on_accelerated_paint</c> arrives. Made at the first page that asks
-/// for shared textures; never destroyed (CEF itself lives until the process ends).
+/// for shared textures; never destroyed (CEF itself lives until the process ends), but made again
+/// when the GPU was reset under it, as HultUI's own are (docs/THREADING.md, When the graphics driver
+/// restarts). It asks to be told: to a context that did not, Mesa's driver for AMD answers a reset by
+/// ending the process.
 /// </summary>
 internal static unsafe class EngineGl
 {
@@ -16,6 +19,14 @@ internal static unsafe class EngineGl
     public static nint Display { get; private set; }
     public static nint Context { get; private set; }
     public static GlCalls? Gl { get; private set; }
+
+    /// <summary>Counts the contexts: what a page made in an earlier one is gone.</summary>
+    public static int Epoch { get; private set; }
+
+    private static delegate* unmanaged<uint> _resetStatus;
+
+    /// <summary>For tests: the context counts as lost at its next use.</summary>
+    internal static bool LoseForTest { get; set; }
 
     /// <summary>Why the engine cannot share frames, or null when it can. CEF's UI thread.</summary>
     public static string? Start()
@@ -39,15 +50,10 @@ internal static unsafe class EngineGl
             foreach (var needed in new[] { "EGL_EXT_image_dma_buf_import", "EGL_EXT_image_dma_buf_import_modifiers",
                          "EGL_MESA_image_dma_buf_export", "EGL_KHR_gl_texture_2D_image", "EGL_KHR_no_config_context" })
                 if (!Egl.Has(ext, needed)) return "EGL lacks " + needed;
-            Egl.eglBindAPI(Egl.EGL_OPENGL_ES_API);
-            int* attribs = stackalloc int[] { Egl.EGL_CONTEXT_MAJOR_VERSION, 3, Egl.EGL_NONE };
-            var context = Egl.eglCreateContext(display, 0, 0, attribs);
-            if (context == 0) return $"no GL ES 3 context (0x{Egl.eglGetError():X})";
-            if (Egl.eglMakeCurrent(display, 0, 0, context) == 0) return $"the context cannot be made current (0x{Egl.eglGetError():X})";
+            Display = display;
+            if (TryMakeContext() is { } why) return why;
             var gl = new GlCalls(Egl.eglGetProcAddress);
             if (!gl.Complete || gl.TexStorage2D == null) return "GL ES lacks a call zero-copy makes";
-            Display = display;
-            Context = context;
             Gl = gl;
             return null;
         }
@@ -57,10 +63,55 @@ internal static unsafe class EngineGl
         }
     }
 
-    /// <summary>Makes the engine's context current on this thread, if it is not. CEF's UI thread.</summary>
-    public static void MakeCurrent()
+    private static string? TryMakeContext()
     {
-        if (Egl.eglGetCurrentContext() != Context) Egl.eglMakeCurrent(Display, 0, 0, Context);
+        Egl.eglBindAPI(Egl.EGL_OPENGL_ES_API);
+        bool told = Egl.Has(Egl.Extensions(Display), "EGL_EXT_create_context_robustness");
+        int* attribs = stackalloc int[]
+        {
+            Egl.EGL_CONTEXT_MAJOR_VERSION, 3,
+            told ? Egl.EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT : Egl.EGL_NONE, Egl.EGL_LOSE_CONTEXT_ON_RESET_EXT,
+            Egl.EGL_NONE,
+        };
+        var context = Egl.eglCreateContext(Display, 0, 0, attribs);
+        if (context == 0) return $"no GL ES 3 context (0x{Egl.eglGetError():X})";
+        if (Egl.eglMakeCurrent(Display, 0, 0, context) == 0)
+        {
+            int error = Egl.eglGetError();
+            Egl.eglDestroyContext(Display, context);
+            return $"the context cannot be made current (0x{error:X})";
+        }
+        Context = context;
+        Epoch++;
+        _resetStatus = null;
+        if (told)
+        {
+            // By the extension list: libglvnd has an address for any name.
+            var all = ((delegate* unmanaged<uint, byte*>)Egl.eglGetProcAddress("glGetString"))(0x1F03 /* GL_EXTENSIONS */);
+            string extensions = Marshal.PtrToStringAnsi((nint)all) ?? "";
+            string? name = Egl.Has(extensions, "GL_KHR_robustness") ? "glGetGraphicsResetStatusKHR"
+                : Egl.Has(extensions, "GL_EXT_robustness") ? "glGetGraphicsResetStatusEXT" : null;
+            if (name is not null) _resetStatus = (delegate* unmanaged<uint>)Egl.eglGetProcAddress(name);
+        }
+        return null;
+    }
+
+    /// <summary>The engine's GL with its context current on this thread, which is made again first if the
+    /// GPU was reset under it; null when there is none, or none yet. CEF's UI thread.</summary>
+    public static GlCalls? Current()
+    {
+        if (Gl is null) return null;
+        if (Context != 0)
+        {
+            bool current = Egl.eglGetCurrentContext() == Context || Egl.eglMakeCurrent(Display, 0, 0, Context) != 0;
+            if (current && !LoseForTest && (_resetStatus == null || _resetStatus() == 0)) return Gl;
+            CefLog.Note("the GPU was reset under the engine's GL context; making another");
+            LoseForTest = false;
+            Egl.eglMakeCurrent(Display, 0, 0, 0);
+            Egl.eglDestroyContext(Display, Context);
+            Context = 0;
+        }
+        return TryMakeContext() is null ? Gl : null;   // the next frame tries again
     }
 }
 
@@ -128,6 +179,31 @@ internal sealed unsafe class CefFrames : IGpuFrameRenderer
 
     // ──── CEF's side (CEF's UI thread) ────
 
+    /// <summary>The engine's context this page's GL objects are in.</summary>
+    private int _epoch;
+
+    /// <summary>The engine's GL, its context current, after letting go of what this page had in one that was
+    /// lost; null when there is none.</summary>
+    private GlCalls? EngineCalls()
+    {
+        if (EngineGl.Current() is not { } gl) return null;
+        if (_epoch == EngineGl.Epoch) return gl;
+        _epoch = EngineGl.Epoch;
+        // The names died with their context and may belong to something else in the new one. The
+        // dmabufs and the EGL images are not the context's.
+        Generation? ring;
+        lock (_gate)
+        {
+            ring = _ring;
+            _ring = null;
+            _newest = _reading = -1;
+            _fresh = false;
+        }
+        if (ring is not null) Free(null, ring);
+        _source = _sourceFramebuffer = _viewCopy = _viewCopyFramebuffer = _popup = _popupFramebuffer = 0;
+        return gl;
+    }
+
     private uint _source, _sourceFramebuffer;      // over CEF's dmabuf, re-pointed each frame
     private uint _viewCopy, _viewCopyFramebuffer;  // the view, kept while a popup is open
     private uint _popup, _popupFramebuffer;
@@ -142,8 +218,7 @@ internal sealed unsafe class CefFrames : IGpuFrameRenderer
     /// done on the GPU, because CEF reuses the buffer when the callback returns.</summary>
     public void Accelerated(cef_paint_element_type_t type, cef_accelerated_paint_info_t* info)
     {
-        if (EngineGl.Gl is not { } gl || info->plane_count < 1) return;
-        EngineGl.MakeCurrent();
+        if (info->plane_count < 1 || EngineCalls() is not { } gl) return;
         int w = info->extra.coded_size.width, h = info->extra.coded_size.height;
         if (w <= 0 || h <= 0) return;
         var planes = new Egl.Plane[Math.Min(info->plane_count, 4)];
@@ -282,14 +357,15 @@ internal sealed unsafe class CefFrames : IGpuFrameRenderer
         return new Egl.Dmabuf(w, h, fourcc, modifier, planes);
     }
 
-    private static void Free(GlCalls gl, Generation ring)
+    /// <param name="gl">Null when the ring's context is gone, and its textures with it.</param>
+    private static void Free(GlCalls? gl, Generation ring)
     {
         for (int i = 0; i < Slots; i++)
         {
             if (ring.Export[i] is { } export)
                 foreach (var plane in export.Planes.DistinctBy(p => p.Fd)) close(plane.Fd);
             Egl.DestroyImage(EngineGl.Display, ring.Image[i]);
-            gl.Delete(ref ring.Texture[i], ref ring.Framebuffer[i]);
+            gl?.Delete(ref ring.Texture[i], ref ring.Framebuffer[i]);
         }
     }
 
@@ -297,8 +373,7 @@ internal sealed unsafe class CefFrames : IGpuFrameRenderer
     /// newest slot has it; closing draws the view alone again.</summary>
     public void PopupShown(bool shown)
     {
-        if (EngineGl.Gl is not { } gl || _ring is not { } ring) { _popupShown = shown; return; }
-        EngineGl.MakeCurrent();
+        if (EngineCalls() is not { } gl || _ring is not { } ring) { _popupShown = shown; return; }
         int newest;
         lock (_gate) newest = _newest;
         if (shown && newest >= 0) KeepView(gl, ring.Width, ring.Height, ring.Framebuffer[newest]);
@@ -317,8 +392,7 @@ internal sealed unsafe class CefFrames : IGpuFrameRenderer
     /// <summary>The browser is gone (CEF's UI thread): give back the engine's GL objects.</summary>
     public void Close()
     {
-        if (EngineGl.Gl is not { } gl) return;
-        EngineGl.MakeCurrent();
+        if (EngineCalls() is not { } gl) return;
         Generation? ring;
         lock (_gate)
         {
@@ -366,6 +440,10 @@ internal sealed unsafe class CefFrames : IGpuFrameRenderer
             _readBack = true;
             _invalidate();
         }
+        // After lost graphics the slots, if they were the GPU's, may hold nothing: a still page is asked
+        // for its frame again.
+        else if (_released) _invalidate();
+        _released = false;
     }
 
     public bool TryGetFrameSize(out int width, out int height)
@@ -506,6 +584,16 @@ internal sealed unsafe class CefFrames : IGpuFrameRenderer
         if (_readFence != 0) { gl.DeleteSync(_readFence); _readFence = 0; }
         ReleaseImports(gl);
         gl.Delete(ref _upload, ref _uploadFramebuffer);
-        lock (_gate) _reading = -1;
+        // The next context draws the newest frame again, into a target that has none.
+        _gl = null;
+        _uploadedVersion = -1;
+        lock (_gate)
+        {
+            _reading = -1;
+            _fresh = _newest >= 0;
+        }
+        _released = true;
     }
+
+    private bool _released;
 }

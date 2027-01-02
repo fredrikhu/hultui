@@ -137,8 +137,9 @@ using HultUI.WebView.WebView2;
 //
 // --lose-graphics takes the window's graphics from it, as a driver restart would, and checks that it
 // draws itself again: see LossProbe. --lose-graphics-video --clip=<file> does so under a video playing
-// through MpvBackend, paused and ended, and exits 4 when there is no libmpv. On any platform, and with
-// --renderer=default on OpenGL.
+// through MpvBackend, paused and ended, and exits 4 when there is no libmpv. --lose-graphics-page does so
+// under a web page, and exits 3 when there is no engine. On any platform, and with --renderer=default on
+// OpenGL.
 //
 // No window made here may become the foreground, whatever it does (Windows): see Foreground.
 
@@ -152,9 +153,10 @@ internal static class Program
         var renderer = args.Contains("--renderer=default") ? RendererKind.Default : RendererKind.Vulkan;
         if (args.Contains("--lose-graphics-video"))
             return LossProbe.RunVideo(renderer, args.First(a => a.StartsWith("--clip="))["--clip=".Length..]);
+        int losses = args.FirstOrDefault(a => a.StartsWith("--losses=")) is { } times ? int.Parse(times["--losses=".Length..]) : 1;
+        if (args.Contains("--lose-graphics-page")) return LossProbe.RunPage(renderer, losses);
         if (args.FirstOrDefault(a => a.StartsWith("--lose-graphics")) is { } lose)
-            return LossProbe.Run(renderer, lose.Contains('=') ? lose[(lose.IndexOf('=') + 1)..] : "submit",
-                args.FirstOrDefault(a => a.StartsWith("--losses=")) is { } times ? int.Parse(times["--losses=".Length..]) : 1);
+            return LossProbe.Run(renderer, lose.Contains('=') ? lose[(lose.IndexOf('=') + 1)..] : "submit", losses);
         if (args.Contains("--disposed-images")) return DisposedImages(renderer);
         if (args.Contains("--size-rest")) return SizeRest(renderer, args.FirstOrDefault(a => a.StartsWith("--save-frame="))?["--save-frame=".Length..]);
         if (args.Contains("--rest-purge")) return RestPurge(renderer, args.FirstOrDefault(a => a.StartsWith("--save-frame="))?["--save-frame=".Length..]);

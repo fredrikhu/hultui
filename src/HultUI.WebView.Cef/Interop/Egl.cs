@@ -26,6 +26,8 @@ internal static unsafe partial class Egl
     internal const uint EGL_PLATFORM_SURFACELESS_MESA = 0x31DD;
     internal const uint EGL_OPENGL_ES_API = 0x30A0;
     internal const int EGL_EXTENSIONS = 0x3055, EGL_NONE = 0x3038, EGL_CONTEXT_MAJOR_VERSION = 0x3098;
+    /// <summary>EGL_EXT_create_context_robustness: a GPU reset loses the context, and it says so.</summary>
+    internal const int EGL_CONTEXT_OPENGL_RESET_NOTIFICATION_STRATEGY_EXT = 0x3138, EGL_LOSE_CONTEXT_ON_RESET_EXT = 0x31BF;
     internal const uint EGL_LINUX_DMA_BUF_EXT = 0x3270, EGL_GL_TEXTURE_2D_KHR = 0x30B1;
     internal const int EGL_WIDTH = 0x3057, EGL_HEIGHT = 0x3056, EGL_LINUX_DRM_FOURCC_EXT = 0x3271;
 
