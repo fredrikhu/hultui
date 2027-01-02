@@ -1894,11 +1894,13 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
     /// them, comes after the frame's accessibility phase: a tree built in that phase had the rows of
     /// the frame before, or none. Item rows are served from the data and need nothing here, but for
     /// a keyed row held back across an invalidation, which may be the one that holds the focus, and
-    /// a row a patch moved that holds it: that row is read through its elements, at its new item.
+    /// a row a patch moved or let go of that holds it: that row is read through its elements, at its
+    /// new item, and what had the focus in the one let go of may go on in the one made for it (the
+    /// editor of a table's cell).
     /// Only a listening reader's walks ask; the frame's drawing then finds the rows made.</summary>
     internal override void RealizeForAccessibility()
     {
-        if (RowsAreComposite || _retained is not null || MovingRowHoldsFocus()) UpdateContentSize();
+        if (RowsAreComposite || _retained is not null || StaleRowHoldsFocus()) UpdateContentSize();
     }
 
     /// <summary>The tint under the pointer (<see cref="HoverHighlight"/>) and the selection, when
@@ -2394,15 +2396,11 @@ public sealed class VirtualListElement<T> : ScrollViewElement, IAccessibleItemSo
         return null;
     }
 
-    /// <summary>Whether the focus is in a row a patch moved, which the frame's accessibility tree
-    /// reads at its new item.</summary>
-    private bool MovingRowHoldsFocus()
-    {
-        if (_moving is not { Count: > 0 } moving || RowOfFocus() is not { } row) return false;
-        for (int m = 0; m < moving.Count; m++)
-            if (ReferenceEquals(moving[m].Element, row)) return true;
-        return false;
-    }
+    /// <summary>Whether the focus is in a row that stands for no item until the window is realized: one a
+    /// patch moved, which the frame's accessibility tree reads at its new item, or one let go of.</summary>
+    private bool StaleRowHoldsFocus() =>
+        _visibleStart < 0 && RowOfFocus() is { } row && row is not ListHeaderHost
+        && ((IAccessibleItemSource)this).ItemOfRow(row) < 0;
 
     /// <summary>Takes out of <see cref="_moving"/> a row made from an item equal to
     /// <paramref name="item"/> in the <paramref name="state"/> it is made in at its new index, or null. The search starts

@@ -24,6 +24,11 @@ namespace HultUI.Core.Builders;
 /// <para><b>Order.</b> The user moves a column by dragging its header, or from the header's menu;
 /// <see cref="TableColumn{T}.CanMove"/> keeps one where it is.</para>
 ///
+/// <para><b>Editing.</b> A column with a <see cref="TableColumn{T}.SetText"/> has cells that are edited in
+/// place, one at a time (<see cref="Editing"/>): by a double click or F2, as <see cref="EditTrigger"/> says, or
+/// by <see cref="BeginEdit"/>. Enter, and leaving the cell, write it; Escape does not; Tab goes on to the next
+/// cell.</para>
+///
 /// <para><b>State.</b> <see cref="State"/> is the sort, the dragged widths, the hidden columns and
 /// the order as plain data; <see cref="StateChanged"/> runs when one of them settles (a click, a
 /// drag let go), which is when to save it.</para>

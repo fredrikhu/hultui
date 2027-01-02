@@ -64,6 +64,28 @@ copied: Ctrl+C did nothing until the mouse had been pressed in the group.
 
 **What to do.** Nothing.
 
+### A table's cells can be edited in place
+
+**New.** Give a `TableColumn` a `SetText`, and its cells are edited where they stand: a double click or F2 opens a text field in the cell, Enter
+writes it, Escape leaves it as it was, and Tab goes on to the next cell. `Validate` refuses a text and says why under the cell, `CanEdit` keeps single
+cells read-only, `EditText` is what the field starts with, and `Editor` puts another control in its place. On the table, `EditTrigger` says
+what starts an edit, `RowKey` names a row that your app reads again, and `BeginEdit`, `CommitEdit`, `CancelEdit` and `Editing` are for
+your own commands.
+
+**What to do.** Nothing for a table that is only read. If you translate HultUI, there is one new string: `ActionEdit`. If you implement
+`IAccessibilityActionHost` or `IUiaHostBridge` yourself, there is a new `EditCell` with an empty default.
+
+**Why.** See `docs/ELEMENTS.md` §25, "Editing cells in place".
+
+### The user can move a table's columns
+
+**Changed.** A column of a `TableView` is moved by dragging its header, by Ctrl+Shift+Left and Ctrl+Shift+Right on it, or by "Move left" and "Move
+right" in its menu. `MoveColumn` does it from code. The order is in `TableState` (`Order`), so it is saved and restored with the widths.
+
+**What to do.** Every table has this now. Set `CanMove = false` on a column that has to stay where it is, such as a first column that names
+the row: no other column goes past it. If you lay the rows out yourself and not with `Row`, take the columns in `VisibleColumns`' order. If you keep a `TableState` in a form of your own, field by field, add `Order`. If you translate
+HultUI, there are three new strings: `MoveColumnLeft`, `MoveColumnRight` and `ColumnMoved`.
+
 ## 0.1.0-preview.4 (2026-12-31)
 
 ### A tab in a text is blank, four spaces wide

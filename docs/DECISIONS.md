@@ -1873,8 +1873,8 @@ the two when a client asks for it.
 - **Not cells only for rows on screen, as nodes.** Every scrolled row would come and go in the tree with all its cells,
   and a reader could not read down a column past the edge.
 - **The keyboard does not move by cell.** WPF's `ListView` with columns and Explorer's list move by row and are read by cell
-  with the reader's own keys, and so is ours. A keyboard that moves by cell belongs to a grid that is edited, which
-  `TableView` is not, and would change the keys of every app that has one.
+  with the reader's own keys, and so is ours. A keyboard that moves by cell belongs to a spreadsheet, and would change the keys of
+  every app that has a table. Cells that are edited in place (2027-01-02) did not change that: see the next section.
 - **A cell is a text to UI Automation, not a custom control.** Narrator says "custom" before every cell of WPF's
   `DataGrid`, which says so, and nothing before those of its `ListView`, which are texts. A cell with a control in it, in the
   row that holds the focus, is a custom one, as WPF's is.
@@ -1883,6 +1883,34 @@ the two when a client asks for it.
   reach every cell.
 - **The sort is in the header's name** ("Size, sorted descending"), as before. Neither native table we heard tells it any other
   way that a reader says.
+
+### A table's cells are edited one at a time, and it has no cell cursor (2027-01-02)
+
+A column with a `SetText` is edited in place, by an editor that takes the cell's place. Chosen:
+
+- **The table writes nothing itself.** `SetText` gets the row and the text, and the app puts it where its rows live. A column that wrote to
+  a property by reflection would not survive trimming, and would decide for the app how a record is replaced.
+- **The editor is one element for the whole edit**, handed from each build's row to the next one's. A build in the middle of an edit, or a
+  row that a sort moves, leaves the caret, the selection, the undo and an input method's text alone. Keeping only the text and making
+  the field again lost all four.
+- **Leaving the cell writes it**, as a spreadsheet and Explorer's rename do. A form that asks "save?" for every cell is not a table.
+- **A refused text keeps the cell open**, with the reason under it. Putting the old text back would throw away what was typed.
+- **A row that cannot be found again ends the edit, unwritten.** Writing what was typed for one row to whatever row is now in its place is the
+  worse fault. `RowKey` is how an app that makes its rows anew keeps the edit.
+
+Declined:
+
+- **A cursor that moves by cell**, with the arrow keys, and typing over the cell it is on. It is what a spreadsheet is, and would take the arrow
+  keys from every table's rows. F2, Tab and a reader's own keys reach every cell that can be edited.
+- **A Value pattern on a cell for UI Automation**, as WPF's `DataGrid` has. Our cell's name is its text already, and a reader would say it twice.
+  The cell has Invoke, and its editor has the value.
+
+### A table's columns are moved by every user, unless the app says no (2027-01-02)
+
+`CanMove` is true from the start, as `Resizable` and `CanHide` are, so a table whose app did nothing has all three. One that is false is a wall
+that other columns do not pass: "keep this one first" is what an app wants to say, and a column that stays while others go round it would
+not say it. The saved order holds every column's id, the hidden ones too. A column that a later version of the app adds goes after the one
+it was declared after, not at the end.
 
 ### A link in a text is a place inside the text's element, and each is a Tab stop (plan 25, step 2.3)
 

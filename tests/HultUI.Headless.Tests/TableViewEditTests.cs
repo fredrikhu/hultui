@@ -145,6 +145,18 @@ public sealed class TableViewEditTests
     }
 
     [Fact]
+    public void AFingersDoubleTap_EditsTheCell()
+    {
+        using var f = Open();
+        var at = f.Cell(0, 1);
+        f.Window.Tap(at.X, at.Y);
+        f.Session.PumpFrame();
+        f.Window.Tap(at.X, at.Y);
+        f.Session.PumpFrames(2);
+        Assert.Equal(("name of one:1", "one"), (f.Editing, f.Field?.Text));
+    }
+
+    [Fact]
     public void ACellThatCannotBeEdited_LeavesTheDoubleClickToTheRow()
     {
         using var f = Open();
@@ -331,6 +343,41 @@ public sealed class TableViewEditTests
         f.Type("3rd");
         f.Press(KeyCode.Enter);
         Assert.Equal("3rd", f.Page.Rows[2].Name);
+    }
+
+    private sealed class Listening : IAccessibilityBridge
+    {
+        public AccessibilityNode Root = null!;
+        public bool IsActive => true;
+        public void ApplyChanges(TreeDiff diff, AccessibilityNode root) => Root = root;
+        public void NotifyFocusChanged(AccessibilityNode? focused) { }
+    }
+
+    /// <summary>The table made again with other words in the row, before the rows are drawn: the tree a reader has
+    /// kept the row without its cells, and the field the keyboard was in was not there.</summary>
+    [Fact]
+    public void AReader_StillHasTheEditor_WhenTheTableIsBuiltAgain()
+    {
+        using var f = Open();
+        var reader = f.Window.InstallAccessibilityBridge(new Listening());
+        f.Session.PumpFrame();
+        static IEnumerable<AccessibilityNode> All(AccessibilityNode node) => node.Children.SelectMany(All).Prepend(node);
+        string[] Row() => [.. All(reader.Root).Where(n => n.Role is AccessibilityRole.Cell or AccessibilityRole.TextInput)
+            .Select(n => $"{n.Role} {n.Name}{(n.IsFocused ? ", focused" : "")}")];
+
+        f.Table.BeginEdit(f.Page.Rows[2], "name");
+        f.Session.PumpFrames(2);
+        Assert.Equal(["Cell file", "Cell three", "TextInput Name, focused", "Cell 3 KB"], Row());
+        f.Table.SetVisible("size", false);
+        f.Session.PumpFrame();
+        Assert.Equal(["Cell file", "Cell three", "TextInput Name, focused"], Row());
+        f.Page.Rows[2].Size = "4";
+        f.Table.SetVisible("size", true);
+        f.Session.PumpFrame();
+        Assert.Equal(["Cell file", "Cell three", "TextInput Name, focused", "Cell 4 KB"], Row());
+        f.Press(KeyCode.Escape);
+        f.Session.PumpFrame();
+        Assert.Empty(Row());
     }
 
     /// <summary>By the column's own number, which it keeps where it is moved to.</summary>
@@ -627,6 +674,30 @@ public sealed class TableViewEditTests
         Assert.Equal("lots", f.Field!.Text);
         Assert.Equal(["Enter a number."], f.Tips);
         Assert.InRange(f.Field.WindowBorderBox.Y, 20, 180);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnotherColumnHiddenAndShown_LeavesTheEditorAsItIs(bool frozen)
+    {
+        var columns = Columns();
+        columns[1] = new()
+        {
+            Id = "name", Header = "Name", Width = 150, Frozen = frozen, Text = r => r.Name, SetText = (r, t) => r.Name = t,
+        };
+        using var f = new Fixture<Row>(columns[1..], Three());
+        f.Table.BeginEdit(f.Page.Rows[1], "name");
+        f.Session.PumpFrames(3);
+        var field = f.Field;
+        Assert.NotNull(field);
+        for (int i = 0; i < 4; i++)
+        {
+            f.Table.SetVisible("size", i % 2 == 1);
+            f.Session.PumpFrames(3);
+            Assert.Equal("name of two:2", f.Editing);
+            Assert.Same(field, f.Focused);
+        }
     }
 
     [Fact]

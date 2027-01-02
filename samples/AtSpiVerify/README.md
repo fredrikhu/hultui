@@ -45,7 +45,7 @@ description, from the cache of a client that keeps them, and exits with 1 if one
 
 With `ATSPI_TABLE=1` it shows a short table and one of 5,000 rows, whose Size column is hidden and shown again
 every two seconds; `atspi_table.py` then checks their rows, columns, cells and headers, both ways round, and that a
-client which keeps a row's cells follows the column, and exits with 1 if one is wrong.
+client which keeps a row's cells follows the column, and that a name is edited by its cell's action, and exits with 1 if one is wrong.
 
 ## What "good" looks like
 

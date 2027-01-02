@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check tables on the AT-SPI bus as Orca reads them: rows, columns, the cell at a place and the place of a cell, its
-column's header, and that a client which keeps a row's cells follows a column that is hidden and shown again. Run the
-harness with ATSPI_TABLE=1 first."""
+column's header, that a client which keeps a row's cells follows a column that is hidden and shown again, and that a cell
+which can be edited is edited by its action. Run the harness with ATSPI_TABLE=1 first."""
 import sys
 import time
 import gi
@@ -108,4 +108,26 @@ for name, rows in seen.items():
     check(f"{name}: a row's cells follow the column, from the client's cache",
           [cycle[(first + k) % 2] for k in range(max(4, len(rows)))], rows)
 print("       ", len(events), "events", sorted(set(events)))
+
+# A name can be edited, but for file 1's. The Size column comes and goes meanwhile, each time with a build of the table.
+for name, (app, table) in found.items():
+    Atspi.Accessible.set_cache_mask(app, Atspi.Cache.NONE)
+    actions = [[Atspi.Action.get_action_name(cell, k) for k in range(Atspi.Action.get_n_actions(cell))] if cell.get_action_iface() else []
+               for cell in (Table.get_accessible_at(table, *at) for at in ((3, 0), (1, 0), (3, Table.get_n_columns(table) - 1)))]
+    check(f"{name}: what can be done to three cells", [["edit"], [], []], actions)
+    check(f"{name}: an edit is begun", True, Atspi.Action.do_action(Table.get_accessible_at(table, 3, 0), 0))
+    time.sleep(2.5)
+    # Each build of the table makes the row's objects again: one asked for just before it is gone as it is read.
+    editor = None
+    for _ in range(20):
+        try:
+            field = Table.get_accessible_at(table, 3, 0).get_child_at_index(0)
+            if field:
+                editor = (field.get_role_name(), field.get_name(), Atspi.Text.get_text(field, 0, -1),
+                          field.get_state_set().contains(Atspi.StateType.FOCUSED))
+                break
+        except GLib.Error:
+            pass
+        time.sleep(0.2)
+    check(f"{name}: its editor, with the focus", ("entry", "Name", "file 3", True), editor)
 sys.exit(1 if failed else 0)
