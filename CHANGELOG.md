@@ -3,6 +3,23 @@
 Changes to HultUI that an app built on it may need to act on: what changed, why, and how to
 update the app. Newest first. Internal work that changes nothing an app sees is not listed here.
 
+## Unreleased
+
+### A window comes back after the graphics driver restarts
+
+**Fixed.** When the graphics driver restarted, was updated, or reset a hung GPU, a window stayed black until the app was started again, or the
+driver ended the app. The window now makes new graphics and draws itself again, with OpenGL and Vulkan, and in a
+WinForms control. Videos go on where they were, and web pages come back as they were.
+
+**New.** `Window.SimulateGraphicsLoss()` does the same to a window for trying it, and so does `HULTUI_INPUT_SCRIPT=lose-graphics@3000` without a
+change to the app. `IGpuImageSource.GraphicsLost(surface)` tells a source of GPU content that what it made there is gone.
+
+**What to do.** Nothing, unless your app draws GPU content of its own. An `IGpuFrameRenderer` now gets `ReleaseGL` and then `PrepareGL` a second time, in
+another GL context, when this happens: forget every GL name and entry point in the first, and draw the current frame again at the next
+`Render`. An `IGpuImageSource` implements `GraphicsLost` and makes its textures again. Then try it as above.
+
+**Why.** See `docs/THREADING.md`, "When the graphics driver restarts".
+
 ## 0.2.0 (2027-01-02)
 
 ### Text fields can check spelling
@@ -87,21 +104,6 @@ publishes as one native executable.
 **New.** <https://fredrikhu.github.io/hultui/>: the guides, this changelog and an API reference, with search, for the latest release.
 
 **What to do.** Nothing.
-
-### A window comes back after the graphics driver restarts
-
-**Fixed.** When the graphics driver restarted, was updated, or reset a hung GPU, a window stayed black until the app was started again, or the
-driver ended the app. The window now makes new graphics and draws itself again, with OpenGL and Vulkan, and in a
-WinForms control. Videos go on where they were, and web pages come back as they were.
-
-**New.** `Window.SimulateGraphicsLoss()` does the same to a window for trying it, and so does `HULTUI_INPUT_SCRIPT=lose-graphics@3000` without a
-change to the app. `IGpuImageSource.GraphicsLost(surface)` tells a source of GPU content that what it made there is gone.
-
-**What to do.** Nothing, unless your app draws GPU content of its own. An `IGpuFrameRenderer` now gets `ReleaseGL` and then `PrepareGL` a second time, in
-another GL context, when this happens: forget every GL name and entry point in the first, and draw the current frame again at the next
-`Render`. An `IGpuImageSource` implements `GraphicsLost` and makes its textures again. Then try it as above.
-
-**Why.** See `docs/THREADING.md`, "When the graphics driver restarts".
 
 ## 0.1.0-preview.4 (2026-12-31)
 
