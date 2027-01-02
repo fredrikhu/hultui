@@ -1,9 +1,10 @@
 using HultUI.Core.Primitives;
+using HultUI.Core.Printing;
 using HultUI.Core.Styling;
 
 namespace HultUI;
 
-/// <summary>What <see cref="Window.SavePdf"/> can be told about the page and the document.</summary>
+/// <summary>What <see cref="Window.SavePdf"/> can be told about the pages and the document.</summary>
 public sealed record PdfOptions
 {
     /// <summary>The width A4 paper has, in layout units (210 mm at 96 to the inch).</summary>
@@ -23,9 +24,14 @@ public sealed record PdfOptions
     /// <see cref="Theme.Background"/>, as in a window.</summary>
     public Color? Background { get; init; }
 
-    /// <summary>The page's width in layout units, for content made for the page, which is laid out
-    /// at it; the page is as tall as the content then is. Null is <see cref="A4Width"/>. An element
-    /// the window shows keeps the size it has there, and takes no width.</summary>
+    /// <summary>The sheets to split the content over: <c>new PageSetup()</c> for the paper of the user's region. Null is one
+    /// page as large as the content.</summary>
+    public PageSetup? Pages { get; init; }
+
+    /// <summary>The width in layout units that content made for the page is laid out at. Null is
+    /// <see cref="A4Width"/>, or what <see cref="Pages"/> have between their margins; another width is then made smaller
+    /// or larger to fit there. An element the window shows keeps the size it has there, and takes no width: on
+    /// <see cref="Pages"/> it is made smaller where it is too wide.</summary>
     public float? Width { get; init; }
 
     /// <summary>The theme content made for the page is drawn in: a light one for paper, whatever the

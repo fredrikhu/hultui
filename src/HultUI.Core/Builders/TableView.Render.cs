@@ -52,6 +52,13 @@ public sealed partial class TableView<T>
     /// </summary>
     public Element Header()
     {
+        var header = MakeHeader();
+        header.WithRef(_headerRef);
+        return header;
+    }
+
+    private HeaderElement MakeHeader()
+    {
         var header = new HeaderElement { Columns = Tracks(), Table = this };
         var visible = VisibleColumns;
         bool pastFill = false;
@@ -64,7 +71,6 @@ public sealed partial class TableView<T>
             header.AddChild(cell.GridColumn(i));
             pastFill |= visible[i].IsFill;
         }
-        header.WithRef(_headerRef);
         return header;
     }
 

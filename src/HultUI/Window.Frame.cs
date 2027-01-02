@@ -639,8 +639,8 @@ public sealed partial class Window
         // Note: the Children flag is cleared with everything else by ClearAllFlags at the end
         // of the frame, below, or where a minimized window stops.
 
-        // The pages of PDF asked for, now that the boxes are this frame's; before a window out of sight stops.
-        if (_pdfSaves.Count > 0) WritePdfs(theme);
+        // The pages asked for, to save or to print, now that the boxes are this frame's; before a window out of sight stops.
+        if (_pageJobs.Count > 0) RunPageJobs(theme);
 
         // Nothing to draw: the tree is built and told, and the window shows what it showed.
         // Junction's History walked a key every 60 ms: a refresh came due between keys on every

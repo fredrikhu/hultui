@@ -739,7 +739,8 @@ public sealed partial class Window : IOverlayHost, IDisposable, IAccessibilityAn
         foreach (var owned in _owned) owned._owner = null;
         _owned.Clear();
         FailFrameSaves();
-        FailPdfSaves();
+        FailPageJobs();
+        FailPrint();
         if (_tracer.IsRecording && !string.IsNullOrEmpty(_envTracePath))
             _tracer.StopRecording(_envTracePath);
         // The handler the constructor subscribed: the logging one while a frame log is on.

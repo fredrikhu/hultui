@@ -15,7 +15,7 @@ namespace HultUI.Headless;
 /// Deliberately does not implement <see cref="IWindowChrome"/> — the framework
 /// Window skips all native-frame wiring for chromeless platforms.
 /// </summary>
-internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource, IFilmWindow
+internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource, IFilmWindow, HultUI.Core.Printing.IPrintingWindow
 {
     /// <summary>What the window last told the platform of the film over it: its rate (null: none), and
     /// whether to keep the display awake. Recorded, as a real window would act on them.</summary>
@@ -230,6 +230,8 @@ internal sealed class HeadlessPlatformWindow : IPlatformWindow, ISafeAreaSource,
 
     public IClipboard Clipboard { get; } = new HeadlessClipboard();
     public IFileDialogs FileDialogs { get; } = new HeadlessFileDialogs();
+    public HeadlessPrinter Printer { get; } = new();
+    HultUI.Core.Printing.IPrinting HultUI.Core.Printing.IPrintingWindow.Printing => Printer;
     public ITextInputHost TextInputHost { get; } = new HeadlessTextInputHost();
 
     public event Action<InputEvent>? InputReceived;

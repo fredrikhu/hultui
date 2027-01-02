@@ -28,6 +28,9 @@ public abstract partial class Element
         public List<LeavingPicture>? Leaving;
         /// <summary>A child has left with a picture here or further down, ever.</summary>
         public bool HadLeavingBelow;
+
+        /// <summary>What the app says about it where content is split over pages (Element.Pages.cs).</summary>
+        public Printing.PageRules Pages;
     }
 
     private Extras? _extras;

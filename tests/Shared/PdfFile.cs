@@ -53,21 +53,41 @@ internal sealed class PdfFile
 
     private IEnumerable<string> Pages => _objects.Values.Select(o => o.Dictionary).Where(d => Regex.IsMatch(d, @"/Type /Page\b(?!s)"));
 
+    // In the order they are read in: the order of the tree of pages, which Skia makes of nodes of eight.
+    private IEnumerable<string> PagesInOrder()
+    {
+        string root = _objects.Values.Select(o => o.Dictionary).Single(d => d.Contains("/Type /Pages") && !d.Contains("/Parent"));
+        return Under(root);
+
+        IEnumerable<string> Under(string node) => Regex.Match(node, @"/Kids \[([^\]]*)\]").Groups[1].Value is { Length: > 0 } kids
+            ? Regex.Matches(kids, @"(\d+) 0 R").SelectMany(m => Under(_objects[int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)].Dictionary))
+            : [node];
+    }
+
+    /// <summary>What is written on each page, as <see cref="Text"/> is on the only one.</summary>
+    public List<string> PageTexts => [.. PagesInOrder().Select(page => TextOf(CommandsOf(page)))];
+
+    /// <summary>Each page's own drawing commands.</summary>
+    public List<string> PageCommands => [.. PagesInOrder().Select(CommandsOf)];
+
+    private string CommandsOf(string page) =>
+        Stream(int.Parse(Regex.Match(page, @"/Contents (\d+) 0 R").Groups[1].Value, CultureInfo.InvariantCulture));
+
     public int PageCount => Pages.Count();
 
-    /// <summary>The page's size in points.</summary>
+    /// <summary>The size of the page, or of all the pages where there are more, in points.</summary>
     public (float Width, float Height) PageSize
     {
         get
         {
-            var box = Regex.Match(Pages.Single(), @"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]");
+            var box = Regex.Match(Pages.DistinctBy(p => Regex.Match(p, "/MediaBox .*").Value).Single(), @"/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]");
             return (float.Parse(box.Groups[1].Value, CultureInfo.InvariantCulture),
                 float.Parse(box.Groups[2].Value, CultureInfo.InvariantCulture));
         }
     }
 
     /// <summary>The page's own drawing commands.</summary>
-    public string Commands => Stream(int.Parse(Regex.Match(Pages.Single(), @"/Contents (\d+) 0 R").Groups[1].Value, CultureInfo.InvariantCulture));
+    public string Commands => CommandsOf(Pages.Single());
 
     /// <summary>The font files in it, as they are when unpacked.</summary>
     public List<byte[]> FontFiles =>
@@ -91,7 +111,7 @@ internal sealed class PdfFile
         var open = new Stack<(int Start, string? Actual, bool Reversed)>();
         int font = 0;
         foreach (Match m in Regex.Matches(commands,
-            @"/F(\d+) [\d.]+ Tf|<([0-9A-F]+)> Tj|/ActualText <FEFF([0-9A-F]*)>|/ReversedChars BMC|\bEMC\b|/X(\d+) Do"))
+            @"/F(\d+) [\d.]+ Tf|<([0-9A-F]+)> Tj|/ActualText <FEFF([0-9A-F]*)>|/ReversedChars BMC|\bEMC\b|/X(\d+) Do|/ActualText \(((?:\\.|[^\\)])*)\)"))
         {
             if (m.Groups[1].Success) font = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
             else if (m.Groups[2].Success) text.Append(Decode(font, m.Groups[2].Value));
@@ -101,6 +121,7 @@ internal sealed class PdfFile
                 int id = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
                 if (_objects[id].Dictionary.Contains("/Subtype /Form")) text.Append(TextOf(Stream(id)));
             }
+            else if (m.Groups[5].Success) open.Push((text.Length, Regex.Replace(m.Groups[5].Value, @"\\(.)", "$1"), false));
             else if (m.Value == "EMC")
             {
                 var (start, actual, reversed) = open.Pop();

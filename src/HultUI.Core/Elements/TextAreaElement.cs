@@ -2771,13 +2771,28 @@ public partial class TextAreaElement : BoxElement, IScrollbarDraggable, IAutoScr
     public override Rect? PaintBounds(IRenderContext ctx) =>
         _bar.PaintsInside(Layout.AbsoluteContentBox, vertical: true) ? base.PaintBounds(ctx) : null;
 
+    private void DrawsWith(IRenderContext ctx)
+    {
+        if (_renderCtx == ctx) return;
+        _renderCtx = ctx;
+        _lineHeight = 0; // a row is measured again in the new context
+    }
+
+    // Between its lines, when all of them show. One that scrolls is the part in view.
+    protected internal override void AddPageParts(Printing.PageParts parts, IRenderContext ctx)
+    {
+        DrawsWith(ctx);
+        var content = Layout.AbsoluteContentBox;
+        var style = ResolvedInherited;
+        int lines = GetLineStarts(content.Width, style).Count;
+        float lh = GetLineHeight(style);
+        if (lines * lh > content.Height + 0.5f) return;
+        for (int i = 0; i < lines; i++) parts.Add(content.Y - Layout.AbsoluteY + i * lh, lh);
+    }
+
     public override void Render(IRenderContext ctx)
     {
-        if (_renderCtx != ctx)
-        {
-            _renderCtx = ctx;
-            _lineHeight = 0; // a row is measured again in the new context
-        }
+        DrawsWith(ctx);
 
         var origBorder = BorderColor;
         var origBackground = BackgroundColor;

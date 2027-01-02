@@ -4,6 +4,7 @@ using HultUI.Core.Elements;
 using HultUI.Core.Events;
 using HultUI.Core.Layout;
 using HultUI.Core.Primitives;
+using HultUI.Core.Printing;
 
 namespace HultUI.Core.Rendering;
 
@@ -104,6 +105,10 @@ public static class ElementRenderer
         RenderElement(root, ctx, tracer, offsetX: 0, offsetY: 0, cull: null);
     }
 
+    /// <summary>The same under a clip to <paramref name="seen"/>: what is outside it is not gone into.</summary>
+    internal static void RenderTree(Element root, IRenderContext ctx, Rect seen) =>
+        RenderElement(root, ctx, tracer: null, offsetX: 0, offsetY: 0, cull: seen);
+
     // <paramref name="offsetX"/>/<paramref name="offsetY"/> are the accumulated
     // render translation (from scroll views) so an element's on-screen rect is
     // its AbsoluteBorderBox shifted by this offset. <paramref name="cull"/>, when
@@ -115,6 +120,18 @@ public static class ElementRenderer
     private static void RenderElement(Element element, IRenderContext ctx, FrameTracer? tracer,
         float offsetX, float offsetY, Rect? cull)
     {
+        // A page shows its part of a text that is split over several.
+        if (PagePlan.Drawing is { } pages && pages.IsSplit(element, out var slice))
+        {
+            if (slice is not { } part) return;
+            var box = element.Layout.AbsoluteBorderBox;
+            ctx.PushTranslate(0f, part.Shift);
+            ctx.PushClip(new Rect(box.X - box.Width, part.Top, 3 * box.Width, part.Bottom - part.Top));
+            RenderInPlace(element, ctx, tracer, offsetX, offsetY + part.Shift, cull);
+            ctx.Pop();
+            ctx.Pop();
+            return;
+        }
         // A sticky element is drawn moved by its shift, subtree and all; culled where it is drawn.
         if (element.PositionRead.Type == PositionType.Sticky && element.StickyShift is { } stick
             && (stick.X != 0 || stick.Y != 0))
