@@ -3,7 +3,7 @@
 Changes to HultUI that an app built on it may need to act on: what changed, why, and how to
 update the app. Newest first. Internal work that changes nothing an app sees is not listed here.
 
-## 0.2.0 (2027-01-02)
+## Unreleased
 
 ### Apps can print
 
@@ -25,6 +25,8 @@ drawn on each page, and an element that draws its own content overrides `AddPage
 **What to do.** Nothing: without `Pages` there is one page as large as the content, as before.
 
 **Why.** See `docs/PDF.md`, "Several pages".
+
+## 0.2.0 (2027-01-02)
 
 ### Text fields can check spelling
 
