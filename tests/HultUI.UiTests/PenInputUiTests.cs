@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
@@ -119,27 +120,33 @@ public sealed class PenInputUiTests
         }
 
         using var pen = new SyntheticPen();
-        pen.Hover(X(50), y);
-        Until("move");
+        try { Strokes(); }
+        catch (Win32Exception ex) { throw new InvalidOperationException($"{ex.Message} ({ex.NativeErrorCode}), heard {string.Join(", ", what())}", ex); }
 
-        pen.Down(X(50), y, 100, tilt: 30);
-        for (int i = 1; i <= StrokePoints; i++) pen.Move(X(50 + i * 10), y, (uint)(100 + i * 30), tilt: 30);
-        pen.Up(X(50 + StrokePoints * 10), y);
-        Until("up 0");
+        void Strokes()
+        {
+            pen.Hover(X(50), y);
+            Until("move");
 
-        pen.Hover(X(60), y, SyntheticPen.Barrel);
-        pen.Down(X(60), y, 500, SyntheticPen.Barrel);
-        pen.Move(X(61), y, 500);                       // let go before the tip lifts
-        pen.Up(X(61), y);
-        Until("up 2");
+            pen.Down(X(50), y, 100, tilt: 30);
+            for (int i = 1; i <= StrokePoints; i++) pen.Move(X(50 + i * 10), y, (uint)(100 + i * 30), tilt: 30);
+            pen.Up(X(50 + StrokePoints * 10), y);
+            Until("up 0");
 
-        pen.Hover(X(70), y, SyntheticPen.Inverted);
-        pen.Down(X(70), y, 500, SyntheticPen.Inverted | SyntheticPen.Eraser);
-        pen.Up(X(70), y, SyntheticPen.Inverted);
-        Until("up 0");
+            pen.Hover(X(60), y, SyntheticPen.Barrel);
+            pen.Down(X(60), y, 500, SyntheticPen.Barrel);
+            pen.Move(X(61), y, 500);                       // let go before the tip lifts
+            pen.Up(X(61), y);
+            Until("up 2");
 
-        pen.Leave(X(70), y);
-        Until("leave");
+            pen.Hover(X(70), y, SyntheticPen.Inverted);
+            pen.Down(X(70), y, 500, SyntheticPen.Inverted | SyntheticPen.Eraser);
+            pen.Up(X(70), y, SyntheticPen.Inverted);
+            Until("up 0");
+
+            pen.Leave(X(70), y);
+            Until("leave");
+        }
     }
 
     private static void Check(List<(string What, PenState? Pen, float X)> heard)

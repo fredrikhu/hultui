@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace HultUI.UiTests;
@@ -18,6 +19,11 @@ internal sealed unsafe class SyntheticPen : IDisposable
 
     private readonly nint _device = CreateSyntheticPointerDevice(PT_PEN, 1, FeedbackNone) is var made and not 0
         ? made : throw new Win32Exception(Marshal.GetLastPInvokeError(), "no synthetic pen");
+
+    /// <summary>Between two reports, as between a tablet's: 200 a second. Sent with no pause, Windows refused one
+    /// in the middle of a stroke, not the same one each time.</summary>
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(5);
+    private long _sent = Stopwatch.GetTimestamp();
 
     /// <summary>Over the screen, not touching it.</summary>
     public void Hover(int x, int y, uint flags = 0) => Send(x, y, InRange | UpdateFlag, flags, 0, 0);
@@ -44,6 +50,8 @@ internal sealed unsafe class SyntheticPen : IDisposable
         info.Pen.PenMask = HasPressure | HasRotation | HasTiltX | HasTiltY;
         info.Pen.Pressure = pressure;
         info.Pen.TiltX = tilt;
+        while (Stopwatch.GetElapsedTime(_sent) < Pause) Thread.Sleep(1);
+        _sent = Stopwatch.GetTimestamp();
         if (!InjectSyntheticPointerInput(_device, &info, 1))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), $"the pen was refused: flags {pointerFlags:x} at {x}, {y}");
     }
