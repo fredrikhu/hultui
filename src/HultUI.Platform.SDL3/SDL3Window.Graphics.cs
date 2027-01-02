@@ -57,6 +57,9 @@ public sealed unsafe partial class SDL3Window
         _noSurface = null;
         ActiveSurface!.Resize(PixelWidth, PixelHeight, DisplayScale);
         HultUI.Core.DevTools.StartupTrace.Mark("new graphics after a loss");
+        // The other windows lost theirs to the same restart, and one at rest may not have heard.
+        LookForLossEverywhere();
+        MakeCurrent();
         return true;
     }
 
@@ -169,37 +172,8 @@ public sealed unsafe partial class SDL3Window
     /// ever say that nothing happened.</summary>
     private delegate* unmanaged<uint> _resetStatus;
 
-    private const uint GlNumExtensions = 0x821D, GlExtensions = 0x1F03,
-        GlResetNotificationStrategy = 0x8256, GlLoseContextOnReset = 0x8252;
-
-    private static delegate* unmanaged<uint> FindResetStatus()
-    {
-        if (!s_resetNotificationAsked) return null;
-        // By the extension list and not by the address: GLX gives one for any name.
-        var getIntegerv = (delegate* unmanaged<uint, int*, void>)GetGLProcAddress("glGetIntegerv");
-        var getStringi = (delegate* unmanaged<uint, uint, byte*>)GetGLProcAddress("glGetStringi");
-        if (getIntegerv == null || getStringi == null) return null;
-        int count = 0;
-        getIntegerv(GlNumExtensions, &count);
-        string suffix = "none";
-        for (uint i = 0; i < count && suffix != ""; i++)
-        {
-            string extension = Utf8OrFallback(getStringi(GlExtensions, i));
-            suffix = extension switch
-            {
-                "GL_KHR_robustness" => OperatingSystem.IsAndroid() ? "KHR" : "",
-                "GL_ARB_robustness" => "ARB",
-                "GL_EXT_robustness" => "EXT",
-                _ => suffix,
-            };
-            if (suffix == "KHR") break;
-        }
-        if (suffix == "none") return null;
-        int strategy = 0;
-        getIntegerv(GlResetNotificationStrategy, &strategy);
-        if (strategy != GlLoseContextOnReset) return null;
-        return (delegate* unmanaged<uint>)GetGLProcAddress("glGetGraphicsResetStatus" + suffix);
-    }
+    private static delegate* unmanaged<uint> FindResetStatus() =>
+        s_resetNotificationAsked ? GLResetStatus.Find(static name => GetGLProcAddress(name)) : null;
 
     /// <summary>
     /// Once a frame, after its swap, while the context is current: whether the GPU was reset under it.
@@ -250,17 +224,5 @@ public sealed unsafe partial class SDL3Window
         var made = SDL_GL_GetCurrentContext();
         if (made != null && made != _glContext) SDL_GL_DestroyContext(made);
         LoseGL("SDL_EVENT_RENDER_DEVICE_RESET");
-    }
-
-    /// <summary>Measures text and draws nothing.</summary>
-    private sealed class NoSurface(IMeasureContext measure) : IRenderSurface
-    {
-        public IRenderContext RenderContext =>
-            throw new InvalidOperationException("The window's graphics were lost, and there are no new ones yet.");
-        public IMeasureContext MeasureContext => measure;
-        public void Resize(int widthPx, int heightPx, float scaleFactor) { }
-        public bool BeginFrame() => false;
-        public void Present() { }
-        public void Dispose() { }
     }
 }
